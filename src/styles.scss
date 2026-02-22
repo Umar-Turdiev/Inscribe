@@ -1,1 +1,36 @@
-/* You can add global styles to this file, and also import other style files */
+@use './styles/mixins';
+@use './styles/tokens';
+
+:root {
+  --bg: #e6e6e6;
+  --fg: #121314;
+  --fg-inverted: #ffffff;
+  --fg2: #2a2b2e;
+  --panel-bg: #f4f4f4d9;
+  --panel-bg-opaque: #f4f4f4;
+  --border: #d9d9d9;
+  --primary: #ff6c00;
+  --secondary: #dddddd;
+}
+
+html {
+  width: 100%;
+  height: 100%;
+}
+
+body {
+  font-family:
+    system-ui,
+    -apple-system,
+    Segoe UI,
+    Roboto,
+    Arial,
+    sans-serif;
+  margin: 0;
+  color: var(--fg);
+  background-color: var(--bg);
+}
+
+a {
+  color: inherit;
+}
