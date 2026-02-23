@@ -1,1 +1,12 @@
-<p>shell works!</p>
+<div class="shell">
+  <div class="main-grid">
+    <app-sidebar />
+    <section class="workspace" [class.lobby-mode]="!isRuntime()" [class.runtime-mode]="isRuntime()">
+      <router-outlet />
+    </section>
+  </div>
+
+  <div class="dock-zone">
+    <app-dock />
+  </div>
+</div>
