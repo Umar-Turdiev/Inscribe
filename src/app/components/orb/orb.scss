@@ -119,6 +119,7 @@ input[type='file'] {
 }
 
 .bubble-card {
+  position: relative;
   border: 1px solid rgba(221, 221, 224, 0.9);
   border-radius: 14px;
   background: rgba(245, 246, 248, 0.87);
@@ -131,6 +132,34 @@ input[type='file'] {
   animation: bubble-jitter var(--jitter-duration) ease-in-out infinite;
   animation-delay: var(--jitter-delay);
   will-change: transform;
+}
+
+.remove-btn {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: #f7f8fa;
+  color: #60656f;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+}
+
+.remove-btn:hover {
+  background: #eceff3;
+  color: #3f4550;
+}
+
+.remove-btn svg {
+  width: fit-content;
+  height: 15px;
+  display: block;
 }
 
 .thumb {

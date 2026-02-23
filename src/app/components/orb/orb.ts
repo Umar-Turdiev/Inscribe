@@ -81,6 +81,20 @@ export class Orb {
     return bubble.id;
   }
 
+  protected removeBubble(id: string, event: Event): void {
+    event.preventDefault();
+    event.stopPropagation();
+
+    const target = this.bubbles.find((bubble) => bubble.id === id);
+    if (!target) {
+      return;
+    }
+
+    this.revokePreviewUrls([target]);
+    this.bubbles = this.bubbles.filter((bubble) => bubble.id !== id);
+    this.rebalancePhases();
+  }
+
   protected orbitRadius(): number {
     const count = this.bubbles.length;
     if (count <= 1) {
