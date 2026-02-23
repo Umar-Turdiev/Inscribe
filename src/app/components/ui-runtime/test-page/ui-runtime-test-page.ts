@@ -7,7 +7,7 @@ const STORAGE_NAMESPACE = 'runtime-lab';
 const LAB_SELECTION_KEY = 'intentos.ui-runtime.runtime-lab.selection';
 const LAYOUT_VERSION_KEY_PREFIX = 'intentos.ui-runtime.runtime-lab.layout-version';
 
-type PresetId = 'todo' | 'expense';
+type PresetId = 'todo' | 'expense' | 'finance';
 type StorageSlotId = 'default' | 'slot-a' | 'slot-b';
 
 interface RuntimePreset {
@@ -272,14 +272,356 @@ const EXPENSE_LAYOUT: UINode = {
   ],
 };
 
+const FINANCE_LAYOUT: UINode = {
+  type: 'stack',
+  derivations: [
+    'derive:vars.amounts:map(state.expenses,amount)',
+    'derive:vars.total:sum(vars.amounts)',
+    'derive:vars.count:count(state.expenses)',
+    'derive:vars.avg:avg(vars.amounts)',
+    'derive:vars.food:filter(state.expenses,category,Food)',
+    'derive:vars.foodAmounts:map(vars.food,amount)',
+    'derive:vars.foodTotal:sum(vars.foodAmounts)',
+    'derive:vars.transport:filter(state.expenses,category,Transport)',
+    'derive:vars.transportAmounts:map(vars.transport,amount)',
+    'derive:vars.transportTotal:sum(vars.transportAmounts)',
+    'derive:vars.other:filter(state.expenses,category,Other)',
+    'derive:vars.otherAmounts:map(vars.other,amount)',
+    'derive:vars.otherTotal:sum(vars.otherAmounts)',
+    'derive:vars.budget:add(state.monthlyBudget,0)',
+    'derive:vars.remaining:sub(vars.budget,vars.total)',
+  ],
+  props: {
+    orientation: 'vertical',
+    justify: 'start',
+    align: 'stretch',
+    gap: 12,
+  },
+  children: [
+    {
+      type: 'label',
+      props: {
+        text: 'Finance Cockpit',
+      },
+    },
+    {
+      type: 'stack',
+      props: {
+        orientation: 'horizontal',
+        justify: 'start',
+        align: 'stretch',
+        gap: 10,
+      },
+      children: [
+        {
+          type: 'card',
+          props: {
+            title: 'Total Spent',
+            padding: 12,
+            grow: true,
+          },
+          children: [
+            {
+              type: 'label',
+              props: {
+                text: '{{format:currency(vars.total,USD)}}',
+              },
+            },
+          ],
+        },
+        {
+          type: 'card',
+          props: {
+            title: 'Average Spend',
+            padding: 12,
+            grow: true,
+          },
+          children: [
+            {
+              type: 'label',
+              props: {
+                text: '{{format:currency(vars.avg,USD)}}',
+              },
+            },
+          ],
+        },
+        {
+          type: 'card',
+          props: {
+            title: 'Transactions',
+            padding: 12,
+            grow: true,
+          },
+          children: [
+            {
+              type: 'label',
+              props: {
+                text: '{{vars.count}}',
+              },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'card',
+      props: {
+        title: 'Budget',
+        padding: 12,
+      },
+      children: [
+        {
+          type: 'stack',
+          props: {
+            orientation: 'horizontal',
+            justify: 'space-between',
+            align: 'center',
+            gap: 8,
+          },
+          children: [
+            {
+              type: 'textbox',
+              props: {
+                placeholder: 'Monthly budget',
+                bindKey: 'state.monthlyBudget',
+              },
+            },
+            {
+              type: 'label',
+              props: {
+                text: 'Remaining: {{format:currency(vars.remaining,USD)}}',
+              },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'card',
+      props: {
+        title: 'Category Breakdown',
+        padding: 12,
+      },
+      children: [
+        {
+          type: 'stack',
+          props: {
+            orientation: 'horizontal',
+            justify: 'start',
+            align: 'stretch',
+            gap: 10,
+          },
+          children: [
+            {
+              type: 'card',
+              props: {
+                title: 'Food',
+                padding: 10,
+                grow: true,
+              },
+              children: [
+                {
+                  type: 'label',
+                  props: {
+                    text: '{{format:currency(vars.foodTotal,USD)}}',
+                  },
+                },
+              ],
+            },
+            {
+              type: 'card',
+              props: {
+                title: 'Transport',
+                padding: 10,
+                grow: true,
+              },
+              children: [
+                {
+                  type: 'label',
+                  props: {
+                    text: '{{format:currency(vars.transportTotal,USD)}}',
+                  },
+                },
+              ],
+            },
+            {
+              type: 'card',
+              props: {
+                title: 'Other',
+                padding: 10,
+                grow: true,
+              },
+              children: [
+                {
+                  type: 'label',
+                  props: {
+                    text: '{{format:currency(vars.otherTotal,USD)}}',
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'card',
+      props: {
+        title: 'Quick Add Expense',
+        padding: 12,
+      },
+      children: [
+        {
+          type: 'stack',
+          props: {
+            orientation: 'vertical',
+            justify: 'start',
+            align: 'stretch',
+            gap: 10,
+          },
+          children: [
+            {
+              type: 'stack',
+              props: {
+                orientation: 'horizontal',
+                justify: 'start',
+                align: 'center',
+                gap: 8,
+              },
+              children: [
+                {
+                  type: 'textbox',
+                  props: {
+                    placeholder: 'Title',
+                    bindKey: 'state.newExpenseTitle',
+                  },
+                },
+                {
+                  type: 'textbox',
+                  props: {
+                    placeholder: 'Amount',
+                    bindKey: 'state.newExpenseAmount',
+                  },
+                },
+                {
+                  type: 'textbox',
+                  props: {
+                    placeholder: 'Category',
+                    bindKey: 'state.newExpenseCategory',
+                  },
+                },
+              ],
+            },
+            {
+              type: 'stack',
+              props: {
+                orientation: 'horizontal',
+                justify: 'start',
+                align: 'center',
+                gap: 8,
+              },
+              children: [
+                {
+                  type: 'button',
+                  props: {
+                    text: 'Food',
+                    action: 'set:state.newExpenseCategory:Food',
+                  },
+                },
+                {
+                  type: 'button',
+                  props: {
+                    text: 'Transport',
+                    action: 'set:state.newExpenseCategory:Transport',
+                  },
+                },
+                {
+                  type: 'button',
+                  props: {
+                    text: 'Other',
+                    action: 'set:state.newExpenseCategory:Other',
+                  },
+                },
+                {
+                  type: 'label',
+                  props: {
+                    text: 'Selected: {{state.newExpenseCategory}}',
+                  },
+                },
+              ],
+            },
+            {
+              type: 'button',
+              props: {
+                text: 'Add Expense',
+                action:
+                  'append:state.expenses:obj(title={{state.newExpenseTitle}},amount={{state.newExpenseAmount}},category={{state.newExpenseCategory}})|set:state.newExpenseTitle:|set:state.newExpenseAmount:',
+              },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'card',
+      props: {
+        title: 'Recent Transactions',
+        padding: 12,
+      },
+      children: [
+        {
+          type: 'stack',
+          props: {
+            orientation: 'vertical',
+            justify: 'start',
+            align: 'stretch',
+            gap: 6,
+          },
+          children: [
+            {
+              type: 'stack',
+              props: {
+                forEach: 'state.expenses',
+                itemKey: 'expense',
+                indexKey: 'i',
+                orientation: 'horizontal',
+                justify: 'space-between',
+                align: 'center',
+                gap: 8,
+              },
+              children: [
+                {
+                  type: 'label',
+                  props: {
+                    text: '{{expense.title}} ({{expense.category}}) - {{format:currency(expense.amount,USD)}}',
+                  },
+                },
+                {
+                  type: 'button',
+                  props: {
+                    text: 'Delete',
+                    action: 'removeAt:state.expenses:{{i}}',
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
 const PRESETS: RuntimePreset[] = [
   { id: 'todo', label: 'Todo', layout: TODO_LAYOUT },
   { id: 'expense', label: 'Expense', layout: EXPENSE_LAYOUT },
+  { id: 'finance', label: 'Finance Cockpit', layout: FINANCE_LAYOUT },
 ];
 
 const PRESET_LAYOUT_VERSION: Record<PresetId, number> = {
   todo: 1,
   expense: 6,
+  finance: 3,
 };
 
 const STORAGE_SLOTS: Array<{ id: StorageSlotId; label: string }> = [
