@@ -104,9 +104,9 @@ Important derivation details:
 - `map(list,key)` second arg must be a plain field key (e.g. `value`), not a dotted path.
 - Correct: `map(state.records,value)`
 - Incorrect: `map(state.records,item.value)`
-- Aggregate functions (`sum`, `avg`, `count`) should receive arrays.
-- Object-array projection is supported, so this is valid: `avg(state.records.value)`
-- Explicit form is also valid: `derive:vars.valueList:map(state.records,value)` then `derive:vars.avgValue:avg(vars.valueList)`
+- Aggregate functions (`sum`, `avg`, `count`) should receive arrays, not object-array dot paths.
+- Incorrect: `avg(state.records.value)`
+- Correct: `derive:vars.valueList:map(state.records,value)` then `derive:vars.avgValue:avg(vars.valueList)`
 - Use `sumProduct` for per-row multiplication totals when needed:
   - `derive:vars.totalProduct:sumProduct(state.records,a,b)`
 - For counts or other computed UI values, derive first, then bind vars:
