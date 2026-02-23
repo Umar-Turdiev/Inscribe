@@ -1,4 +1,36 @@
 .runtime-shell {
   width: 100%;
   height: 100%;
+
+  --ui-neutral-50: #f8f9fb;
+  --ui-neutral-100: #f1f3f6;
+  --ui-neutral-200: #e7ebf1;
+  --ui-neutral-300: #d2d8e2;
+  --ui-neutral-700: #505865;
+  --ui-neutral-900: #1e242d;
+
+  --ui-orange-100: #ffe6cd;
+  --ui-orange-300: #ffbf8a;
+  --ui-orange-500: #ff7a12;
+  --ui-orange-700: #b35a0d;
+
+  --ui-blue-100: #ddeeff;
+  --ui-blue-300: #a8cdfb;
+  --ui-blue-500: #3a86ff;
+  --ui-blue-700: #2759a8;
+
+  --ui-teal-100: #d8f7f2;
+  --ui-teal-300: #9be8db;
+  --ui-teal-500: #21b69f;
+  --ui-teal-700: #17796b;
+
+  --ui-violet-100: #eadfff;
+  --ui-violet-300: #c8adff;
+  --ui-violet-500: #7f5fff;
+  --ui-violet-700: #5540ab;
+
+  --ui-rose-100: #ffe2de;
+  --ui-rose-300: #ffb3aa;
+  --ui-rose-500: #ef6a5b;
+  --ui-rose-700: #b84a3f;
 }

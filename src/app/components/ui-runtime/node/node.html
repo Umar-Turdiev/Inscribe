@@ -1,18 +1,20 @@
 @switch (node.type) {
   @case ('stack') {
     @if (hasForEach(node)) {
-      @for (item of forEachItems(node); track $index; let i = $index) {
-        <app-stack
-          [orientation]="asOrientation(node.props?.orientation)"
-          [justify]="asJustify(node.props?.justify)"
-          [align]="asAlign(node.props?.align)"
-          [gap]="asGap(node.props?.gap)"
-        >
-          @for (child of node.children ?? []; track $index) {
-            <app-node [node]="child" [context]="forEachContext(node, item, i)" />
-          }
-        </app-stack>
-      }
+      <div class="for-each" [style.gap.px]="asGap(node.props?.gap)">
+        @for (item of forEachItems(node); track $index; let i = $index) {
+          <app-stack
+            [orientation]="asOrientation(node.props?.orientation)"
+            [justify]="asJustify(node.props?.justify)"
+            [align]="asAlign(node.props?.align)"
+            [gap]="asGap(node.props?.gap)"
+          >
+            @for (child of node.children ?? []; track $index) {
+              <app-node [node]="child" [context]="forEachContext(node, item, i)" />
+            }
+          </app-stack>
+        }
+      </div>
     } @else {
       <app-stack
         [orientation]="asOrientation(node.props?.orientation)"
@@ -28,7 +30,7 @@
   }
 
   @case ('label') {
-    <app-label [text]="resolveText(node.props?.text ?? '')" />
+    <app-label [text]="resolveText(node.props?.text ?? '')" [tone]="asTone(node.props?.tone)" />
   }
 
   @case ('textbox') {
@@ -36,11 +38,18 @@
       [placeholder]="resolveText(node.props?.placeholder ?? '')"
       [value]="resolveTextboxValue(node.props)"
       [bindKey]="node.props?.bindKey ?? ''"
+      [tone]="asTone(node.props?.tone)"
+      [fill]="asInputFill(node.props?.fill)"
     />
   }
 
   @case ('button') {
-    <app-button [text]="resolveText(node.props?.text ?? 'Button')" [action]="resolveText(node.props?.action ?? '')" />
+    <app-button
+      [text]="resolveText(node.props?.text ?? 'Button')"
+      [action]="resolveText(node.props?.action ?? '')"
+      [tone]="asTone(node.props?.tone)"
+      [fill]="asFill(node.props?.fill)"
+    />
   }
 
   @case ('card') {
@@ -48,6 +57,8 @@
       [title]="resolveText(node.props?.title ?? '')"
       [padding]="asPadding(node.props?.padding)"
       [grow]="asBoolean(node.props?.grow)"
+      [tone]="asTone(node.props?.tone)"
+      [fill]="asFill(node.props?.fill)"
       [style.flex]="asBoolean(node.props?.grow) ? '1 1 0' : '0 0 auto'"
     >
       @if (firstChild(node); as child) {

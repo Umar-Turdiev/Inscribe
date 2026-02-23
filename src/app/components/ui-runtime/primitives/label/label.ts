@@ -8,4 +8,5 @@ import { Component, Input } from '@angular/core';
 })
 export class Label {
   @Input() text = '';
+  @Input() tone: 'neutral' | 'orange' | 'blue' | 'teal' | 'violet' | 'rose' = 'neutral';
 }

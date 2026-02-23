@@ -1,8 +1,44 @@
+@use '../theme' as theme;
+
 .button {
-  border: 1px solid #df750f;
+  border: 1px solid var(--tone-500, #df750f);
   border-radius: 10px;
-  background: #ff7a12;
-  color: #fff;
+  background: var(--fill-bg, #ff7a12);
+  color: var(--label-color, #fff);
   padding: 10px 14px;
   cursor: pointer;
+  font-weight: 600;
+  transition: transform 0.15s ease, filter 0.2s ease;
+}
+
+.button:hover {
+  transform: scale(1.03);
+  filter: brightness(1.1);
+}
+
+@include theme.tone-classes;
+@include theme.button-fill-classes;
+
+.tone-neutral {
+  --tone-500: var(--ui-neutral-300);
+  --tone-700: var(--ui-neutral-700);
+}
+
+.fill-solid {
+  --label-color: #fff;
+}
+
+.tone-neutral.fill-solid {
+  --label-color: var(--ui-neutral-900);
+}
+
+.fill-soft {
+  --label-color: var(--tone-700);
+}
+
+.fill-gradient-sun,
+.fill-gradient-ocean,
+.fill-gradient-mint,
+.fill-gradient-dusk {
+  --label-color: #fff;
 }

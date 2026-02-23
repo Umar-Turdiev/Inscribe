@@ -13,6 +13,8 @@ export class Textbox {
   @Input() placeholder = '';
   @Input() value = '';
   @Input() bindKey = '';
+  @Input() tone: 'neutral' | 'orange' | 'blue' | 'teal' | 'violet' | 'rose' = 'neutral';
+  @Input() fill: 'solid' | 'soft' = 'soft';
 
   protected onInput(event: Event): void {
     const target = event.target as HTMLInputElement;

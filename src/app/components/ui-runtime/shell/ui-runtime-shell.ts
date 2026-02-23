@@ -264,6 +264,16 @@ export class UiRuntimeShell implements OnInit, OnChanges {
         const expected = args[2];
         return list.filter((item) => this.getField(item, key) === expected);
       }
+      case 'sumProduct': {
+        const list = this.asArray(args[0]);
+        const keyA = String(args[1] ?? '');
+        const keyB = String(args[2] ?? '');
+        return list.reduce<number>((acc, item) => {
+          const a = this.toNumber(this.getField(item, keyA));
+          const b = this.toNumber(this.getField(item, keyB));
+          return acc + a * b;
+        }, 0);
+      }
       case 'add':
         return this.toNumber(args[0]) + this.toNumber(args[1]);
       case 'sub':
@@ -383,7 +393,26 @@ export class UiRuntimeShell implements OnInit, OnChanges {
     const segments = this.toSegments(path);
     let cursor = root;
     for (const segment of segments) {
-      if (cursor == null || typeof cursor !== 'object') {
+      if (cursor == null) {
+        return undefined;
+      }
+
+      if (Array.isArray(cursor)) {
+        if (/^\d+$/.test(segment)) {
+          cursor = cursor[Number(segment)];
+          continue;
+        }
+
+        cursor = cursor.map((entry) => {
+          if (entry && typeof entry === 'object') {
+            return (entry as Record<string, unknown>)[segment];
+          }
+          return undefined;
+        });
+        continue;
+      }
+
+      if (typeof cursor !== 'object') {
         return undefined;
       }
       cursor = (cursor as Record<string, unknown>)[segment];

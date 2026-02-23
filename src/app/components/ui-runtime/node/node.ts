@@ -51,7 +51,9 @@ export class NodeRenderer {
     return value === 'horizontal' ? 'horizontal' : 'vertical';
   }
 
-  protected asJustify(value: unknown): 'start' | 'center' | 'end' | 'between' | 'around' | 'space-between' | 'space-around' {
+  protected asJustify(
+    value: unknown,
+  ): 'start' | 'center' | 'end' | 'between' | 'around' | 'space-between' | 'space-around' {
     switch (value) {
       case 'center':
       case 'end':
@@ -91,6 +93,38 @@ export class NodeRenderer {
 
   protected asBoolean(value: unknown): boolean {
     return value === true || value === 'true';
+  }
+
+  protected asTone(value: unknown): 'neutral' | 'orange' | 'blue' | 'teal' | 'violet' | 'rose' {
+    switch (value) {
+      case 'orange':
+      case 'blue':
+      case 'teal':
+      case 'violet':
+      case 'rose':
+        return value;
+      default:
+        return 'neutral';
+    }
+  }
+
+  protected asFill(
+    value: unknown,
+  ): 'solid' | 'soft' | 'gradient-sun' | 'gradient-ocean' | 'gradient-mint' | 'gradient-dusk' {
+    switch (value) {
+      case 'solid':
+      case 'gradient-sun':
+      case 'gradient-ocean':
+      case 'gradient-mint':
+      case 'gradient-dusk':
+        return value;
+      default:
+        return 'soft';
+    }
+  }
+
+  protected asInputFill(value: unknown): 'solid' | 'soft' {
+    return value === 'solid' ? 'solid' : 'soft';
   }
 
   protected resolveText(value: unknown): string {
@@ -238,7 +272,26 @@ export class NodeRenderer {
 
     let cursor: unknown = root;
     for (const segment of segments) {
-      if (cursor == null || typeof cursor !== 'object') {
+      if (cursor == null) {
+        return undefined;
+      }
+
+      if (Array.isArray(cursor)) {
+        if (/^\d+$/.test(segment)) {
+          cursor = cursor[Number(segment)];
+          continue;
+        }
+
+        cursor = cursor.map((entry) => {
+          if (entry && typeof entry === 'object') {
+            return (entry as Record<string, unknown>)[segment];
+          }
+          return undefined;
+        });
+        continue;
+      }
+
+      if (typeof cursor !== 'object') {
         return undefined;
       }
       cursor = (cursor as Record<string, unknown>)[segment];

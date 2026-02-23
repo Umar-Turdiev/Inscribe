@@ -1,0 +1,111 @@
+@mixin tone-classes {
+  .tone-neutral {
+    --tone-100: var(--ui-neutral-100);
+    --tone-300: var(--ui-neutral-300);
+    --tone-500: var(--ui-neutral-700);
+    --tone-700: var(--ui-neutral-700);
+    --tone-900: var(--ui-neutral-900);
+  }
+
+  .tone-orange {
+    --tone-100: var(--ui-orange-100);
+    --tone-300: var(--ui-orange-300);
+    --tone-500: var(--ui-orange-500);
+    --tone-700: var(--ui-orange-700);
+    --tone-900: #5e3006;
+  }
+
+  .tone-blue {
+    --tone-100: var(--ui-blue-100);
+    --tone-300: var(--ui-blue-300);
+    --tone-500: var(--ui-blue-500);
+    --tone-700: var(--ui-blue-700);
+    --tone-900: #173766;
+  }
+
+  .tone-teal {
+    --tone-100: var(--ui-teal-100);
+    --tone-300: var(--ui-teal-300);
+    --tone-500: var(--ui-teal-500);
+    --tone-700: var(--ui-teal-700);
+    --tone-900: #134e46;
+  }
+
+  .tone-violet {
+    --tone-100: var(--ui-violet-100);
+    --tone-300: var(--ui-violet-300);
+    --tone-500: var(--ui-violet-500);
+    --tone-700: var(--ui-violet-700);
+    --tone-900: #372a70;
+  }
+
+  .tone-rose {
+    --tone-100: var(--ui-rose-100);
+    --tone-300: var(--ui-rose-300);
+    --tone-500: var(--ui-rose-500);
+    --tone-700: var(--ui-rose-700);
+    --tone-900: #6c1f42;
+  }
+}
+
+@mixin card-fill-classes {
+  .fill-solid {
+    --fill-bg: color-mix(in srgb, var(--tone-100) 60%, white);
+  }
+
+  .fill-soft {
+    --fill-bg: color-mix(in srgb, var(--tone-100) 35%, white);
+  }
+
+  .fill-gradient-sun {
+    --fill-bg: linear-gradient(145deg, #fff5db 0%, #ffe6bd 48%, #ffd49d 100%);
+  }
+
+  .fill-gradient-ocean {
+    --fill-bg: linear-gradient(145deg, #e7f4ff 0%, #cde6ff 50%, #b7dcff 100%);
+  }
+
+  .fill-gradient-mint {
+    --fill-bg: linear-gradient(145deg, #e8fff8 0%, #d4f7ed 45%, #baf0df 100%);
+  }
+
+  .fill-gradient-dusk {
+    --fill-bg: linear-gradient(145deg, #eee8ff 0%, #e2d6ff 50%, #cfbcff 100%);
+  }
+}
+
+@mixin button-fill-classes {
+  .fill-solid {
+    --fill-bg: var(--tone-500);
+  }
+
+  .fill-soft {
+    --fill-bg: color-mix(in srgb, var(--tone-500) 16%, white);
+  }
+
+  .fill-gradient-sun {
+    --fill-bg: linear-gradient(145deg, #ffad3d 0%, #ff7a12 50%, #ea5a00 100%);
+  }
+
+  .fill-gradient-ocean {
+    --fill-bg: linear-gradient(145deg, #6db0ff 0%, #3a86ff 55%, #1f62cc 100%);
+  }
+
+  .fill-gradient-mint {
+    --fill-bg: linear-gradient(145deg, #6fe0cf 0%, #21b69f 55%, #0f8d79 100%);
+  }
+
+  .fill-gradient-dusk {
+    --fill-bg: linear-gradient(145deg, #a487ff 0%, #7f5fff 55%, #5b41c2 100%);
+  }
+}
+
+@mixin input-fill-classes {
+  .fill-solid {
+    --fill-bg: #fff;
+  }
+
+  .fill-soft {
+    --fill-bg: color-mix(in srgb, var(--tone-300) 10%, white);
+  }
+}

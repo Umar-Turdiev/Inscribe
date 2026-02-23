@@ -7,7 +7,7 @@ const STORAGE_NAMESPACE = 'runtime-lab';
 const LAB_SELECTION_KEY = 'intentos.ui-runtime.runtime-lab.selection';
 const LAYOUT_VERSION_KEY_PREFIX = 'intentos.ui-runtime.runtime-lab.layout-version';
 
-type PresetId = 'todo' | 'expense' | 'finance';
+type PresetId = 'todo' | 'expense' | 'finance' | 'llm-test-app';
 type StorageSlotId = 'default' | 'slot-a' | 'slot-b';
 
 interface RuntimePreset {
@@ -152,6 +152,8 @@ const EXPENSE_LAYOUT: UINode = {
             title: 'Total Spent',
             padding: 12,
             grow: true,
+            tone: 'orange',
+            fill: 'gradient-sun',
           },
           children: [
             {
@@ -335,6 +337,8 @@ const FINANCE_LAYOUT: UINode = {
             title: 'Average Spend',
             padding: 12,
             grow: true,
+            tone: 'blue',
+            fill: 'gradient-ocean',
           },
           children: [
             {
@@ -351,6 +355,8 @@ const FINANCE_LAYOUT: UINode = {
             title: 'Transactions',
             padding: 12,
             grow: true,
+            tone: 'violet',
+            fill: 'gradient-dusk',
           },
           children: [
             {
@@ -368,6 +374,8 @@ const FINANCE_LAYOUT: UINode = {
       props: {
         title: 'Budget',
         padding: 12,
+        tone: 'teal',
+        fill: 'soft',
       },
       children: [
         {
@@ -401,6 +409,8 @@ const FINANCE_LAYOUT: UINode = {
       props: {
         title: 'Category Breakdown',
         padding: 12,
+        tone: 'neutral',
+        fill: 'solid',
       },
       children: [
         {
@@ -418,6 +428,8 @@ const FINANCE_LAYOUT: UINode = {
                 title: 'Food',
                 padding: 10,
                 grow: true,
+                tone: 'orange',
+                fill: 'soft',
               },
               children: [
                 {
@@ -434,6 +446,8 @@ const FINANCE_LAYOUT: UINode = {
                 title: 'Transport',
                 padding: 10,
                 grow: true,
+                tone: 'blue',
+                fill: 'soft',
               },
               children: [
                 {
@@ -450,6 +464,8 @@ const FINANCE_LAYOUT: UINode = {
                 title: 'Other',
                 padding: 10,
                 grow: true,
+                tone: 'violet',
+                fill: 'soft',
               },
               children: [
                 {
@@ -469,6 +485,8 @@ const FINANCE_LAYOUT: UINode = {
       props: {
         title: 'Quick Add Expense',
         padding: 12,
+        tone: 'teal',
+        fill: 'solid',
       },
       children: [
         {
@@ -526,6 +544,8 @@ const FINANCE_LAYOUT: UINode = {
                   props: {
                     text: 'Food',
                     action: 'set:state.newExpenseCategory:Food',
+                    tone: 'orange',
+                    fill: 'gradient-sun',
                   },
                 },
                 {
@@ -533,6 +553,8 @@ const FINANCE_LAYOUT: UINode = {
                   props: {
                     text: 'Transport',
                     action: 'set:state.newExpenseCategory:Transport',
+                    tone: 'blue',
+                    fill: 'gradient-ocean',
                   },
                 },
                 {
@@ -540,6 +562,8 @@ const FINANCE_LAYOUT: UINode = {
                   props: {
                     text: 'Other',
                     action: 'set:state.newExpenseCategory:Other',
+                    tone: 'violet',
+                    fill: 'gradient-dusk',
                   },
                 },
                 {
@@ -556,6 +580,8 @@ const FINANCE_LAYOUT: UINode = {
                 text: 'Add Expense',
                 action:
                   'append:state.expenses:obj(title={{state.newExpenseTitle}},amount={{state.newExpenseAmount}},category={{state.newExpenseCategory}})|set:state.newExpenseTitle:|set:state.newExpenseAmount:',
+                tone: 'teal',
+                fill: 'gradient-mint',
               },
             },
           ],
@@ -567,6 +593,8 @@ const FINANCE_LAYOUT: UINode = {
       props: {
         title: 'Recent Transactions',
         padding: 12,
+        tone: 'neutral',
+        fill: 'solid',
       },
       children: [
         {
@@ -601,6 +629,140 @@ const FINANCE_LAYOUT: UINode = {
                   props: {
                     text: 'Delete',
                     action: 'removeAt:state.expenses:{{i}}',
+                    tone: 'rose',
+                    fill: 'soft',
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+const LLM_TEST_APP_LAYOUT: UINode = {
+  type: 'stack',
+  derivations: ['derive:vars.itemCount:count(state.items)'],
+  props: {
+    orientation: 'vertical',
+    justify: 'start',
+    align: 'stretch',
+    gap: 12,
+  },
+  children: [
+    {
+      type: 'card',
+      props: {
+        title: 'LLM Test App',
+        padding: 12,
+        tone: 'violet',
+        fill: 'gradient-dusk',
+      },
+      children: [
+        {
+          type: 'stack',
+          props: {
+            orientation: 'vertical',
+            justify: 'start',
+            align: 'stretch',
+            gap: 8,
+          },
+          children: [
+            {
+              type: 'label',
+              props: {
+                text: 'Paste generated JSON into the editor on the left and iterate quickly.',
+              },
+            },
+            {
+              type: 'label',
+              props: {
+                text: 'Current items: {{vars.itemCount}}',
+              },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'card',
+      props: {
+        title: 'Starter Interaction',
+        padding: 12,
+      },
+      children: [
+        {
+          type: 'stack',
+          props: {
+            orientation: 'horizontal',
+            justify: 'start',
+            align: 'center',
+            gap: 8,
+          },
+          children: [
+            {
+              type: 'textbox',
+              props: {
+                placeholder: 'New item...',
+                bindKey: 'state.newItem',
+              },
+            },
+            {
+              type: 'button',
+              props: {
+                text: 'Add',
+                action: 'append:state.items:{{state.newItem}}|set:state.newItem:',
+                tone: 'teal',
+                fill: 'gradient-mint',
+              },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'card',
+      props: {
+        title: 'Items',
+        padding: 12,
+      },
+      children: [
+        {
+          type: 'stack',
+          props: {
+            orientation: 'vertical',
+            justify: 'start',
+            align: 'stretch',
+            gap: 6,
+          },
+          children: [
+            {
+              type: 'stack',
+              props: {
+                forEach: 'state.items',
+                itemKey: 'item',
+                indexKey: 'i',
+                orientation: 'horizontal',
+                justify: 'space-between',
+                align: 'center',
+                gap: 8,
+              },
+              children: [
+                {
+                  type: 'label',
+                  props: {
+                    text: '{{item}}',
+                  },
+                },
+                {
+                  type: 'button',
+                  props: {
+                    text: 'Delete',
+                    action: 'removeAt:state.items:{{i}}',
+                    tone: 'rose',
+                    fill: 'soft',
                   },
                 },
               ],
@@ -616,12 +778,14 @@ const PRESETS: RuntimePreset[] = [
   { id: 'todo', label: 'Todo', layout: TODO_LAYOUT },
   { id: 'expense', label: 'Expense', layout: EXPENSE_LAYOUT },
   { id: 'finance', label: 'Finance Cockpit', layout: FINANCE_LAYOUT },
+  { id: 'llm-test-app', label: 'LLM Test App', layout: LLM_TEST_APP_LAYOUT },
 ];
 
 const PRESET_LAYOUT_VERSION: Record<PresetId, number> = {
   todo: 1,
   expense: 6,
-  finance: 3,
+  finance: 4,
+  'llm-test-app': 1,
 };
 
 const STORAGE_SLOTS: Array<{ id: StorageSlotId; label: string }> = [
@@ -683,7 +847,8 @@ export class UiRuntimeTestPage {
   private loadSelection(): void {
     this.activeRuntimeId = `${STORAGE_NAMESPACE}:${this.selectedPresetId}:${this.selectedStorageSlotId}`;
 
-    const selectedPreset = this.presets.find((preset) => preset.id === this.selectedPresetId) ?? this.presets[0];
+    const selectedPreset =
+      this.presets.find((preset) => preset.id === this.selectedPresetId) ?? this.presets[0];
     const savedLayout = this.storage.loadLayout(this.activeRuntimeId);
     const targetVersion = PRESET_LAYOUT_VERSION[this.selectedPresetId] ?? 1;
     const currentVersion = this.loadLayoutVersion(this.activeRuntimeId);
@@ -733,7 +898,10 @@ export class UiRuntimeTestPage {
         this.selectedPresetId = parsed.presetId;
       }
 
-      if (parsed.storageSlotId && this.storageSlots.some((slot) => slot.id === parsed.storageSlotId)) {
+      if (
+        parsed.storageSlotId &&
+        this.storageSlots.some((slot) => slot.id === parsed.storageSlotId)
+      ) {
         this.selectedStorageSlotId = parsed.storageSlotId;
       }
     } catch {

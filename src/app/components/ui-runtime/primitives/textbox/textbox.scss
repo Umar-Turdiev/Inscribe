@@ -1,9 +1,14 @@
+@use '../theme' as theme;
+
 .textbox {
   width: 100%;
   box-sizing: border-box;
   padding: 10px 12px;
   border-radius: 10px;
-  border: 1px solid #cfd2d6;
-  background: #f7f8fa;
-  color: #24272c;
+  border: 1px solid var(--tone-300, #cfd2d6);
+  background: var(--fill-bg, #f7f8fa);
+  color: var(--tone-900, #24272c);
 }
+
+@include theme.tone-classes;
+@include theme.input-fill-classes;

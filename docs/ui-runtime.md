@@ -53,6 +53,7 @@ Text output.
 Props:
 
 - `text`: `string`
+- `tone?`: `neutral | orange | blue | teal | violet | rose`
 
 Supports bindings, for example:
 
@@ -69,6 +70,8 @@ Props:
 - `placeholder?: string`
 - `value?: string`
 - `bindKey?: string`
+- `tone?`: `neutral | orange | blue | teal | violet | rose`
+- `fill?`: `soft | solid`
 
 On input emits:
 
@@ -84,6 +87,8 @@ Props:
 
 - `text: string`
 - `action: string`
+- `tone?`: `neutral | orange | blue | teal | violet | rose`
+- `fill?`: `soft | solid | gradient-sun | gradient-ocean | gradient-mint | gradient-dusk`
 
 On click emits:
 
@@ -100,6 +105,8 @@ Props:
 - `title?: string`
 - `padding?: number`
 - `grow?: boolean` (when `true`, card expands in flex rows)
+- `tone?`: `neutral | orange | blue | teal | violet | rose`
+- `fill?`: `soft | solid | gradient-sun | gradient-ocean | gradient-mint | gradient-dusk`
 
 `card` is just a styled container for grouping children. It does not run logic.
 
@@ -189,7 +196,10 @@ Runtime behavior:
 
 This keeps derived values deterministic and always fresh.
 
-For object arrays, use `map` first, then aggregate:
+For object arrays, you can use either projection shorthand or `map` first:
+
+- shorthand: `sum(state.expenses.amount)`, `avg(state.expenses.amount)`
+- explicit map flow:
 
 - `derive:vars.amounts:map(state.expenses,amount)`
 - `derive:vars.total:sum(vars.amounts)`
@@ -204,10 +214,16 @@ Supported functions:
 - `avg(list)`
 - `map(list,key)`
 - `filter(list,key,value)`
+- `sumProduct(list,keyA,keyB)`
 - `add(a,b)`
 - `sub(a,b)`
 - `mul(a,b)`
 - `div(a,b)`
+
+Path projection shortcut is supported:
+
+- `state.records.value` resolves to an array of values
+- this makes `sum(state.records.value)` and `avg(state.records.value)` valid
 
 Examples:
 
@@ -215,6 +231,7 @@ Examples:
 - `derive:vars.amounts:map(state.expenses,amount)`
 - `derive:vars.food:filter(state.expenses,category,food)`
 - `derive:vars.foodTotal:sum(map(vars.food,amount))`
+- `derive:vars.totalVolume:sumProduct(state.exercises,weight,reps)`
 
 ## 8. Bindings and Path Resolution
 
@@ -338,6 +355,7 @@ When asking AI to generate runtime JSON:
 - Put formulas in root `derivations`.
 - Put interactions in button `action` strings.
 - Use `forEach` for dynamic lists.
+- Use `tone` and `fill` props (from allowed presets) to avoid flat monochrome UIs.
 
 ## 14. Prompt Template (Copy/Paste)
 
@@ -346,7 +364,7 @@ Constraints:
 
 - Allowed node types: stack, label, textbox, button, card.
 - Allowed button ops: set, append, removeAt, delete.
-- Allowed derivation function ops: sum, count, avg, map, filter, add, sub, mul, div.
+- Allowed derivation function ops: sum, count, avg, map, filter, sumProduct, add, sub, mul, div.
 - Use root `derivations` for computed values into `vars.*`.
 - Use bindings only as `{{state.*}}`, `{{vars.*}}`, or loop locals (`{{item}}`, `{{i}}`).
 - Use `forEach` for list rendering.
