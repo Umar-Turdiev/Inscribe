@@ -1,8 +1,15 @@
 import { Component, Input } from '@angular/core';
 
 type Orientation = 'vertical' | 'horizontal';
-type Justify = 'start' | 'center' | 'end' | 'between' | 'around';
-type Align = 'start' | 'center' | 'end';
+type Justify =
+  | 'start'
+  | 'center'
+  | 'end'
+  | 'between'
+  | 'around'
+  | 'space-between'
+  | 'space-around';
+type Align = 'start' | 'center' | 'end' | 'stretch';
 
 @Component({
   selector: 'app-stack',
@@ -14,6 +21,7 @@ export class Stack {
   @Input() orientation: Orientation = 'vertical';
   @Input() justify: Justify = 'start';
   @Input() align: Align = 'start';
+  @Input() gap = 12;
 
   protected justifyContent(): string {
     switch (this.justify) {
@@ -22,8 +30,10 @@ export class Stack {
       case 'end':
         return 'flex-end';
       case 'between':
+      case 'space-between':
         return 'space-between';
       case 'around':
+      case 'space-around':
         return 'space-around';
       default:
         return 'flex-start';
@@ -36,6 +46,8 @@ export class Stack {
         return 'center';
       case 'end':
         return 'flex-end';
+      case 'stretch':
+        return 'stretch';
       default:
         return 'flex-start';
     }

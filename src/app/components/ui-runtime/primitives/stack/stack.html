@@ -3,6 +3,7 @@
   [style.flex-direction]="orientation === 'horizontal' ? 'row' : 'column'"
   [style.justify-content]="justifyContent()"
   [style.align-items]="alignItems()"
+  [style.gap.px]="gap"
 >
   <ng-content />
 </div>

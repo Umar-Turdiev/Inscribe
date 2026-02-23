@@ -1,23 +1,45 @@
-<ng-container [ngSwitch]="node.type">
-  <app-stack
-    *ngSwitchCase="'stack'"
-    [orientation]="asOrientation(node.props?.orientation)"
-    [justify]="asJustify(node.props?.justify)"
-    [align]="asAlign(node.props?.align)"
-  >
-    @for (child of node.children ?? []; track $index) {
-      <app-node [node]="child" />
+@switch (node.type) {
+  @case ('stack') {
+    @if (hasForEach(node)) {
+      @for (item of forEachItems(node); track $index; let i = $index) {
+        <app-stack
+          [orientation]="asOrientation(node.props?.orientation)"
+          [justify]="asJustify(node.props?.justify)"
+          [align]="asAlign(node.props?.align)"
+          [gap]="asGap(node.props?.gap)"
+        >
+          @for (child of node.children ?? []; track $index) {
+            <app-node [node]="child" [context]="forEachContext(node, item, i)" />
+          }
+        </app-stack>
+      }
+    } @else {
+      <app-stack
+        [orientation]="asOrientation(node.props?.orientation)"
+        [justify]="asJustify(node.props?.justify)"
+        [align]="asAlign(node.props?.align)"
+        [gap]="asGap(node.props?.gap)"
+      >
+        @for (child of node.children ?? []; track $index) {
+          <app-node [node]="child" [context]="context" />
+        }
+      </app-stack>
     }
-  </app-stack>
+  }
 
-  <app-label *ngSwitchCase="'label'" [text]="node.props?.text ?? ''" />
+  @case ('label') {
+    <app-label [text]="resolveText(node.props?.text ?? '')" />
+  }
 
-  <app-textbox
-    *ngSwitchCase="'textbox'"
-    [placeholder]="node.props?.placeholder ?? ''"
-    [value]="node.props?.value ?? ''"
-    [bindKey]="node.props?.bindKey ?? ''"
-  />
+  @case ('textbox') {
+    <app-textbox
+      [placeholder]="resolveText(node.props?.placeholder ?? '')"
+      [value]="resolveTextboxValue(node.props)"
+      [bindKey]="node.props?.bindKey ?? ''"
+    />
+  }
 
-  <app-button *ngSwitchCase="'button'" [text]="node.props?.text ?? 'Button'" [action]="node.props?.action ?? ''" />
-</ng-container>
+  @case ('button') {
+    <app-button [text]="resolveText(node.props?.text ?? 'Button')" [action]="resolveText(node.props?.action ?? '')" />
+  }
+}
