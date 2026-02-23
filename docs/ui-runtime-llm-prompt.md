@@ -148,38 +148,47 @@ Output shape requirements:
   - not `{ "key": "...", "expression": "..." }`
 
 Task:
-Generate a polished Workout Log micro-app with exercise records (`name`, `reps`, `weight`) and derived metrics, with:
+Required behavior:
 
-1. Header title
-2. Input section
-3. Action buttons
-4. Derived KPI section
-5. Dynamic list section with delete
-6. Color variation via tone/fill (not all orange)
+1. Header card with current time.
+2. Use `initialState.races` containing full schedule.
+3. Render races using one template row/card with `forEach`.
+4. Each race row/card shows:
+   - round
+   - race name
+   - venue
+   - race datetime
+   - status from `timeEvent(race.isoAt,Completed,Upcoming)`
+   - countdown from `format:duration(countdown(race.isoAt))`
+5. No manual per-race hardcoded duplication.
+6. No `vars.raceStatusMap[i]` or `vars.raceCountdownMap[i]` patterns.
 
-Output only valid JSON.
+Schedule to include in `initialState.races`:
 
-Visual quality requirements (important):
-
-- Use full-width composition:
-  - root stack should generally be `align: "stretch"` with `gap` between 12 and 20.
-- Use KPI rows correctly:
-  - place KPI cards inside a horizontal `stack`
-  - each KPI card should set `grow: true`
-  - use `justify: "start"` (avoid `space-around` for KPI rows)
-- For form cards:
-  - inside card, use a single child `stack` with `orientation: "vertical"` and clear `gap`
-  - if a row has input + button, use a horizontal nested stack with `align: "center"` and `gap`
-- For list rows:
-  - row stack should be `orientation: "horizontal"`, `justify: "space-between"`, `align: "center"`
-  - keep primary text and value on the same horizontal line (e.g. `Name - Value`)
-  - avoid tiny icon-only delete buttons unless requested; use readable `Delete`
-  - use a wrapper vertical stack with `gap` and place the `forEach` stack inside it
-  - do not rely on `forEach` node alone for list spacing
-- Avoid narrow floating cards:
-  - prefer cards that span available width unless they are KPIs in a grow row.
-- Avoid excessive gradients:
-  - max 1-2 gradient cards in a screen; others should be `fill: "soft"` or `fill: "solid"`.
+- Round 1 | Australian Grand Prix | Melbourne | 2026-03-08
+- Round 2 | Chinese Grand Prix (Sprint) | Shanghai | 2026-03-15
+- Round 3 | Japanese Grand Prix | Suzuka | 2026-03-29
+- Round 4 | Bahrain Grand Prix | Sakhir | 2026-04-12
+- Round 5 | Saudi Arabian Grand Prix | Jeddah | 2026-04-19
+- Round 6 | Miami Grand Prix (Sprint) | Miami | 2026-05-03
+- Round 7 | Canadian Grand Prix (Sprint) | Montreal | 2026-05-24
+- Round 8 | Monaco Grand Prix | Monaco | 2026-06-07
+- Round 9 | Barcelona-Catalunya GP | Barcelona | 2026-06-14
+- Round 10 | Austrian Grand Prix | Spielberg | 2026-06-28
+- Round 11 | British Grand Prix (Sprint) | Silverstone | 2026-07-05
+- Round 12 | Belgian Grand Prix | Spa-Francorchamps | 2026-07-19
+- Round 13 | Hungarian Grand Prix | Budapest | 2026-07-26
+- Round 14 | Dutch Grand Prix (Sprint) | Zandvoort | 2026-08-23
+- Round 15 | Italian Grand Prix | Monza | 2026-09-06
+- Round 16 | Spanish Grand Prix (Madrid) | Madrid | 2026-09-13
+- Round 17 | Azerbaijan Grand Prix | Baku | 2026-09-26
+- Round 18 | Singapore Grand Prix (Sprint) | Singapore | 2026-10-11
+- Round 19 | United States Grand Prix | Austin | 2026-10-25
+- Round 20 | Mexico City Grand Prix | Mexico City | 2026-11-01
+- Round 21 | Sao Paulo Grand Prix | Sao Paulo | 2026-11-08
+- Round 22 | Las Vegas Grand Prix | Las Vegas | 2026-11-21
+- Round 23 | Qatar Grand Prix | Lusail | 2026-11-29
+- Round 24 | Abu Dhabi Grand Prix | Yas Marina | 2026-12-06
 
 Common layout mistakes to avoid:
 

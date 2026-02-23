@@ -4,8 +4,11 @@ import { UINode } from '../../models/ui-node';
 export interface UiRuntimeStoragePort {
   loadLayout(runtimeId: string): UINode | null;
   saveLayout(runtimeId: string, layout: UINode): void;
+  clearLayout(runtimeId: string): void;
   loadState(runtimeId: string): Record<string, unknown>;
   saveState(runtimeId: string, state: Record<string, unknown>): void;
+  clearState(runtimeId: string): void;
+  clearRuntime(runtimeId: string): void;
 }
 
 @Injectable({
@@ -22,12 +25,25 @@ export class UiRuntimeStorageService implements UiRuntimeStoragePort {
     this.write(`${this.keyPrefix}.${runtimeId}.layout`, layout);
   }
 
+  clearLayout(runtimeId: string): void {
+    this.remove(`${this.keyPrefix}.${runtimeId}.layout`);
+  }
+
   loadState(runtimeId: string): Record<string, unknown> {
     return this.read<Record<string, unknown>>(`${this.keyPrefix}.${runtimeId}.state`) ?? {};
   }
 
   saveState(runtimeId: string, state: Record<string, unknown>): void {
     this.write(`${this.keyPrefix}.${runtimeId}.state`, state);
+  }
+
+  clearState(runtimeId: string): void {
+    this.remove(`${this.keyPrefix}.${runtimeId}.state`);
+  }
+
+  clearRuntime(runtimeId: string): void {
+    this.clearLayout(runtimeId);
+    this.clearState(runtimeId);
   }
 
   private read<T>(key: string): T | null {
@@ -45,6 +61,14 @@ export class UiRuntimeStorageService implements UiRuntimeStoragePort {
   private write(key: string, value: unknown): void {
     try {
       localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      // Ignore storage failures for MVP
+    }
+  }
+
+  private remove(key: string): void {
+    try {
+      localStorage.removeItem(key);
     } catch {
       // Ignore storage failures for MVP
     }

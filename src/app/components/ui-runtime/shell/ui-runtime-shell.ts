@@ -10,6 +10,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { interval } from 'rxjs';
 import { UINode } from '../../../models/ui-node';
 import { UiEventsService } from '../../../services/core/ui-events.service';
 import { UiRuntimeStorageService } from '../../../services/core/ui-runtime-storage.service';
@@ -43,6 +44,13 @@ export class UiRuntimeShell implements OnInit, OnChanges {
       console.log('[UI Runtime Event]', event);
       this.handleEvent(event);
     });
+
+    // Recompute derived vars on a fixed cadence so time-driven UIs stay live.
+    interval(1000)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => {
+        this.runDerivations();
+      });
   }
 
   ngOnChanges(changes: SimpleChanges): void {
@@ -57,7 +65,10 @@ export class UiRuntimeShell implements OnInit, OnChanges {
   }
 
   private rehydrateRuntime(): void {
-    this.state.set(this.storage.loadState(this.runtimeId));
+    const loaded = this.storage.loadState(this.runtimeId);
+    const initial = ((this.layout?.initialState ?? {}) as Record<string, unknown>) ?? {};
+    const seeded = this.mergeDefaults(initial, loaded);
+    this.state.set(seeded);
     this.runDerivations();
   }
 
@@ -274,6 +285,26 @@ export class UiRuntimeShell implements OnInit, OnChanges {
           return acc + a * b;
         }, 0);
       }
+      case 'now':
+        return Date.now();
+      case 'countdown': {
+        const target = this.toTimestamp(args[0]);
+        return Math.max(target - Date.now(), 0);
+      }
+      case 'isPast': {
+        const target = this.toTimestamp(args[0]);
+        return Date.now() >= target;
+      }
+      case 'isFuture': {
+        const target = this.toTimestamp(args[0]);
+        return Date.now() < target;
+      }
+      case 'timeEvent': {
+        const target = this.toTimestamp(args[0]);
+        const onPast = args[1] ?? true;
+        const onFuture = args[2] ?? false;
+        return Date.now() >= target ? onPast : onFuture;
+      }
       case 'add':
         return this.toNumber(args[0]) + this.toNumber(args[1]);
       case 'sub':
@@ -481,6 +512,24 @@ export class UiRuntimeShell implements OnInit, OnChanges {
     return Number.isFinite(parsed) ? parsed : 0;
   }
 
+  private toTimestamp(value: unknown): number {
+    if (typeof value === 'number') {
+      return Number.isFinite(value) ? value : 0;
+    }
+
+    const numeric = Number(value);
+    if (Number.isFinite(numeric) && String(value).trim() !== '') {
+      return numeric;
+    }
+
+    if (typeof value === 'string') {
+      const parsed = Date.parse(value);
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
+
+    return 0;
+  }
+
   private getField(item: unknown, key: string): unknown {
     if (!item || typeof item !== 'object' || !key) {
       return undefined;
@@ -548,5 +597,43 @@ export class UiRuntimeShell implements OnInit, OnChanges {
     }
 
     return value;
+  }
+
+  private mergeDefaults(
+    defaults: Record<string, unknown>,
+    current: Record<string, unknown>,
+  ): Record<string, unknown> {
+    return this.deepMerge(defaults, current) as Record<string, unknown>;
+  }
+
+  private deepMerge(base: unknown, override: unknown): unknown {
+    if (Array.isArray(override)) {
+      return [...override];
+    }
+
+    if (Array.isArray(base)) {
+      if (override === undefined) {
+        return [...base];
+      }
+      return override;
+    }
+
+    if (this.isPlainObject(base) && this.isPlainObject(override)) {
+      const out: Record<string, unknown> = { ...(base as Record<string, unknown>) };
+      for (const [key, value] of Object.entries(override as Record<string, unknown>)) {
+        out[key] = this.deepMerge(out[key], value);
+      }
+      return out;
+    }
+
+    if (override === undefined) {
+      return base;
+    }
+
+    return override;
+  }
+
+  private isPlainObject(value: unknown): value is Record<string, unknown> {
+    return value !== null && typeof value === 'object' && !Array.isArray(value);
   }
 }

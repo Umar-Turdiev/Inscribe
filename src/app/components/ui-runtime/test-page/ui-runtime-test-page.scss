@@ -18,6 +18,7 @@
 .toolbar {
   display: flex;
   gap: 10px;
+  align-items: flex-end;
   margin-bottom: 8px;
 }
 
@@ -37,6 +38,22 @@
   color: #22262e;
   padding: 0 8px;
   font-size: 0.8rem;
+}
+
+.clear-slot {
+  height: 30px;
+  border: 1px solid #d69a9a;
+  border-radius: 8px;
+  background: #fdf2f2;
+  color: #9f3838;
+  padding: 0 10px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.clear-slot:hover {
+  background: #fbe5e5;
 }
 
 .title {

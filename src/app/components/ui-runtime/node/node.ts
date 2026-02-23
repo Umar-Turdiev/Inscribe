@@ -179,21 +179,21 @@ export class NodeRenderer {
       return '';
     }
 
-    const formatMatch = expr.match(/^format:(number|currency)\((.*)\)$/);
+    const formatMatch = expr.match(/^format:(number|currency|datetime|duration)\((.*)\)$/);
     if (!formatMatch) {
-      return this.resolvePath(expr);
+      return this.evaluateBindingExpression(expr);
     }
 
     const kind = formatMatch[1];
     const args = this.splitArgs(formatMatch[2]);
-    const rawValue = this.resolveArg(args[0] ?? '');
+    const rawValue = this.evaluateBindingExpression(args[0] ?? '');
     const numericValue = Number(rawValue);
     if (!Number.isFinite(numericValue)) {
       return '';
     }
 
     if (kind === 'number') {
-      const decimalsRaw = this.resolveArg(args[1] ?? '2');
+      const decimalsRaw = this.evaluateBindingExpression(args[1] ?? '2');
       const decimals = this.normalizeDecimals(decimalsRaw);
       return new Intl.NumberFormat('en-US', {
         minimumFractionDigits: decimals,
@@ -201,7 +201,18 @@ export class NodeRenderer {
       }).format(numericValue);
     }
 
-    const codeRaw = this.resolveArg(args[1] ?? 'USD');
+    if (kind === 'datetime') {
+      return new Intl.DateTimeFormat('en-US', {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(new Date(numericValue));
+    }
+
+    if (kind === 'duration') {
+      return this.formatDurationMs(numericValue);
+    }
+
+    const codeRaw = this.evaluateBindingExpression(args[1] ?? 'USD');
     const currencyCode = String(codeRaw || 'USD').toUpperCase();
     return new Intl.NumberFormat('en-US', {
       style: 'currency',
@@ -211,10 +222,86 @@ export class NodeRenderer {
     }).format(numericValue);
   }
 
-  private resolveArg(source: string): unknown {
+  private evaluateBindingExpression(source: string): unknown {
     const arg = source.trim();
     if (!arg) {
       return '';
+    }
+
+    const call = this.parseCall(arg);
+    if (call) {
+      const args = call.args.map((entry) => this.evaluateBindingExpression(entry));
+      switch (call.name) {
+        case 'now':
+          return Date.now();
+        case 'countdown': {
+          const target = this.toTimestamp(args[0]);
+          return Math.max(target - Date.now(), 0);
+        }
+        case 'isPast': {
+          const target = this.toTimestamp(args[0]);
+          return Date.now() >= target;
+        }
+        case 'isFuture': {
+          const target = this.toTimestamp(args[0]);
+          return Date.now() < target;
+        }
+        case 'timeEvent': {
+          const target = this.toTimestamp(args[0]);
+          const onPast = args[1] ?? true;
+          const onFuture = args[2] ?? false;
+          return Date.now() >= target ? onPast : onFuture;
+        }
+        case 'add':
+          return this.toNumber(args[0]) + this.toNumber(args[1]);
+        case 'sub':
+          return this.toNumber(args[0]) - this.toNumber(args[1]);
+        case 'mul':
+          return this.toNumber(args[0]) * this.toNumber(args[1]);
+        case 'div': {
+          const divisor = this.toNumber(args[1]);
+          return divisor === 0 ? 0 : this.toNumber(args[0]) / divisor;
+        }
+        case 'sum': {
+          const list = this.asArray(args[0]);
+          return list.reduce<number>((acc, item) => acc + this.toNumber(item), 0);
+        }
+        case 'count': {
+          const list = this.asArray(args[0]);
+          return list.length;
+        }
+        case 'avg': {
+          const list = this.asArray(args[0]);
+          if (!list.length) {
+            return 0;
+          }
+          const total = list.reduce<number>((acc, item) => acc + this.toNumber(item), 0);
+          return total / list.length;
+        }
+        case 'map': {
+          const list = this.asArray(args[0]);
+          const key = String(args[1] ?? '');
+          return list.map((item) => this.getField(item, key));
+        }
+        case 'filter': {
+          const list = this.asArray(args[0]);
+          const key = String(args[1] ?? '');
+          const expected = args[2];
+          return list.filter((item) => this.getField(item, key) === expected);
+        }
+        case 'sumProduct': {
+          const list = this.asArray(args[0]);
+          const keyA = String(args[1] ?? '');
+          const keyB = String(args[2] ?? '');
+          return list.reduce<number>((acc, item) => {
+            const a = this.toNumber(this.getField(item, keyA));
+            const b = this.toNumber(this.getField(item, keyB));
+            return acc + a * b;
+          }, 0);
+        }
+        default:
+          return '';
+      }
     }
 
     if ((arg.startsWith('"') && arg.endsWith('"')) || (arg.startsWith("'") && arg.endsWith("'"))) {
@@ -227,6 +314,22 @@ export class NodeRenderer {
 
     const resolved = this.resolvePath(arg);
     return resolved === '' ? arg : resolved;
+  }
+
+  private parseCall(source: string): { name: string; args: string[] } | null {
+    const open = source.indexOf('(');
+    const close = source.lastIndexOf(')');
+    if (open <= 0 || close !== source.length - 1) {
+      return null;
+    }
+
+    const name = source.slice(0, open).trim();
+    if (!name) {
+      return null;
+    }
+
+    const inner = source.slice(open + 1, -1);
+    return { name, args: this.splitArgs(inner) };
   }
 
   private splitArgs(source: string): string[] {
@@ -260,6 +363,60 @@ export class NodeRenderer {
       return 2;
     }
     return Math.min(Math.max(parsed, 0), 6);
+  }
+
+  private toTimestamp(value: unknown): number {
+    if (typeof value === 'number') {
+      return Number.isFinite(value) ? value : 0;
+    }
+
+    const numeric = Number(value);
+    if (Number.isFinite(numeric) && String(value).trim() !== '') {
+      return numeric;
+    }
+
+    if (typeof value === 'string') {
+      const parsed = Date.parse(value);
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
+
+    return 0;
+  }
+
+  private asArray(value: unknown): unknown[] {
+    return Array.isArray(value) ? value : [];
+  }
+
+  private toNumber(value: unknown): number {
+    if (typeof value === 'number') {
+      return Number.isFinite(value) ? value : 0;
+    }
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  private getField(item: unknown, key: string): unknown {
+    if (!item || typeof item !== 'object' || !key) {
+      return undefined;
+    }
+    return (item as Record<string, unknown>)[key];
+  }
+
+  private formatDurationMs(value: number): string {
+    const ms = Math.max(0, Math.floor(value));
+    const totalSeconds = Math.floor(ms / 1000);
+    const days = Math.floor(totalSeconds / 86400);
+    const hours = Math.floor((totalSeconds % 86400) / 3600);
+    const minutes = Math.floor((totalSeconds % 3600) / 60);
+    const seconds = totalSeconds % 60;
+
+    const pad = (n: number): string => String(n).padStart(2, '0');
+
+    if (days > 0) {
+      return `${days}d ${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`;
+    }
+
+    return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
   }
 
   private resolvePathFrom(root: unknown, path: string): unknown {

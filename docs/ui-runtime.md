@@ -215,6 +215,11 @@ Supported functions:
 - `map(list,key)`
 - `filter(list,key,value)`
 - `sumProduct(list,keyA,keyB)`
+- `now()`
+- `countdown(targetTimestampOrIso)`
+- `isPast(targetTimestampOrIso)`
+- `isFuture(targetTimestampOrIso)`
+- `timeEvent(targetTimestampOrIso,onPast,onFuture)`
 - `add(a,b)`
 - `sub(a,b)`
 - `mul(a,b)`
@@ -232,6 +237,9 @@ Examples:
 - `derive:vars.food:filter(state.expenses,category,food)`
 - `derive:vars.foodTotal:sum(map(vars.food,amount))`
 - `derive:vars.totalVolume:sumProduct(state.exercises,weight,reps)`
+- `derive:vars.nowMs:now()`
+- `derive:vars.timeLeft:countdown(state.nextEventAt)`
+- `derive:vars.eventStatus:timeEvent(state.nextEventAt,Live,Upcoming)`
 
 ## 8. Bindings and Path Resolution
 
@@ -248,11 +256,15 @@ Formatting helper in bindings:
 
 - `{{format:number(valuePath,2)}}`
 - `{{format:currency(valuePath,USD)}}`
+- `{{format:datetime(valuePath)}}`
+- `{{format:duration(valuePath)}}`
 
 Examples:
 
 - `{{format:number(vars.avg,2)}}`
 - `{{format:currency(vars.total,USD)}}`
+- `{{format:datetime(state.nextEventAt)}}`
+- `{{format:duration(vars.timeLeft)}}`
 
 Backward compatibility:
 

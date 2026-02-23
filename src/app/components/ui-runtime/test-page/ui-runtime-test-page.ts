@@ -16,6 +16,11 @@ interface RuntimePreset {
   layout: UINode;
 }
 
+interface LayoutValidationIssue {
+  path: string;
+  message: string;
+}
+
 const TODO_LAYOUT: UINode = {
   type: 'stack',
   derivations: ['derive:vars.todoCount:count(state.todos)'],
@@ -116,163 +121,157 @@ const TODO_LAYOUT: UINode = {
   ],
 };
 
-const EXPENSE_LAYOUT: UINode = {
-  type: 'stack',
-  derivations: [
-    'derive:vars.amounts:map(state.expenses,amount)',
-    'derive:vars.total:sum(vars.amounts)',
-    'derive:vars.count:count(state.expenses)',
-    'derive:vars.avg:avg(vars.amounts)',
-  ],
-  props: {
-    orientation: 'vertical',
-    justify: 'start',
-    align: 'stretch',
-    gap: 12,
-  },
-  children: [
-    {
-      type: 'label',
-      props: {
-        text: 'Expense Tracker',
-      },
+interface F1Race {
+  round: number;
+  name: string;
+  venue: string;
+  isoAt: string;
+  sprint?: boolean;
+}
+
+const F1_2026_RACES: F1Race[] = [
+  { round: 1, name: 'Australian Grand Prix', venue: 'Melbourne', isoAt: '2026-03-08T05:00:00Z' },
+  { round: 2, name: 'Chinese Grand Prix', venue: 'Shanghai', isoAt: '2026-03-15T07:00:00Z', sprint: true },
+  { round: 3, name: 'Japanese Grand Prix', venue: 'Suzuka', isoAt: '2026-03-29T05:00:00Z' },
+  { round: 4, name: 'Bahrain Grand Prix', venue: 'Sakhir', isoAt: '2026-04-12T15:00:00Z' },
+  { round: 5, name: 'Saudi Arabian Grand Prix', venue: 'Jeddah', isoAt: '2026-04-19T17:00:00Z' },
+  { round: 6, name: 'Miami Grand Prix', venue: 'Miami', isoAt: '2026-05-03T19:00:00Z', sprint: true },
+  { round: 7, name: 'Canadian Grand Prix', venue: 'Montreal', isoAt: '2026-05-24T18:00:00Z', sprint: true },
+  { round: 8, name: 'Monaco Grand Prix', venue: 'Monaco', isoAt: '2026-06-07T13:00:00Z' },
+  { round: 9, name: 'Barcelona-Catalunya GP', venue: 'Barcelona', isoAt: '2026-06-14T13:00:00Z' },
+  { round: 10, name: 'Austrian Grand Prix', venue: 'Spielberg', isoAt: '2026-06-28T13:00:00Z' },
+  { round: 11, name: 'British Grand Prix', venue: 'Silverstone', isoAt: '2026-07-05T14:00:00Z', sprint: true },
+  { round: 12, name: 'Belgian Grand Prix', venue: 'Spa-Francorchamps', isoAt: '2026-07-19T13:00:00Z' },
+  { round: 13, name: 'Hungarian Grand Prix', venue: 'Budapest', isoAt: '2026-07-26T13:00:00Z' },
+  { round: 14, name: 'Dutch Grand Prix', venue: 'Zandvoort', isoAt: '2026-08-23T13:00:00Z', sprint: true },
+  { round: 15, name: 'Italian Grand Prix', venue: 'Monza', isoAt: '2026-09-06T13:00:00Z' },
+  { round: 16, name: 'Spanish Grand Prix', venue: 'Madrid', isoAt: '2026-09-13T13:00:00Z' },
+  { round: 17, name: 'Azerbaijan Grand Prix', venue: 'Baku', isoAt: '2026-09-26T12:00:00Z' },
+  { round: 18, name: 'Singapore Grand Prix', venue: 'Singapore', isoAt: '2026-10-11T12:00:00Z', sprint: true },
+  { round: 19, name: 'United States Grand Prix', venue: 'Austin', isoAt: '2026-10-25T19:00:00Z' },
+  { round: 20, name: 'Mexico City Grand Prix', venue: 'Mexico City', isoAt: '2026-11-01T20:00:00Z' },
+  { round: 21, name: 'Sao Paulo Grand Prix', venue: 'Sao Paulo', isoAt: '2026-11-08T17:00:00Z' },
+  { round: 22, name: 'Las Vegas Grand Prix', venue: 'Las Vegas', isoAt: '2026-11-21T06:00:00Z' },
+  { round: 23, name: 'Qatar Grand Prix', venue: 'Lusail', isoAt: '2026-11-29T16:00:00Z' },
+  { round: 24, name: 'Abu Dhabi Grand Prix', venue: 'Yas Marina', isoAt: '2026-12-06T13:00:00Z' },
+];
+
+function raceVarKey(race: F1Race): string {
+  return `r${race.round}`;
+}
+
+function chunkRaces<T>(items: T[], chunkSize: number): T[][] {
+  const rows: T[][] = [];
+  for (let i = 0; i < items.length; i += chunkSize) {
+    rows.push(items.slice(i, i + chunkSize));
+  }
+  return rows;
+}
+
+function buildF1CountdownLayout(): UINode {
+  return {
+    type: 'stack',
+    initialState: {
+      races: F1_2026_RACES.map((race) => ({
+        ...race,
+        displayName: race.sprint ? `${race.name} (Sprint)` : race.name,
+      })),
     },
-    {
-      type: 'stack',
-      props: {
-        orientation: 'horizontal',
-        justify: 'start',
-        align: 'stretch',
-        gap: 10,
-      },
-      children: [
-        {
-          type: 'card',
-          props: {
-            title: 'Total Spent',
-            padding: 12,
-            grow: true,
-            tone: 'orange',
-            fill: 'gradient-sun',
-          },
-          children: [
-            {
-              type: 'label',
-              props: {
-                text: '{{format:currency(vars.total,USD)}}',
-              },
-            },
-          ],
-        },
-        {
-          type: 'card',
-          props: {
-            title: 'Avg Spent',
-            padding: 12,
-            grow: true,
-          },
-          children: [
-            {
-              type: 'label',
-              props: {
-                text: '{{format:currency(vars.avg,USD)}}',
-              },
-            },
-          ],
-        },
-      ],
+    derivations: ['derive:vars.nowMs:now()'],
+    props: {
+      orientation: 'vertical',
+      justify: 'start',
+      align: 'stretch',
+      gap: 12,
     },
-    {
-      type: 'card',
-      props: {
-        title: 'Add Expense',
-        padding: 12,
-      },
-      children: [
-        {
-          type: 'stack',
-          props: {
-            orientation: 'horizontal',
-            justify: 'space-between',
-            align: 'center',
-            gap: 8,
-          },
-          children: [
-            {
-              type: 'textbox',
-              props: {
-                placeholder: 'Title (e.g. Groceries)',
-                bindKey: 'state.newExpenseTitle',
-              },
-            },
-            {
-              type: 'textbox',
-              props: {
-                placeholder: 'New amount (e.g. 42.5)',
-                bindKey: 'state.newExpense',
-              },
-            },
-            {
-              type: 'button',
-              props: {
-                text: 'Add',
-                action:
-                  'append:state.expenses:obj(title={{state.newExpenseTitle}},amount={{state.newExpense}})|set:state.newExpenseTitle:|set:state.newExpense:',
-              },
-            },
-          ],
+    children: [
+      {
+        type: 'stack',
+        props: {
+          orientation: 'vertical',
+          justify: 'start',
+          align: 'stretch',
+          gap: 10,
         },
-      ],
-    },
-    {
-      type: 'card',
-      props: {
-        title: 'Entries',
-        padding: 12,
-      },
-      children: [
-        {
-          type: 'stack',
-          props: {
-            orientation: 'vertical',
-            justify: 'start',
-            align: 'stretch',
-            gap: 6,
-          },
-          children: [
-            {
-              type: 'stack',
-              props: {
-                forEach: 'state.expenses',
-                itemKey: 'expense',
-                indexKey: 'i',
-                orientation: 'horizontal',
-                justify: 'space-between',
-                align: 'center',
-                gap: 8,
-              },
-              children: [
-                {
-                  type: 'label',
-                  props: {
-                    text: 'Expense #{{i}}: {{expense.title}} - {{format:currency(expense.amount,USD)}}',
-                  },
+        children: [
+          {
+            type: 'stack',
+            props: {
+              forEach: 'state.races',
+              itemKey: 'race',
+              indexKey: 'i',
+              orientation: 'horizontal',
+              justify: 'start',
+              align: 'stretch',
+              gap: 10,
+            },
+            children: [
+              {
+                type: 'card',
+                props: {
+                  title: 'Round {{race.round}}',
+                  padding: 12,
+                  grow: true,
+                  tone: 'blue',
+                  fill: 'soft',
                 },
-                {
-                  type: 'button',
-                  props: {
-                    text: 'Delete',
-                    action: 'removeAt:state.expenses:{{i}}',
+                children: [
+                  {
+                    type: 'stack',
+                    props: {
+                      orientation: 'vertical',
+                      justify: 'start',
+                      align: 'stretch',
+                      gap: 6,
+                    },
+                    children: [
+                      {
+                        type: 'label',
+                        props: {
+                          text: '{{race.displayName}}',
+                        },
+                      },
+                      {
+                        type: 'label',
+                        props: {
+                          text: '{{race.venue}}',
+                          tone: 'neutral',
+                        },
+                      },
+                      {
+                        type: 'label',
+                        props: {
+                          text: '{{format:datetime(race.isoAt)}}',
+                          tone: 'neutral',
+                        },
+                      },
+                      {
+                        type: 'label',
+                        props: {
+                          text: 'Status: {{timeEvent(race.isoAt,Completed,Upcoming)}}',
+                          tone: 'blue',
+                        },
+                      },
+                      {
+                        type: 'label',
+                        props: {
+                          text: 'T- {{format:duration(countdown(race.isoAt))}}',
+                          tone: 'orange',
+                        },
+                      },
+                    ],
                   },
-                },
-              ],
-            },
-          ],
-        },
-      ],
-    },
-  ],
-};
+                ],
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+}
+
+const EXPENSE_LAYOUT: UINode = buildF1CountdownLayout();
 
 const FINANCE_LAYOUT: UINode = {
   type: 'stack',
@@ -776,14 +775,14 @@ const LLM_TEST_APP_LAYOUT: UINode = {
 
 const PRESETS: RuntimePreset[] = [
   { id: 'todo', label: 'Todo', layout: TODO_LAYOUT },
-  { id: 'expense', label: 'Expense', layout: EXPENSE_LAYOUT },
+  { id: 'expense', label: 'F1 2026 Countdown', layout: EXPENSE_LAYOUT },
   { id: 'finance', label: 'Finance Cockpit', layout: FINANCE_LAYOUT },
   { id: 'llm-test-app', label: 'LLM Test App', layout: LLM_TEST_APP_LAYOUT },
 ];
 
 const PRESET_LAYOUT_VERSION: Record<PresetId, number> = {
   todo: 1,
-  expense: 6,
+  expense: 11,
   finance: 4,
   'llm-test-app': 1,
 };
@@ -830,12 +829,24 @@ export class UiRuntimeTestPage {
     this.loadSelection();
   }
 
+  protected onClearSlot(): void {
+    this.storage.clearRuntime(this.activeRuntimeId);
+    this.clearLayoutVersion(this.activeRuntimeId);
+    this.loadSelection();
+  }
+
   protected onJsonInput(event: Event): void {
     const value = (event.target as HTMLTextAreaElement).value;
     this.jsonInput = value;
 
     try {
       const parsed = JSON.parse(value) as UINode;
+      const issues = this.validateLayout(parsed);
+      if (issues.length > 0) {
+        this.parseError = issues.map((issue) => `${issue.path}: ${issue.message}`).join(' | ');
+        return;
+      }
+
       this.layout = parsed;
       this.storage.saveLayout(this.activeRuntimeId, parsed);
       this.parseError = '';
@@ -855,8 +866,18 @@ export class UiRuntimeTestPage {
     const shouldReseed = !savedLayout || currentVersion < targetVersion;
 
     this.layout = shouldReseed ? this.cloneLayout(selectedPreset.layout) : savedLayout;
+
+    const issues = this.validateLayout(this.layout);
+    if (issues.length > 0) {
+      this.layout = this.cloneLayout(selectedPreset.layout);
+      this.storage.saveLayout(this.activeRuntimeId, this.layout);
+      this.saveLayoutVersion(this.activeRuntimeId, targetVersion);
+      this.parseError = issues.map((issue) => `${issue.path}: ${issue.message}`).join(' | ');
+    } else {
+      this.parseError = '';
+    }
+
     this.jsonInput = JSON.stringify(this.layout, null, 2);
-    this.parseError = '';
 
     if (shouldReseed) {
       this.storage.saveLayout(this.activeRuntimeId, this.layout);
@@ -932,5 +953,116 @@ export class UiRuntimeTestPage {
     } catch {
       // Ignore storage failures for MVP
     }
+  }
+
+  private clearLayoutVersion(runtimeId: string): void {
+    try {
+      localStorage.removeItem(this.layoutVersionKey(runtimeId));
+    } catch {
+      // Ignore storage failures for MVP
+    }
+  }
+
+  private validateLayout(layout: UINode): LayoutValidationIssue[] {
+    const issues: LayoutValidationIssue[] = [];
+    const allowedTypes = new Set(['stack', 'card', 'label', 'textbox', 'button']);
+
+    if (!layout || typeof layout !== 'object') {
+      return [{ path: '$', message: 'Layout must be an object.' }];
+    }
+
+    if (layout.derivations && !Array.isArray(layout.derivations)) {
+      issues.push({ path: '$.derivations', message: 'derivations must be an array of strings.' });
+    } else if (Array.isArray(layout.derivations)) {
+      layout.derivations.forEach((row, i) => {
+        if (typeof row !== 'string') {
+          issues.push({ path: `$.derivations[${i}]`, message: 'Each derivation must be a string.' });
+        }
+      });
+    }
+
+    const walk = (node: unknown, path: string): void => {
+      if (!node || typeof node !== 'object') {
+        issues.push({ path, message: 'Node must be an object.' });
+        return;
+      }
+
+      const current = node as Record<string, unknown>;
+      const type = current['type'];
+      const props = (current['props'] ?? {}) as Record<string, unknown>;
+      const children = current['children'];
+
+      if (typeof type !== 'string' || !allowedTypes.has(type)) {
+        issues.push({
+          path: `${path}.type`,
+          message: 'type must be one of stack|card|label|textbox|button.',
+        });
+      }
+
+      // Common LLM mistake: putting forEach/itemKey/indexKey at node root.
+      ['forEach', 'itemKey', 'indexKey'].forEach((key) => {
+        if (key in current) {
+          issues.push({
+            path: `${path}.${key}`,
+            message: `${key} must be inside props, not at node root.`,
+          });
+        }
+      });
+
+      if (type === 'stack') {
+        const forEach = props['forEach'];
+        if (forEach !== undefined && typeof forEach !== 'string') {
+          issues.push({
+            path: `${path}.props.forEach`,
+            message: 'forEach must be a string path.',
+          });
+        }
+
+        if (forEach !== undefined) {
+          const itemKey = props['itemKey'];
+          const indexKey = props['indexKey'];
+          if (itemKey !== undefined && !this.isIdentifier(itemKey)) {
+            issues.push({
+              path: `${path}.props.itemKey`,
+              message: 'itemKey must be an identifier like "item" or "race" (no dots).',
+            });
+          }
+          if (indexKey !== undefined && !this.isIdentifier(indexKey)) {
+            issues.push({
+              path: `${path}.props.indexKey`,
+              message: 'indexKey must be an identifier like "i" or "idx" (no dots).',
+            });
+          }
+        }
+      } else if ('forEach' in props || 'itemKey' in props || 'indexKey' in props) {
+        issues.push({
+          path: `${path}.props`,
+          message: 'forEach/itemKey/indexKey are only valid on stack nodes.',
+        });
+      }
+
+      if (type === 'card' && Array.isArray(children) && children.length > 1) {
+        issues.push({
+          path: `${path}.children`,
+          message: 'card should have exactly one direct child; wrap multiple elements in a stack.',
+        });
+      }
+
+      if (children !== undefined && !Array.isArray(children)) {
+        issues.push({ path: `${path}.children`, message: 'children must be an array.' });
+        return;
+      }
+
+      if (Array.isArray(children)) {
+        children.forEach((child, i) => walk(child, `${path}.children[${i}]`));
+      }
+    };
+
+    walk(layout, '$');
+    return issues;
+  }
+
+  private isIdentifier(value: unknown): boolean {
+    return typeof value === 'string' && /^[A-Za-z_][A-Za-z0-9_]*$/.test(value);
   }
 }

@@ -5,4 +5,5 @@ export interface UINode {
   props?: any;
   children?: UINode[];
   derivations?: string[];
+  initialState?: Record<string, unknown>;
 }
