@@ -50,7 +50,7 @@
       [grow]="asBoolean(node.props?.grow)"
       [style.flex]="asBoolean(node.props?.grow) ? '1 1 0' : '0 0 auto'"
     >
-      @for (child of node.children ?? []; track $index) {
+      @if (firstChild(node); as child) {
         <app-node [node]="child" [context]="context" />
       }
     </app-card>

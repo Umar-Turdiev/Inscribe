@@ -84,6 +84,11 @@ export class NodeRenderer {
     return typeof value === 'number' && Number.isFinite(value) ? value : 12;
   }
 
+  protected firstChild(node: UINode): UINode | null {
+    const children = node.children ?? [];
+    return children.length ? children[0] : null;
+  }
+
   protected asBoolean(value: unknown): boolean {
     return value === true || value === 'true';
   }

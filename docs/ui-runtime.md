@@ -107,6 +107,7 @@ Layout note:
 
 - In horizontal stacks, `grow: true` makes the card host act like `flex: 1 1 0`.
 - Use `grow: true` on sibling cards to get equal-width columns (for example, 2 cards = 50/50).
+- `card` renders only its first child node. If you need multiple elements inside a card, wrap them in a single `stack`.
 
 ## 4. Action String and Piping (`|`)
 
