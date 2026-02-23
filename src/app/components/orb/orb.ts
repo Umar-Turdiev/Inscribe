@@ -2,9 +2,11 @@ import { Component, DestroyRef, inject, signal } from '@angular/core';
 
 interface FileBubble {
   id: string;
+  kind: 'image' | 'video' | 'pdf' | 'csv' | 'doc' | 'docx' | 'pages' | 'txt' | 'other';
   name: string;
   shortName: string;
   sizeLabel: string;
+  previewUrl: string | null;
   phase: number;
   jitterDuration: number;
   jitterDelay: number;
@@ -31,7 +33,10 @@ export class Orb {
 
   constructor() {
     this.startOrbitClock();
-    this.destroyRef.onDestroy(() => cancelAnimationFrame(this.orbitFrame));
+    this.destroyRef.onDestroy(() => {
+      cancelAnimationFrame(this.orbitFrame);
+      this.revokePreviewUrls(this.bubbles);
+    });
   }
 
   protected onDragEnter(event: DragEvent): void {
@@ -95,11 +100,14 @@ export class Orb {
 
     const next = incoming.map((file, index) => {
       const i = baseLength + index;
+      const kind = this.resolveKind(file);
       return {
         id: `${file.name}-${file.lastModified}-${i}`,
+        kind,
         name: file.name,
         shortName: this.truncate(file.name, 16),
-        sizeLabel: `${Math.max(1, Math.round(file.size / 1024))} KB`,
+        sizeLabel: this.formatSize(file.size),
+        previewUrl: this.createPreviewUrl(file, kind),
         phase: 0,
         jitterDuration: 2.8 + (i % 5) * 0.42,
         jitterDelay: -0.22 * (i % 7),
@@ -109,7 +117,12 @@ export class Orb {
       };
     });
 
-    this.bubbles = [...this.bubbles, ...next].slice(-10);
+    const merged = [...this.bubbles, ...next];
+    const kept = merged.slice(-10);
+    const keptIds = new Set(kept.map((bubble) => bubble.id));
+    const removed = merged.filter((bubble) => !keptIds.has(bubble.id));
+    this.revokePreviewUrls(removed);
+    this.bubbles = kept;
   }
 
   private rebalancePhases(): void {
@@ -130,6 +143,72 @@ export class Orb {
       return name;
     }
     return `${name.slice(0, maxLength - 1)}…`;
+  }
+
+  private resolveKind(file: File): FileBubble['kind'] {
+    const type = file.type.toLowerCase();
+    const lowerName = file.name.toLowerCase();
+    if (type.startsWith('image/')) {
+      return 'image';
+    }
+    if (type.startsWith('video/')) {
+      return 'video';
+    }
+    if (type === 'application/pdf' || lowerName.endsWith('.pdf')) {
+      return 'pdf';
+    }
+    if (type === 'text/csv' || type === 'application/vnd.ms-excel' || lowerName.endsWith('.csv')) {
+      return 'csv';
+    }
+    if (
+      type === 'application/msword' ||
+      type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ||
+      lowerName.endsWith('.doc') ||
+      lowerName.endsWith('.docx')
+    ) {
+      return 'doc';
+    }
+    if (lowerName.endsWith('.pages')) {
+      return 'pages';
+    }
+    if (type === 'text/plain' || lowerName.endsWith('.txt')) {
+      return 'txt';
+    }
+    return 'other';
+  }
+
+  private createPreviewUrl(file: File, kind: FileBubble['kind']): string | null {
+    if (kind === 'image' || kind === 'video') {
+      return URL.createObjectURL(file);
+    }
+    return null;
+  }
+
+  private revokePreviewUrls(items: FileBubble[]): void {
+    for (const item of items) {
+      if (item.previewUrl) {
+        URL.revokeObjectURL(item.previewUrl);
+      }
+    }
+  }
+
+  private formatSize(bytes: number): string {
+    if (bytes < 1024) {
+      return `${bytes} B`;
+    }
+
+    const kb = bytes / 1024;
+    if (kb < 1024) {
+      return `${Math.max(1, Math.round(kb))} KB`;
+    }
+
+    const mb = kb / 1024;
+    if (mb < 1024) {
+      return `${mb.toFixed(mb >= 100 ? 0 : 1)} MB`;
+    }
+
+    const gb = mb / 1024;
+    return `${gb.toFixed(gb >= 100 ? 0 : 1)} GB`;
   }
 
   private startOrbitClock(): void {

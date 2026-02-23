@@ -30,7 +30,28 @@
             [style.--jt.deg]="bubble.jitterTilt"
           >
             <div class="bubble-card">
-              <span>{{ bubble.shortName }}</span>
+              <div class="thumb">
+                @if (bubble.kind === 'image' && bubble.previewUrl) {
+                  <img [src]="bubble.previewUrl" [alt]="bubble.name" />
+                } @else if (bubble.kind === 'video' && bubble.previewUrl) {
+                  <video [src]="bubble.previewUrl" muted playsinline preload="metadata"></video>
+                } @else if (bubble.kind === 'pdf') {
+                  <div class="pdf-mark">PDF</div>
+                } @else if (bubble.kind === 'csv') {
+                  <div class="csv-mark">CSV</div>
+                } @else if (bubble.kind === 'doc') {
+                  <div class="doc-mark">DOC</div>
+                } @else if (bubble.kind === 'docx') {
+                  <div class="doc-mark">DOCX</div>
+                } @else if (bubble.kind === 'pages') {
+                  <div class="pages-mark">PAGES</div>
+                } @else if (bubble.kind === 'txt') {
+                  <div class="txt-mark">TXT</div>
+                } @else {
+                  <div class="file-mark">FILE</div>
+                }
+              </div>
+              <span class="file-name">{{ bubble.shortName }}</span>
               <small>{{ bubble.sizeLabel }}</small>
             </div>
           </div>
