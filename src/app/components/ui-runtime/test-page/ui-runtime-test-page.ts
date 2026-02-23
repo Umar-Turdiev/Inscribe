@@ -119,9 +119,10 @@ const TODO_LAYOUT: UINode = {
 const EXPENSE_LAYOUT: UINode = {
   type: 'stack',
   derivations: [
-    'derive:vars.total:sum(state.expenses)',
+    'derive:vars.amounts:map(state.expenses,amount)',
+    'derive:vars.total:sum(vars.amounts)',
     'derive:vars.count:count(state.expenses)',
-    'derive:vars.avg:avg(state.expenses)',
+    'derive:vars.avg:avg(vars.amounts)',
   ],
   props: {
     orientation: 'vertical',
@@ -198,6 +199,13 @@ const EXPENSE_LAYOUT: UINode = {
             {
               type: 'textbox',
               props: {
+                placeholder: 'Title (e.g. Groceries)',
+                bindKey: 'state.newExpenseTitle',
+              },
+            },
+            {
+              type: 'textbox',
+              props: {
                 placeholder: 'New amount (e.g. 42.5)',
                 bindKey: 'state.newExpense',
               },
@@ -206,7 +214,8 @@ const EXPENSE_LAYOUT: UINode = {
               type: 'button',
               props: {
                 text: 'Add',
-                action: 'append:state.expenses:{{state.newExpense}}|set:state.newExpense:',
+                action:
+                  'append:state.expenses:obj(title={{state.newExpenseTitle}},amount={{state.newExpense}})|set:state.newExpenseTitle:|set:state.newExpense:',
               },
             },
           ],
@@ -244,7 +253,7 @@ const EXPENSE_LAYOUT: UINode = {
                 {
                   type: 'label',
                   props: {
-                    text: 'Expense #{{i}}: {{expense}}',
+                    text: 'Expense #{{i}}: {{expense.title}} - {{format:currency(expense.amount,USD)}}',
                   },
                 },
                 {
@@ -270,7 +279,7 @@ const PRESETS: RuntimePreset[] = [
 
 const PRESET_LAYOUT_VERSION: Record<PresetId, number> = {
   todo: 1,
-  expense: 4,
+  expense: 6,
 };
 
 const STORAGE_SLOTS: Array<{ id: StorageSlotId; label: string }> = [

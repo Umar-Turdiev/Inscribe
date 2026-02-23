@@ -135,6 +135,16 @@ Supported ops:
 - `derive:key:expression`
 - `fetch:key:value` (placeholder, logs only)
 
+Object append via `append`:
+
+- `append:state.expenses:obj(title={{state.newExpenseTitle}},amount={{state.newExpense}})`
+- Appends an object row like: `{ title: 'Groceries', amount: 42.5 }`
+
+3-field object example:
+
+- `append:state.expenses:obj(title={{state.newTitle}},amount={{state.newAmount}},category={{state.newCategory}})`
+- Appends: `{ title: 'Lunch', amount: 18.5, category: 'Food' }`
+
 ## 5. Where `state` Comes From
 
 `state` is loaded and maintained by `UiRuntimeShell`.
@@ -157,17 +167,18 @@ Example:
 
 ```json
 "derivations": [
-  "derive:vars.total:sum(state.expenses)",
+  "derive:vars.amounts:map(state.expenses,amount)",
+  "derive:vars.total:sum(vars.amounts)",
   "derive:vars.count:count(state.expenses)",
-  "derive:vars.avg:avg(state.expenses)"
+  "derive:vars.avg:avg(vars.amounts)"
 ]
 ```
 
 Meaning:
 
-- `vars.total` = sum of `state.expenses`
+- `vars.total` = sum of expense amounts
 - `vars.count` = number of expense items
-- `vars.avg` = average of `state.expenses`
+- `vars.avg` = average of expense amounts
 
 Runtime behavior:
 
@@ -176,6 +187,12 @@ Runtime behavior:
 3. Runtime replaces `vars` with new computed values.
 
 This keeps derived values deterministic and always fresh.
+
+For object arrays, use `map` first, then aggregate:
+
+- `derive:vars.amounts:map(state.expenses,amount)`
+- `derive:vars.total:sum(vars.amounts)`
+- `derive:vars.avg:avg(vars.amounts)`
 
 ## 7. Expression DSL (Used by `derive`)
 

@@ -124,15 +124,19 @@ export class UiRuntimeShell implements OnInit, OnChanges {
   }
 
   private appendToArray(key: string, value: string): void {
-    const nextValue = value.trim();
-    if (!key || !nextValue) {
+    if (!key) {
+      return;
+    }
+
+    const payload = this.parseAppendValue(value);
+    if (payload === undefined || payload === '') {
       return;
     }
 
     const path = this.normalizeStatePath(key);
     const existing = this.getPath(this.state(), path);
     const list = Array.isArray(existing) ? [...existing] : [];
-    list.push(nextValue);
+    list.push(payload);
     this.setStatePath(path, list);
   }
 
@@ -453,5 +457,67 @@ export class UiRuntimeShell implements OnInit, OnChanges {
       return undefined;
     }
     return (item as Record<string, unknown>)[key];
+  }
+
+  private parseObjectPayload(source: string): Record<string, unknown> {
+    const out: Record<string, unknown> = {};
+    const parts = source
+      .split(',')
+      .map((part) => part.trim())
+      .filter(Boolean);
+
+    for (const part of parts) {
+      const eq = part.indexOf('=');
+      if (eq <= 0) {
+        continue;
+      }
+
+      const key = part.slice(0, eq).trim();
+      const value = part.slice(eq + 1).trim();
+      if (!key) {
+        continue;
+      }
+      out[key] = this.toPrimitive(value);
+    }
+
+    return out;
+  }
+
+  private parseAppendValue(source: string): unknown {
+    const trimmed = source.trim();
+    if (!trimmed) {
+      return undefined;
+    }
+
+    if (trimmed.startsWith('obj(') && trimmed.endsWith(')')) {
+      const payload = this.parseObjectPayload(trimmed.slice(4, -1));
+      return Object.keys(payload).length ? payload : undefined;
+    }
+
+    return this.toPrimitive(trimmed);
+  }
+
+  private toPrimitive(source: string): unknown {
+    const value = source.trim();
+    if (!value) {
+      return '';
+    }
+
+    if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+      return value.slice(1, -1);
+    }
+
+    if (value === 'true') {
+      return true;
+    }
+    if (value === 'false') {
+      return false;
+    }
+
+    if (/^-?\d+(\.\d+)?$/.test(value)) {
+      return Number(value);
+    }
+
+    return value;
   }
 }
