@@ -1,0 +1,8 @@
+<div
+  class="stack"
+  [style.flex-direction]="orientation === 'horizontal' ? 'row' : 'column'"
+  [style.justify-content]="justifyContent()"
+  [style.align-items]="alignItems()"
+>
+  <ng-content />
+</div>

@@ -1,0 +1,16 @@
+<div class="runtime-lab">
+  <section class="editor">
+    <p class="title">Layout JSON</p>
+    <textarea [value]="jsonInput" (input)="onJsonInput($event)"></textarea>
+    @if (parseError) {
+      <p class="error">{{ parseError }}</p>
+    }
+  </section>
+
+  <section class="preview">
+    <p class="title">Rendered UI</p>
+    <div class="canvas">
+      <app-ui-runtime-shell [layout]="layout" />
+    </div>
+  </section>
+</div>

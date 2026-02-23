@@ -1,0 +1,23 @@
+<ng-container [ngSwitch]="node.type">
+  <app-stack
+    *ngSwitchCase="'stack'"
+    [orientation]="asOrientation(node.props?.orientation)"
+    [justify]="asJustify(node.props?.justify)"
+    [align]="asAlign(node.props?.align)"
+  >
+    @for (child of node.children ?? []; track $index) {
+      <app-node [node]="child" />
+    }
+  </app-stack>
+
+  <app-label *ngSwitchCase="'label'" [text]="node.props?.text ?? ''" />
+
+  <app-textbox
+    *ngSwitchCase="'textbox'"
+    [placeholder]="node.props?.placeholder ?? ''"
+    [value]="node.props?.value ?? ''"
+    [bindKey]="node.props?.bindKey ?? ''"
+  />
+
+  <app-button *ngSwitchCase="'button'" [text]="node.props?.text ?? 'Button'" [action]="node.props?.action ?? ''" />
+</ng-container>

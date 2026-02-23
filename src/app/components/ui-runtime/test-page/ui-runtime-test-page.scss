@@ -1,0 +1,65 @@
+.runtime-lab {
+  height: 100%;
+  min-height: 520px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px;
+}
+
+.editor,
+.preview {
+  border: 1px solid #cfd2d6;
+  border-radius: 16px;
+  background: rgba(243, 244, 246, 0.85);
+  padding: 12px;
+  min-height: 0;
+}
+
+.title {
+  margin: 0 0 8px;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: #60656d;
+}
+
+textarea {
+  width: 100%;
+  height: calc(100% - 30px);
+  min-height: 430px;
+  resize: none;
+  box-sizing: border-box;
+  border: 1px solid #c5c9cf;
+  border-radius: 12px;
+  background: #f8f9fb;
+  color: #22262e;
+  padding: 12px;
+  font-size: 0.82rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono',
+    'Courier New', monospace;
+}
+
+.error {
+  margin: 8px 0 0;
+  font-size: 0.78rem;
+  color: #c0392b;
+}
+
+.canvas {
+  border: 1px dashed #c8ccd2;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.7);
+  min-height: 430px;
+  padding: 12px;
+  box-sizing: border-box;
+}
+
+@media (max-width: 1024px) {
+  .runtime-lab {
+    grid-template-columns: 1fr;
+  }
+
+  textarea,
+  .canvas {
+    min-height: 300px;
+  }
+}
