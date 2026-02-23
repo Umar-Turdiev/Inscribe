@@ -1,0 +1,18 @@
+.card {
+  width: 100%;
+  border: 1px solid #cdd1d7;
+  border-radius: 14px;
+  background: rgba(248, 249, 251, 0.9);
+  box-sizing: border-box;
+}
+
+.card-title {
+  margin: 0 0 10px;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #4f5560;
+}
+
+.card-body {
+  width: 100%;
+}

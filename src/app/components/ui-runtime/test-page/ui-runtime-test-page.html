@@ -1,5 +1,29 @@
 <div class="runtime-lab">
   <section class="editor">
+    <div class="toolbar">
+      <label>
+        <span>UI</span>
+        <select [value]="selectedPresetId" (change)="onPresetChange($event)">
+          @for (preset of presets; track preset.id) {
+            <option [value]="preset.id" [selected]="preset.id === selectedPresetId">
+              {{ preset.label }}
+            </option>
+          }
+        </select>
+      </label>
+
+      <label>
+        <span>Storage</span>
+        <select [value]="selectedStorageSlotId" (change)="onStorageSlotChange($event)">
+          @for (slot of storageSlots; track slot.id) {
+            <option [value]="slot.id" [selected]="slot.id === selectedStorageSlotId">
+              {{ slot.label }}
+            </option>
+          }
+        </select>
+      </label>
+    </div>
+
     <p class="title">Layout JSON</p>
     <textarea [value]="jsonInput" (input)="onJsonInput($event)"></textarea>
     @if (parseError) {
@@ -8,9 +32,9 @@
   </section>
 
   <section class="preview">
-    <p class="title">Rendered UI</p>
+    <p class="title">Rendered UI ({{ activeRuntimeId }})</p>
     <div class="canvas">
-      <app-ui-runtime-shell [layout]="layout" [runtimeId]="runtimeId" />
+      <app-ui-runtime-shell [layout]="layout" [runtimeId]="activeRuntimeId" />
     </div>
   </section>
 </div>

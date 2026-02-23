@@ -15,6 +15,30 @@
   min-height: 0;
 }
 
+.toolbar {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.toolbar label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.74rem;
+  color: #5c6168;
+}
+
+.toolbar select {
+  height: 30px;
+  border: 1px solid #c5c9cf;
+  border-radius: 8px;
+  background: #f8f9fb;
+  color: #22262e;
+  padding: 0 8px;
+  font-size: 0.8rem;
+}
+
 .title {
   margin: 0 0 8px;
   font-size: 0.82rem;
@@ -24,7 +48,7 @@
 
 textarea {
   width: 100%;
-  height: calc(100% - 30px);
+  height: calc(100% - 80px);
   min-height: 430px;
   resize: none;
   box-sizing: border-box;

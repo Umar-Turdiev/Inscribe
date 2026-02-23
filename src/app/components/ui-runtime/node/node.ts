@@ -4,10 +4,11 @@ import { Stack } from '../primitives/stack/stack';
 import { Label } from '../primitives/label/label';
 import { Button } from '../primitives/button/button';
 import { Textbox } from '../primitives/textbox/textbox';
+import { Card } from '../primitives/card/card';
 
 @Component({
   selector: 'app-node',
-  imports: [Stack, Label, Button, Textbox],
+  imports: [Stack, Label, Button, Textbox, Card],
   templateUrl: './node.html',
   styleUrl: './node.scss',
 })
@@ -79,22 +80,32 @@ export class NodeRenderer {
     return typeof value === 'number' && Number.isFinite(value) ? value : 12;
   }
 
+  protected asPadding(value: unknown): number {
+    return typeof value === 'number' && Number.isFinite(value) ? value : 12;
+  }
+
+  protected asBoolean(value: unknown): boolean {
+    return value === true || value === 'true';
+  }
+
   protected resolveText(value: unknown): string {
     if (typeof value !== 'string') {
       return value == null ? '' : String(value);
     }
 
     return value.replace(/{{\s*([^}]+)\s*}}/g, (_, expr: string) => {
-      const resolved = this.resolvePath(expr.trim());
+      const resolved = this.resolveExpression(expr.trim());
       return resolved == null ? '' : String(resolved);
     });
   }
 
   protected resolveTextboxValue(props: any): string {
     const bindKey = props?.bindKey;
-    if (typeof bindKey === 'string' && bindKey in this.context) {
-      const value = this.context[bindKey];
-      return value == null ? '' : String(value);
+    if (typeof bindKey === 'string' && bindKey.trim()) {
+      const bound = this.resolvePath(bindKey.trim());
+      if (bound !== undefined && bound !== null) {
+        return String(bound);
+      }
     }
 
     return this.resolveText(props?.value ?? '');
@@ -105,13 +116,125 @@ export class NodeRenderer {
       return '';
     }
 
+    const fromRoot = this.resolvePathFrom(this.context, path);
+    if (fromRoot !== undefined) {
+      return fromRoot;
+    }
+
+    const stateScope = this.resolvePathFrom(this.context['state'], path);
+    if (stateScope !== undefined) {
+      return stateScope;
+    }
+
+    const varScope = this.resolvePathFrom(this.context['vars'], path);
+    if (varScope !== undefined) {
+      return varScope;
+    }
+
+    return '';
+  }
+
+  private resolveExpression(source: string): unknown {
+    const expr = source.trim();
+    if (!expr) {
+      return '';
+    }
+
+    const formatMatch = expr.match(/^format:(number|currency)\((.*)\)$/);
+    if (!formatMatch) {
+      return this.resolvePath(expr);
+    }
+
+    const kind = formatMatch[1];
+    const args = this.splitArgs(formatMatch[2]);
+    const rawValue = this.resolveArg(args[0] ?? '');
+    const numericValue = Number(rawValue);
+    if (!Number.isFinite(numericValue)) {
+      return '';
+    }
+
+    if (kind === 'number') {
+      const decimalsRaw = this.resolveArg(args[1] ?? '2');
+      const decimals = this.normalizeDecimals(decimalsRaw);
+      return new Intl.NumberFormat('en-US', {
+        minimumFractionDigits: decimals,
+        maximumFractionDigits: decimals,
+      }).format(numericValue);
+    }
+
+    const codeRaw = this.resolveArg(args[1] ?? 'USD');
+    const currencyCode = String(codeRaw || 'USD').toUpperCase();
+    return new Intl.NumberFormat('en-US', {
+      style: 'currency',
+      currency: currencyCode,
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(numericValue);
+  }
+
+  private resolveArg(source: string): unknown {
+    const arg = source.trim();
+    if (!arg) {
+      return '';
+    }
+
+    if ((arg.startsWith('"') && arg.endsWith('"')) || (arg.startsWith("'") && arg.endsWith("'"))) {
+      return arg.slice(1, -1);
+    }
+
+    if (/^-?\d+(\.\d+)?$/.test(arg)) {
+      return Number(arg);
+    }
+
+    const resolved = this.resolvePath(arg);
+    return resolved === '' ? arg : resolved;
+  }
+
+  private splitArgs(source: string): string[] {
+    const args: string[] = [];
+    let depth = 0;
+    let start = 0;
+
+    for (let i = 0; i < source.length; i += 1) {
+      const char = source[i];
+      if (char === '(') {
+        depth += 1;
+      } else if (char === ')') {
+        depth -= 1;
+      } else if (char === ',' && depth === 0) {
+        args.push(source.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+
+    const tail = source.slice(start).trim();
+    if (tail) {
+      args.push(tail);
+    }
+
+    return args;
+  }
+
+  private normalizeDecimals(value: unknown): number {
+    const parsed = Number(value);
+    if (!Number.isInteger(parsed)) {
+      return 2;
+    }
+    return Math.min(Math.max(parsed, 0), 6);
+  }
+
+  private resolvePathFrom(root: unknown, path: string): unknown {
+    if (root == null || typeof root !== 'object') {
+      return undefined;
+    }
+
     const normalized = path.replace(/\[(\d+)\]/g, '.$1');
     const segments = normalized.split('.').filter(Boolean);
 
-    let cursor: unknown = this.context;
+    let cursor: unknown = root;
     for (const segment of segments) {
       if (cursor == null || typeof cursor !== 'object') {
-        return '';
+        return undefined;
       }
       cursor = (cursor as Record<string, unknown>)[segment];
     }

@@ -42,4 +42,17 @@
   @case ('button') {
     <app-button [text]="resolveText(node.props?.text ?? 'Button')" [action]="resolveText(node.props?.action ?? '')" />
   }
+
+  @case ('card') {
+    <app-card
+      [title]="resolveText(node.props?.title ?? '')"
+      [padding]="asPadding(node.props?.padding)"
+      [grow]="asBoolean(node.props?.grow)"
+      [style.flex]="asBoolean(node.props?.grow) ? '1 1 0' : '0 0 auto'"
+    >
+      @for (child of node.children ?? []; track $index) {
+        <app-node [node]="child" [context]="context" />
+      }
+    </app-card>
+  }
 }

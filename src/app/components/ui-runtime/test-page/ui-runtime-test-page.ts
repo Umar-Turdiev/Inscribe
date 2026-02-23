@@ -3,10 +3,22 @@ import { UINode } from '../../../models/ui-node';
 import { UiRuntimeStorageService } from '../../../services/core/ui-runtime-storage.service';
 import { UiRuntimeShell } from '../shell/ui-runtime-shell';
 
-const RUNTIME_ID = 'runtime-lab';
+const STORAGE_NAMESPACE = 'runtime-lab';
+const LAB_SELECTION_KEY = 'intentos.ui-runtime.runtime-lab.selection';
+const LAYOUT_VERSION_KEY_PREFIX = 'intentos.ui-runtime.runtime-lab.layout-version';
 
-const DEFAULT_LAYOUT: UINode = {
+type PresetId = 'todo' | 'expense';
+type StorageSlotId = 'default' | 'slot-a' | 'slot-b';
+
+interface RuntimePreset {
+  id: PresetId;
+  label: string;
+  layout: UINode;
+}
+
+const TODO_LAYOUT: UINode = {
   type: 'stack',
+  derivations: ['derive:vars.todoCount:count(state.todos)'],
   props: {
     orientation: 'vertical',
     justify: 'start',
@@ -17,66 +29,85 @@ const DEFAULT_LAYOUT: UINode = {
     {
       type: 'label',
       props: {
-        text: 'My Todo List',
+        text: 'My Todo List ({{vars.todoCount}})',
       },
     },
     {
-      type: 'stack',
+      type: 'card',
       props: {
-        orientation: 'horizontal',
-        justify: 'space-between',
-        align: 'center',
-        gap: 8,
-      },
-      children: [
-        {
-          type: 'textbox',
-          props: {
-            placeholder: 'New todo...',
-            bindKey: 'newTodo',
-          },
-        },
-        {
-          type: 'button',
-          props: {
-            text: 'Add',
-            action: 'append:todos:{{newTodo}}|set:newTodo:',
-          },
-        },
-      ],
-    },
-    {
-      type: 'stack',
-      props: {
-        orientation: 'vertical',
-        justify: 'start',
-        align: 'stretch',
-        gap: 6,
+        title: 'Add Todo',
+        padding: 12,
       },
       children: [
         {
           type: 'stack',
           props: {
-            forEach: 'todos',
-            itemKey: 'todo',
-            indexKey: 'i',
             orientation: 'horizontal',
             justify: 'space-between',
             align: 'center',
+            gap: 8,
           },
           children: [
             {
-              type: 'label',
+              type: 'textbox',
               props: {
-                text: '{{todo}}',
+                placeholder: 'New todo...',
+                bindKey: 'state.newTodo',
               },
             },
             {
               type: 'button',
               props: {
-                text: 'Delete',
-                action: 'removeAt:todos:{{i}}',
+                text: 'Add',
+                action: 'append:state.todos:{{state.newTodo}}|set:state.newTodo:',
               },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'card',
+      props: {
+        title: 'Items',
+        padding: 12,
+      },
+      children: [
+        {
+          type: 'stack',
+          props: {
+            orientation: 'vertical',
+            justify: 'start',
+            align: 'stretch',
+            gap: 6,
+          },
+          children: [
+            {
+              type: 'stack',
+              props: {
+                forEach: 'state.todos',
+                itemKey: 'todo',
+                indexKey: 'i',
+                orientation: 'horizontal',
+                justify: 'space-between',
+                align: 'center',
+                gap: 8,
+              },
+              children: [
+                {
+                  type: 'label',
+                  props: {
+                    text: '{{todo}}',
+                  },
+                },
+                {
+                  type: 'button',
+                  props: {
+                    text: 'Delete',
+                    action: 'removeAt:state.todos:{{i}}',
+                  },
+                },
+              ],
             },
           ],
         },
@@ -84,6 +115,169 @@ const DEFAULT_LAYOUT: UINode = {
     },
   ],
 };
+
+const EXPENSE_LAYOUT: UINode = {
+  type: 'stack',
+  derivations: [
+    'derive:vars.total:sum(state.expenses)',
+    'derive:vars.count:count(state.expenses)',
+    'derive:vars.avg:avg(state.expenses)',
+  ],
+  props: {
+    orientation: 'vertical',
+    justify: 'start',
+    align: 'stretch',
+    gap: 12,
+  },
+  children: [
+    {
+      type: 'label',
+      props: {
+        text: 'Expense Tracker',
+      },
+    },
+    {
+      type: 'stack',
+      props: {
+        orientation: 'horizontal',
+        justify: 'start',
+        align: 'stretch',
+        gap: 10,
+      },
+      children: [
+        {
+          type: 'card',
+          props: {
+            title: 'Total Spent',
+            padding: 12,
+            grow: true,
+          },
+          children: [
+            {
+              type: 'label',
+              props: {
+                text: '{{format:currency(vars.total,USD)}}',
+              },
+            },
+          ],
+        },
+        {
+          type: 'card',
+          props: {
+            title: 'Avg Spent',
+            padding: 12,
+            grow: true,
+          },
+          children: [
+            {
+              type: 'label',
+              props: {
+                text: '{{format:currency(vars.avg,USD)}}',
+              },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'card',
+      props: {
+        title: 'Add Expense',
+        padding: 12,
+      },
+      children: [
+        {
+          type: 'stack',
+          props: {
+            orientation: 'horizontal',
+            justify: 'space-between',
+            align: 'center',
+            gap: 8,
+          },
+          children: [
+            {
+              type: 'textbox',
+              props: {
+                placeholder: 'New amount (e.g. 42.5)',
+                bindKey: 'state.newExpense',
+              },
+            },
+            {
+              type: 'button',
+              props: {
+                text: 'Add',
+                action: 'append:state.expenses:{{state.newExpense}}|set:state.newExpense:',
+              },
+            },
+          ],
+        },
+      ],
+    },
+    {
+      type: 'card',
+      props: {
+        title: 'Entries',
+        padding: 12,
+      },
+      children: [
+        {
+          type: 'stack',
+          props: {
+            orientation: 'vertical',
+            justify: 'start',
+            align: 'stretch',
+            gap: 6,
+          },
+          children: [
+            {
+              type: 'stack',
+              props: {
+                forEach: 'state.expenses',
+                itemKey: 'expense',
+                indexKey: 'i',
+                orientation: 'horizontal',
+                justify: 'space-between',
+                align: 'center',
+                gap: 8,
+              },
+              children: [
+                {
+                  type: 'label',
+                  props: {
+                    text: 'Expense #{{i}}: {{expense}}',
+                  },
+                },
+                {
+                  type: 'button',
+                  props: {
+                    text: 'Delete',
+                    action: 'removeAt:state.expenses:{{i}}',
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
+const PRESETS: RuntimePreset[] = [
+  { id: 'todo', label: 'Todo', layout: TODO_LAYOUT },
+  { id: 'expense', label: 'Expense', layout: EXPENSE_LAYOUT },
+];
+
+const PRESET_LAYOUT_VERSION: Record<PresetId, number> = {
+  todo: 1,
+  expense: 4,
+};
+
+const STORAGE_SLOTS: Array<{ id: StorageSlotId; label: string }> = [
+  { id: 'default', label: 'Default' },
+  { id: 'slot-a', label: 'Slot A' },
+  { id: 'slot-b', label: 'Slot B' },
+];
 
 @Component({
   selector: 'app-ui-runtime-test-page',
@@ -95,18 +289,30 @@ export class UiRuntimeTestPage {
   private readonly storage = inject(UiRuntimeStorageService);
 
   protected jsonInput = '';
-  protected layout: UINode = DEFAULT_LAYOUT;
+  protected layout: UINode = TODO_LAYOUT;
   protected parseError = '';
-  protected readonly runtimeId = RUNTIME_ID;
+  protected activeRuntimeId = '';
+
+  protected readonly presets = PRESETS;
+  protected readonly storageSlots = STORAGE_SLOTS;
+  protected selectedPresetId: PresetId = 'todo';
+  protected selectedStorageSlotId: StorageSlotId = 'default';
 
   constructor() {
-    const savedLayout = this.storage.loadLayout(this.runtimeId);
-    this.layout = savedLayout ?? DEFAULT_LAYOUT;
-    this.jsonInput = JSON.stringify(this.layout, null, 2);
+    this.restoreSelection();
+    this.loadSelection();
+  }
 
-    if (!savedLayout) {
-      this.storage.saveLayout(this.runtimeId, this.layout);
-    }
+  protected onPresetChange(event: Event): void {
+    this.selectedPresetId = (event.target as HTMLSelectElement).value as PresetId;
+    this.persistSelection();
+    this.loadSelection();
+  }
+
+  protected onStorageSlotChange(event: Event): void {
+    this.selectedStorageSlotId = (event.target as HTMLSelectElement).value as StorageSlotId;
+    this.persistSelection();
+    this.loadSelection();
   }
 
   protected onJsonInput(event: Event): void {
@@ -116,10 +322,96 @@ export class UiRuntimeTestPage {
     try {
       const parsed = JSON.parse(value) as UINode;
       this.layout = parsed;
-      this.storage.saveLayout(this.runtimeId, parsed);
+      this.storage.saveLayout(this.activeRuntimeId, parsed);
       this.parseError = '';
     } catch {
       this.parseError = 'Invalid JSON';
+    }
+  }
+
+  private loadSelection(): void {
+    this.activeRuntimeId = `${STORAGE_NAMESPACE}:${this.selectedPresetId}:${this.selectedStorageSlotId}`;
+
+    const selectedPreset = this.presets.find((preset) => preset.id === this.selectedPresetId) ?? this.presets[0];
+    const savedLayout = this.storage.loadLayout(this.activeRuntimeId);
+    const targetVersion = PRESET_LAYOUT_VERSION[this.selectedPresetId] ?? 1;
+    const currentVersion = this.loadLayoutVersion(this.activeRuntimeId);
+    const shouldReseed = !savedLayout || currentVersion < targetVersion;
+
+    this.layout = shouldReseed ? this.cloneLayout(selectedPreset.layout) : savedLayout;
+    this.jsonInput = JSON.stringify(this.layout, null, 2);
+    this.parseError = '';
+
+    if (shouldReseed) {
+      this.storage.saveLayout(this.activeRuntimeId, this.layout);
+      this.saveLayoutVersion(this.activeRuntimeId, targetVersion);
+    }
+  }
+
+  private cloneLayout(layout: UINode): UINode {
+    return JSON.parse(JSON.stringify(layout)) as UINode;
+  }
+
+  private persistSelection(): void {
+    try {
+      localStorage.setItem(
+        LAB_SELECTION_KEY,
+        JSON.stringify({
+          presetId: this.selectedPresetId,
+          storageSlotId: this.selectedStorageSlotId,
+        }),
+      );
+    } catch {
+      // Ignore storage failures for MVP
+    }
+  }
+
+  private restoreSelection(): void {
+    try {
+      const raw = localStorage.getItem(LAB_SELECTION_KEY);
+      if (!raw) {
+        return;
+      }
+
+      const parsed = JSON.parse(raw) as {
+        presetId?: PresetId;
+        storageSlotId?: StorageSlotId;
+      };
+
+      if (parsed.presetId && this.presets.some((preset) => preset.id === parsed.presetId)) {
+        this.selectedPresetId = parsed.presetId;
+      }
+
+      if (parsed.storageSlotId && this.storageSlots.some((slot) => slot.id === parsed.storageSlotId)) {
+        this.selectedStorageSlotId = parsed.storageSlotId;
+      }
+    } catch {
+      // Ignore malformed preference data
+    }
+  }
+
+  private layoutVersionKey(runtimeId: string): string {
+    return `${LAYOUT_VERSION_KEY_PREFIX}.${runtimeId}`;
+  }
+
+  private loadLayoutVersion(runtimeId: string): number {
+    try {
+      const raw = localStorage.getItem(this.layoutVersionKey(runtimeId));
+      if (!raw) {
+        return 0;
+      }
+      const parsed = Number(raw);
+      return Number.isInteger(parsed) ? parsed : 0;
+    } catch {
+      return 0;
+    }
+  }
+
+  private saveLayoutVersion(runtimeId: string, version: number): void {
+    try {
+      localStorage.setItem(this.layoutVersionKey(runtimeId), String(version));
+    } catch {
+      // Ignore storage failures for MVP
     }
   }
 }

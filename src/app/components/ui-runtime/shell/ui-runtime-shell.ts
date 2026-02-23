@@ -1,4 +1,14 @@
-import { Component, DestroyRef, Input, OnInit, inject, signal } from '@angular/core';
+import {
+  Component,
+  DestroyRef,
+  Input,
+  OnChanges,
+  OnInit,
+  SimpleChanges,
+  computed,
+  inject,
+  signal,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { UINode } from '../../../models/ui-node';
 import { UiEventsService } from '../../../services/core/ui-events.service';
@@ -11,7 +21,7 @@ import { NodeRenderer } from '../node/node';
   templateUrl: './ui-runtime-shell.html',
   styleUrl: './ui-runtime-shell.scss',
 })
-export class UiRuntimeShell implements OnInit {
+export class UiRuntimeShell implements OnInit, OnChanges {
   private readonly uiEvents = inject(UiEventsService);
   private readonly storage = inject(UiRuntimeStorageService);
   private readonly destroyRef = inject(DestroyRef);
@@ -20,14 +30,35 @@ export class UiRuntimeShell implements OnInit {
   @Input() runtimeId = 'runtime-lab';
 
   protected readonly state = signal<Record<string, unknown>>({});
+  protected readonly vars = signal<Record<string, unknown>>({});
+  protected readonly context = computed<Record<string, unknown>>(() => ({
+    state: this.state(),
+    vars: this.vars(),
+  }));
 
   ngOnInit(): void {
-    this.state.set(this.storage.loadState(this.runtimeId));
+    this.rehydrateRuntime();
 
     this.uiEvents.events$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((event) => {
       console.log('[UI Runtime Event]', event);
       this.handleEvent(event);
     });
+  }
+
+  ngOnChanges(changes: SimpleChanges): void {
+    if ('runtimeId' in changes && !changes['runtimeId'].firstChange) {
+      this.rehydrateRuntime();
+      return;
+    }
+
+    if ('layout' in changes) {
+      this.runDerivations();
+    }
+  }
+
+  private rehydrateRuntime(): void {
+    this.state.set(this.storage.loadState(this.runtimeId));
+    this.runDerivations();
   }
 
   private handleEvent(event: any): void {
@@ -45,10 +76,7 @@ export class UiRuntimeShell implements OnInit {
     if (!event.key) {
       return;
     }
-
-    this.patchState({
-      [event.key]: event.value ?? '',
-    });
+    this.setStatePath(event.key, event.value ?? '');
   }
 
   private handleActionEvent(event: { action?: string }): void {
@@ -73,7 +101,7 @@ export class UiRuntimeShell implements OnInit {
 
     switch (op) {
       case 'set':
-        this.patchState({ [key]: rawValue });
+        this.setStatePath(key, rawValue);
         break;
       case 'append':
         this.appendToArray(key, rawValue);
@@ -83,6 +111,12 @@ export class UiRuntimeShell implements OnInit {
         break;
       case 'delete':
         this.deleteKey(key);
+        break;
+      case 'derive':
+        this.deriveOne(key, rawValue);
+        break;
+      case 'fetch':
+        console.log('[UI Runtime Fetch Placeholder]', { key, rawValue });
         break;
       default:
         break;
@@ -95,10 +129,11 @@ export class UiRuntimeShell implements OnInit {
       return;
     }
 
-    const current = this.state();
-    const list = Array.isArray(current[key]) ? [...(current[key] as unknown[])] : [];
+    const path = this.normalizeStatePath(key);
+    const existing = this.getPath(this.state(), path);
+    const list = Array.isArray(existing) ? [...existing] : [];
     list.push(nextValue);
-    this.patchState({ [key]: list });
+    this.setStatePath(path, list);
   }
 
   private removeAtIndex(key: string, indexRaw: string): void {
@@ -111,14 +146,15 @@ export class UiRuntimeShell implements OnInit {
       return;
     }
 
-    const current = this.state();
-    const list = Array.isArray(current[key]) ? [...(current[key] as unknown[])] : [];
+    const path = this.normalizeStatePath(key);
+    const existing = this.getPath(this.state(), path);
+    const list = Array.isArray(existing) ? [...existing] : [];
     if (index >= list.length) {
       return;
     }
 
     list.splice(index, 1);
-    this.patchState({ [key]: list });
+    this.setStatePath(path, list);
   }
 
   private deleteKey(key: string): void {
@@ -126,15 +162,296 @@ export class UiRuntimeShell implements OnInit {
       return;
     }
 
-    const next = { ...this.state() };
-    delete next[key];
+    const path = this.normalizeStatePath(key);
+    const next = this.deletePath(this.state(), path);
     this.state.set(next);
-    this.storage.saveState(this.runtimeId, next);
+    this.afterStateChange();
   }
 
-  private patchState(partial: Record<string, unknown>): void {
-    const next = { ...this.state(), ...partial };
+  private setStatePath(key: string, value: unknown): void {
+    const path = this.normalizeStatePath(key);
+    const next = this.setPath(this.state(), path, value);
     this.state.set(next);
-    this.storage.saveState(this.runtimeId, next);
+    this.afterStateChange();
+  }
+
+  private afterStateChange(): void {
+    this.runDerivations();
+    this.storage.saveState(this.runtimeId, this.state());
+  }
+
+  private deriveOne(targetRaw: string, expressionRaw: string): void {
+    const target = this.normalizeVarName(targetRaw);
+    if (!target || !expressionRaw) {
+      return;
+    }
+
+    const workingVars = { ...this.vars() };
+    const value = this.evaluateExpression(expressionRaw, this.state(), workingVars);
+    workingVars[target] = value;
+    this.vars.set(workingVars);
+  }
+
+  private runDerivations(): void {
+    const derivations = this.layout?.derivations ?? [];
+    const nextVars: Record<string, unknown> = {};
+    const currentState = this.state();
+
+    for (const row of derivations) {
+      const command = row.trim();
+      if (!command.startsWith('derive:')) {
+        continue;
+      }
+
+      const [, targetRaw = '', ...rest] = command.split(':');
+      const expression = rest.join(':').trim();
+      const target = this.normalizeVarName(targetRaw);
+      if (!target || !expression) {
+        continue;
+      }
+
+      nextVars[target] = this.evaluateExpression(expression, currentState, nextVars);
+    }
+
+    this.vars.set(nextVars);
+  }
+
+  private evaluateExpression(
+    source: string,
+    state: Record<string, unknown>,
+    vars: Record<string, unknown>,
+  ): unknown {
+    const expr = source.trim();
+    if (!expr) {
+      return '';
+    }
+
+    const fn = this.parseCall(expr);
+    if (!fn) {
+      return this.resolveAtom(expr, state, vars);
+    }
+
+    const args = fn.args.map((arg) => this.evaluateExpression(arg, state, vars));
+    switch (fn.name) {
+      case 'sum': {
+        const list = this.asArray(args[0]);
+        return list.reduce<number>((acc, item) => acc + this.toNumber(item), 0);
+      }
+      case 'count': {
+        const list = this.asArray(args[0]);
+        return list.length;
+      }
+      case 'avg': {
+        const list = this.asArray(args[0]);
+        if (!list.length) {
+          return 0;
+        }
+        const total = list.reduce<number>((acc, item) => acc + this.toNumber(item), 0);
+        return total / list.length;
+      }
+      case 'map': {
+        const list = this.asArray(args[0]);
+        const key = String(args[1] ?? '');
+        return list.map((item) => this.getField(item, key));
+      }
+      case 'filter': {
+        const list = this.asArray(args[0]);
+        const key = String(args[1] ?? '');
+        const expected = args[2];
+        return list.filter((item) => this.getField(item, key) === expected);
+      }
+      case 'add':
+        return this.toNumber(args[0]) + this.toNumber(args[1]);
+      case 'sub':
+        return this.toNumber(args[0]) - this.toNumber(args[1]);
+      case 'mul':
+        return this.toNumber(args[0]) * this.toNumber(args[1]);
+      case 'div': {
+        const divisor = this.toNumber(args[1]);
+        return divisor === 0 ? 0 : this.toNumber(args[0]) / divisor;
+      }
+      default:
+        return '';
+    }
+  }
+
+  private parseCall(source: string): { name: string; args: string[] } | null {
+    const open = source.indexOf('(');
+    const close = source.lastIndexOf(')');
+    if (open <= 0 || close !== source.length - 1) {
+      return null;
+    }
+
+    const name = source.slice(0, open).trim();
+    if (!name) {
+      return null;
+    }
+
+    const inner = source.slice(open + 1, -1);
+    return { name, args: this.splitArgs(inner) };
+  }
+
+  private splitArgs(source: string): string[] {
+    const out: string[] = [];
+    let depth = 0;
+    let start = 0;
+
+    for (let i = 0; i < source.length; i += 1) {
+      const char = source[i];
+      if (char === '(') {
+        depth += 1;
+      } else if (char === ')') {
+        depth -= 1;
+      } else if (char === ',' && depth === 0) {
+        out.push(source.slice(start, i).trim());
+        start = i + 1;
+      }
+    }
+
+    const tail = source.slice(start).trim();
+    if (tail) {
+      out.push(tail);
+    }
+    return out;
+  }
+
+  private resolveAtom(
+    source: string,
+    state: Record<string, unknown>,
+    vars: Record<string, unknown>,
+  ): unknown {
+    const raw = source.trim();
+    if (!raw) {
+      return '';
+    }
+
+    if (/^-?\d+(\.\d+)?$/.test(raw)) {
+      return Number(raw);
+    }
+
+    if ((raw.startsWith('"') && raw.endsWith('"')) || (raw.startsWith("'") && raw.endsWith("'"))) {
+      return raw.slice(1, -1);
+    }
+
+    if (raw === 'true') {
+      return true;
+    }
+    if (raw === 'false') {
+      return false;
+    }
+
+    if (raw.startsWith('state.')) {
+      return this.getPath(state, raw.slice(6));
+    }
+    if (raw.startsWith('vars.')) {
+      return this.getPath(vars, raw.slice(5));
+    }
+
+    const fromVars = this.getPath(vars, raw);
+    if (fromVars !== undefined && fromVars !== '') {
+      return fromVars;
+    }
+    const fromState = this.getPath(state, raw);
+    if (fromState !== undefined && fromState !== '') {
+      return fromState;
+    }
+
+    return raw;
+  }
+
+  private normalizeStatePath(source: string): string {
+    return source.startsWith('state.') ? source.slice(6) : source;
+  }
+
+  private normalizeVarName(source: string): string {
+    return source.startsWith('vars.') ? source.slice(5) : source;
+  }
+
+  private toSegments(path: string): string[] {
+    return path.replace(/\[(\d+)\]/g, '.$1').split('.').filter(Boolean);
+  }
+
+  private getPath(root: unknown, path: string): unknown {
+    if (!path) {
+      return root;
+    }
+
+    const segments = this.toSegments(path);
+    let cursor = root;
+    for (const segment of segments) {
+      if (cursor == null || typeof cursor !== 'object') {
+        return undefined;
+      }
+      cursor = (cursor as Record<string, unknown>)[segment];
+    }
+
+    return cursor;
+  }
+
+  private setPath(root: Record<string, unknown>, path: string, value: unknown): Record<string, unknown> {
+    const segments = this.toSegments(path);
+    if (!segments.length) {
+      return root;
+    }
+
+    const next: Record<string, unknown> = { ...root };
+    let cursor: Record<string, unknown> = next;
+
+    for (let i = 0; i < segments.length - 1; i += 1) {
+      const key = segments[i];
+      const existing = cursor[key];
+      const branch =
+        existing && typeof existing === 'object' && !Array.isArray(existing)
+          ? { ...(existing as Record<string, unknown>) }
+          : {};
+      cursor[key] = branch;
+      cursor = branch;
+    }
+
+    cursor[segments[segments.length - 1]] = value;
+    return next;
+  }
+
+  private deletePath(root: Record<string, unknown>, path: string): Record<string, unknown> {
+    const segments = this.toSegments(path);
+    if (!segments.length) {
+      return root;
+    }
+
+    const next: Record<string, unknown> = { ...root };
+    let cursor: Record<string, unknown> = next;
+
+    for (let i = 0; i < segments.length - 1; i += 1) {
+      const key = segments[i];
+      const existing = cursor[key];
+      if (!existing || typeof existing !== 'object' || Array.isArray(existing)) {
+        return root;
+      }
+      const branch = { ...(existing as Record<string, unknown>) };
+      cursor[key] = branch;
+      cursor = branch;
+    }
+
+    delete cursor[segments[segments.length - 1]];
+    return next;
+  }
+
+  private asArray(value: unknown): unknown[] {
+    return Array.isArray(value) ? value : [];
+  }
+
+  private toNumber(value: unknown): number {
+    if (typeof value === 'number') {
+      return Number.isFinite(value) ? value : 0;
+    }
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : 0;
+  }
+
+  private getField(item: unknown, key: string): unknown {
+    if (!item || typeof item !== 'object' || !key) {
+      return undefined;
+    }
+    return (item as Record<string, unknown>)[key];
   }
 }

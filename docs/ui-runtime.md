@@ -1,126 +1,232 @@
 # IntentOS UI Runtime (Prompt-Friendly Spec)
 
-This document explains how the current IntentOS JSON UI runtime works.
-Use this as the source-of-truth when prompting AI to generate micro-app layouts and actions.
+This is a plain-English guide for how the JSON UI runtime works.
+Use it for both human understanding and AI prompting.
 
-## 1. Purpose
+## 1. Mental Model
 
-The runtime renders UI from a strict JSON tree and executes simple state updates through generic action commands.
+Think of the runtime as 3 layers:
 
-Current MVP primitives:
+- `layout` (JSON): what to render
+- `state`: mutable user data (what users type/click creates)
+- `vars`: derived data (recomputed from state)
 
-- `stack`
-- `label`
-- `textbox`
-- `button`
+Rules:
 
-No HTML generation by AI.
-No component-specific logic in generated output.
+- UI components can change `state` through events/actions.
+- `vars` is never typed in by users. It is recalculated by derivations.
+- UI bindings can read both: `{{state.*}}` and `{{vars.*}}`.
 
-## 2. Core JSON Schema
+## 2. Core Schema
 
 ```ts
-export type NodeType = 'stack' | 'label' | 'button' | 'textbox';
+export type NodeType = 'stack' | 'label' | 'button' | 'textbox' | 'card';
 
 export interface UINode {
   type: NodeType;
   props?: any;
   children?: UINode[];
+  derivations?: string[]; // optional, usually on root
 }
 ```
 
-## 3. Primitive Nodes
+## 3. Primitives
 
 ### 3.1 `stack`
 
-Layout container.
+Flex layout container.
 
-Supported props:
+Props:
 
-- `orientation`: `'vertical' | 'horizontal'` (default: `vertical`)
-- `justify`: `'start' | 'center' | 'end' | 'between' | 'around' | 'space-between' | 'space-around'` (default: `start`)
-- `align`: `'start' | 'center' | 'end' | 'stretch'` (default: `start`)
-- `gap`: `number` in px (default: `12`)
-- `forEach`: `string` path to an array in runtime context/state (optional)
-- `itemKey`: local name for current repeated item (default: `item`)
-- `indexKey`: local name for current repeated index (default: `index`)
-
-`forEach` is the mechanism for dynamic list UI.
+- `orientation`: `'vertical' | 'horizontal'` (default `vertical`)
+- `justify`: `'start' | 'center' | 'end' | 'between' | 'around' | 'space-between' | 'space-around'` (default `start`)
+- `align`: `'start' | 'center' | 'end' | 'stretch'` (default `start`)
+- `gap`: `number` px (default `12`)
+- `forEach`: path to an array (optional)
+- `itemKey`: local variable name for repeated item (default `item`)
+- `indexKey`: local variable name for repeated index (default `index`)
 
 ### 3.2 `label`
 
 Text output.
 
-Supported props:
+Props:
 
 - `text`: `string`
 
-`text` supports template interpolation with runtime context values, e.g.:
+Supports bindings, for example:
 
-- `"Hello {{name}}"`
-- `"{{todos[0]}}"`
-- `"Delete {{i}}"`
+- `"Hello {{state.userName}}"`
+- `"Total: {{vars.total}}"`
+- `"{{todo}}"` (inside `forEach` block)
 
 ### 3.3 `textbox`
 
 Input field.
 
-Supported props:
+Props:
 
-- `placeholder`: `string`
-- `value`: `string` (optional)
-- `bindKey`: `string` (recommended)
+- `placeholder?: string`
+- `value?: string`
+- `bindKey?: string`
 
-Behavior:
+On input emits:
 
-- On input, emits runtime event:
-  - `{ type: 'input', key: bindKey, value }`
-- Runtime state is updated under `bindKey`.
-- If `bindKey` exists in state, textbox value is read from state.
+- `{ type: 'input', key: bindKey, value }`
+
+Runtime handles that event and updates `state` at `bindKey`.
 
 ### 3.4 `button`
 
-Action trigger.
+Click action trigger.
 
-Supported props:
+Props:
 
-- `text`: `string`
-- `action`: `string`
+- `text: string`
+- `action: string`
 
-Behavior:
+On click emits:
 
-- On click, emits runtime event:
-  - `{ type: 'action', action }`
-- Runtime executes generic commands encoded in `action`.
+- `{ type: 'action', action }`
 
-## 4. Generic Runtime Actions (No Domain Hardcoding)
+Runtime parses and executes the `action` string.
 
-Action syntax:
+### 3.5 `card`
+
+Visual section container.
+
+Props:
+
+- `title?: string`
+- `padding?: number`
+- `grow?: boolean` (when `true`, card expands in flex rows)
+
+`card` is just a styled container for grouping children. It does not run logic.
+
+Layout note:
+
+- In horizontal stacks, `grow: true` makes the card host act like `flex: 1 1 0`.
+- Use `grow: true` on sibling cards to get equal-width columns (for example, 2 cards = 50/50).
+
+## 4. Action String and Piping (`|`)
+
+Action format:
 
 - Single command: `op:key:value`
 - Multiple commands: `cmd1|cmd2|cmd3`
 
-Supported operations:
+Important: piped commands execute left-to-right in order.
+
+Example:
+
+- `append:state.todos:{{state.newTodo}}|set:state.newTodo:`
+
+Execution:
+
+1. Append textbox value to `state.todos`
+2. Clear textbox value by setting `state.newTodo` to empty string
+
+Supported ops:
 
 - `set:key:value`
-  - Sets state key to raw string value.
 - `append:key:value`
-  - Ensures `state[key]` is an array and pushes `value`.
-  - Empty values are ignored.
 - `removeAt:key:index`
-  - Removes element at numeric index from `state[key]` array.
 - `delete:key`
-  - Deletes key from state object.
+- `derive:key:expression`
+- `fetch:key:value` (placeholder, logs only)
+
+## 5. Where `state` Comes From
+
+`state` is loaded and maintained by `UiRuntimeShell`.
+
+Source of truth:
+
+1. On shell init/runtime switch, state is loaded from storage (`loadState(runtimeId)`).
+2. Textbox input events update state (`bindKey`).
+3. Button action commands mutate state (`set/append/removeAt/delete`).
+4. State is saved back (`saveState(runtimeId)`).
+
+So `state.expenses` exists because actions/input created it (or because it was restored from storage).
+
+## 6. Derivations (`vars`) in Plain Terms
+
+`derivations` is a list of formulas.
+Each formula writes to `vars`.
+
+Example:
+
+```json
+"derivations": [
+  "derive:vars.total:sum(state.expenses)",
+  "derive:vars.count:count(state.expenses)",
+  "derive:vars.avg:avg(state.expenses)"
+]
+```
+
+Meaning:
+
+- `vars.total` = sum of `state.expenses`
+- `vars.count` = number of expense items
+- `vars.avg` = average of `state.expenses`
+
+Runtime behavior:
+
+1. Any state change happens.
+2. Runtime re-runs all derivations in list order.
+3. Runtime replaces `vars` with new computed values.
+
+This keeps derived values deterministic and always fresh.
+
+## 7. Expression DSL (Used by `derive`)
+
+Supported functions:
+
+- `sum(list)`
+- `count(list)`
+- `avg(list)`
+- `map(list,key)`
+- `filter(list,key,value)`
+- `add(a,b)`
+- `sub(a,b)`
+- `mul(a,b)`
+- `div(a,b)`
 
 Examples:
 
-- `"set:status:ready"`
-- `"append:todos:{{newTodo}}|set:newTodo:"`
-- `"removeAt:todos:{{i}}"`
+- `derive:vars.todoCount:count(state.todos)`
+- `derive:vars.amounts:map(state.expenses,amount)`
+- `derive:vars.food:filter(state.expenses,category,food)`
+- `derive:vars.foodTotal:sum(map(vars.food,amount))`
 
-## 5. Dynamic Repetition (`forEach`)
+## 8. Bindings and Path Resolution
 
-`stack` supports rendering repeated children from an array in runtime state.
+Binding syntax:
+
+- `{{path}}`
+
+Preferred explicit paths:
+
+- `{{state.newTodo}}`
+- `{{vars.total}}`
+
+Formatting helper in bindings:
+
+- `{{format:number(valuePath,2)}}`
+- `{{format:currency(valuePath,USD)}}`
+
+Examples:
+
+- `{{format:number(vars.avg,2)}}`
+- `{{format:currency(vars.total,USD)}}`
+
+Backward compatibility:
+
+- Unqualified paths still resolve if possible.
+- Runtime lookup order is: root context -> `state.<path>` -> `vars.<path>`.
+
+## 9. Dynamic Lists with `forEach`
+
+`stack` can repeat children over an array.
 
 Example:
 
@@ -128,189 +234,109 @@ Example:
 {
   "type": "stack",
   "props": {
-    "forEach": "todos",
+    "forEach": "state.todos",
     "itemKey": "todo",
     "indexKey": "i",
     "orientation": "horizontal",
     "justify": "space-between",
-    "align": "center"
+    "align": "center",
+    "gap": 8
   },
   "children": [
     { "type": "label", "props": { "text": "{{todo}}" } },
-    { "type": "button", "props": { "text": "Delete", "action": "removeAt:todos:{{i}}" } }
+    { "type": "button", "props": { "text": "Delete", "action": "removeAt:state.todos:{{i}}" } }
   ]
 }
 ```
 
-## 6. Context + Binding Rules
+## 10. Event Bus
 
-Template format:
+Central stream:
 
-- `{{path}}`
-
-Path supports:
-
-- Dot paths: `user.name`
-- Array index: `todos[2]`
-
-Resolution behavior:
-
-- Missing values resolve to empty string.
-- Resolved values are stringified before display/action interpolation.
-
-## 7. Event Bus
-
-Central bus:
-
-- `UiEventsService.events$` (`Subject<any>`)
+- `UiEventsService.events$`
 
 Publishers:
 
-- `textbox` input
-- `button` click
+- textbox input
+- button click
 
 Subscriber:
 
 - `UiRuntimeShell`
 
-Runtime shell responsibilities:
+Shell responsibilities:
 
-- Receives event stream
-- Applies generic action commands
-- Maintains runtime `state`
-- Persists state
-- Logs events (current MVP)
+- apply actions
+- update state
+- run derivations
+- persist state
 
-## 8. Persistence Model
+## 11. Storage and Runtime IDs
 
-Storage adapter:
+Storage abstraction:
 
 - `UiRuntimeStorageService`
 
 Current backend:
 
-- Browser `localStorage`
+- `localStorage`
 
-Interface (`UiRuntimeStoragePort`):
+API:
 
-- `loadLayout(runtimeId)`
-- `saveLayout(runtimeId, layout)`
-- `loadState(runtimeId)`
-- `saveState(runtimeId, state)`
+- `loadLayout(runtimeId)` / `saveLayout(runtimeId, layout)`
+- `loadState(runtimeId)` / `saveState(runtimeId, state)`
 
-Why this matters:
+`runtime-lab` key pattern:
 
-- You can replace this service with Firestore/DynamoDB later without changing primitive/renderer JSON contracts.
+- `runtime-lab:<presetId>:<slotId>`
 
-## 9. Current Todo Demo JSON
+This isolates layout/state by selected app and storage slot.
 
-```json
-{
-  "type": "stack",
-  "props": {
-    "orientation": "vertical",
-    "justify": "start",
-    "align": "stretch",
-    "gap": 12
-  },
-  "children": [
-    {
-      "type": "label",
-      "props": {
-        "text": "My Todo List"
-      }
-    },
-    {
-      "type": "stack",
-      "props": {
-        "orientation": "horizontal",
-        "justify": "space-between",
-        "align": "center",
-        "gap": 8
-      },
-      "children": [
-        {
-          "type": "textbox",
-          "props": {
-            "placeholder": "New todo...",
-            "bindKey": "newTodo"
-          }
-        },
-        {
-          "type": "button",
-          "props": {
-            "text": "Add",
-            "action": "append:todos:{{newTodo}}|set:newTodo:"
-          }
-        }
-      ]
-    },
-    {
-      "type": "stack",
-      "props": {
-        "orientation": "vertical",
-        "justify": "start",
-        "align": "stretch",
-        "gap": 6
-      },
-      "children": [
-        {
-          "type": "stack",
-          "props": {
-            "forEach": "todos",
-            "itemKey": "todo",
-            "indexKey": "i",
-            "orientation": "horizontal",
-            "justify": "space-between",
-            "align": "center"
-          },
-          "children": [
-            {
-              "type": "label",
-              "props": {
-                "text": "{{todo}}"
-              }
-            },
-            {
-              "type": "button",
-              "props": {
-                "text": "Delete",
-                "action": "removeAt:todos:{{i}}"
-              }
-            }
-          ]
-        }
-      ]
-    }
-  ]
-}
-```
+Dropdown selection persistence:
 
-## 10. AI Prompting Rules (Important)
+- key: `intentos.ui-runtime.runtime-lab.selection`
+- value: `{ presetId, storageSlotId }`
 
-When asking AI to generate layout JSON:
+## 12. End-to-End Todo Flow (Concrete)
 
-- Output JSON only (no prose, no markdown fences).
-- Use only node types: `stack`, `label`, `textbox`, `button`.
-- Use only supported props from this doc.
-- Encode behavior in `action` commands, not new component logic.
-- For dynamic lists, use `forEach` on a `stack` node.
-- Use `{{...}}` bindings for state/context values.
+1. User types in textbox with `bindKey: state.newTodo`.
+2. Runtime receives input event and sets `state.newTodo`.
+3. User clicks Add button with action:
+   - `append:state.todos:{{state.newTodo}}|set:state.newTodo:`
+4. Runtime appends item, clears input.
+5. Runtime reruns derivation:
+   - `derive:vars.todoCount:count(state.todos)`
+6. Label using `{{vars.todoCount}}` updates automatically.
+7. Updated state is saved to storage.
 
-## 11. Good Prompt Template (Copy/Paste)
+## 13. AI Prompting Rules
+
+When asking AI to generate runtime JSON:
+
+- Return JSON only.
+- Use only node types: `stack`, `label`, `textbox`, `button`, `card`.
+- Use only supported props.
+- Use explicit paths (`state.*`, `vars.*`).
+- Put formulas in root `derivations`.
+- Put interactions in button `action` strings.
+- Use `forEach` for dynamic lists.
+
+## 14. Prompt Template (Copy/Paste)
 
 "Generate a valid IntentOS UINode JSON tree.
 Constraints:
 
-- Allowed node types: stack, label, textbox, button.
-- Allowed behavior via button action commands only: set, append, removeAt, delete.
-- Use forEach for dynamic list rendering.
-- Use {{...}} bindings for state/context values.
-- Return only raw JSON, no explanation."
+- Allowed node types: stack, label, textbox, button, card.
+- Allowed button ops: set, append, removeAt, delete.
+- Allowed derivation function ops: sum, count, avg, map, filter, add, sub, mul, div.
+- Use root `derivations` for computed values into `vars.*`.
+- Use bindings only as `{{state.*}}`, `{{vars.*}}`, or loop locals (`{{item}}`, `{{i}}`).
+- Use `forEach` for list rendering.
+- Return raw JSON only."
 
-## 12. Known MVP Limitations
+## 15. Current MVP Limitations
 
-- No schema validator yet.
-- Action values are treated as strings (no type coercion).
-- No nested write-path semantics for commands.
-- No auth/multi-user tenancy in storage layer yet.
+- No schema validation yet.
+- Action values start as strings; expression funcs do numeric coercion.
+- `fetch` is currently a placeholder.
+- No auth/multi-tenant cloud storage yet.

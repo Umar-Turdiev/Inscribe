@@ -1,0 +1,8 @@
+<section class="card" [style.padding.px]="padding">
+  @if (title) {
+    <h3 class="card-title">{{ title }}</h3>
+  }
+  <div class="card-body">
+    <ng-content />
+  </div>
+</section>
