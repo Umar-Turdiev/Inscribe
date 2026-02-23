@@ -34,3 +34,9 @@ body {
 a {
   color: inherit;
 }
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: ease;
+}
