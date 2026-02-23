@@ -1,1 +1,18 @@
-<p>sidebar works!</p>
+<aside class="sidebar">
+  <section class="panel">
+    <p class="title">Agent Context</p>
+    <div class="skeleton">
+      @for (width of skeletonWidths; track $index) {
+        <span class="line" [style.width]="width"></span>
+      }
+    </div>
+  </section>
+
+  <section class="footer">
+    @for (action of quickActions; track action) {
+      <button class="btn" [class.primary]="action === 'Build App'" type="button">
+        {{ action }}
+      </button>
+    }
+  </section>
+</aside>

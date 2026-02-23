@@ -1,1 +1,9 @@
-<p>micro-app-host works!</p>
+<section class="host">
+  @if (appId()) {
+    <p class="title">Runtime: {{ appId() }}</p>
+    <p class="body">Micro app JSON renderer mounts here.</p>
+  } @else {
+    <p class="title">Lobby Preview</p>
+    <p class="body">Newly generated micro apps will show here before opening full runtime.</p>
+  }
+</section>

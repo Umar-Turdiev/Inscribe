@@ -1,1 +1,45 @@
-<p>orb works!</p>
+<section
+  class="orb-zone"
+  [class.dragging]="isDragging"
+  (dragenter)="onDragEnter($event)"
+  (dragover)="onDragOver($event)"
+  (dragleave)="onDragLeave($event)"
+  (drop)="onDrop($event)"
+>
+  <input #contextInput type="file" multiple (change)="onFilePicked($event)" />
+
+  <button class="picker" type="button" (click)="contextInput.click()">Add Files</button>
+
+  <div class="orb-core"></div>
+
+  <div class="orbit-system" [style.--spin]="orbitSpin() + 'deg'">
+    @for (bubble of bubbles; track bubble.id) {
+      <div
+        class="orbit-track"
+        [style.--orbit.px]="orbitRadius()"
+        [style.--phase]="bubble.phase + 'deg'"
+      >
+        <div class="orbit-rotor">
+          <div
+            class="file-bubble"
+            [title]="bubble.name"
+            [style.--jitter-duration]="bubble.jitterDuration + 's'"
+            [style.--jitter-delay]="bubble.jitterDelay + 's'"
+            [style.--jx.px]="bubble.jitterX"
+            [style.--jy.px]="bubble.jitterY"
+            [style.--jt.deg]="bubble.jitterTilt"
+          >
+            <div class="bubble-card">
+              <span>{{ bubble.shortName }}</span>
+              <small>{{ bubble.sizeLabel }}</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+  </div>
+
+  @if (!bubbles.length) {
+    <p class="empty">Drop files anywhere here.</p>
+  }
+</section>
