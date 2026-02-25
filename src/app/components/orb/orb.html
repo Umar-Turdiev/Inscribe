@@ -13,7 +13,7 @@
   <div class="orb-core"></div>
 
   <div class="orbit-system" [style.--spin]="orbitSpin() + 'deg'">
-    @for (bubble of bubbles; track bubble.id) {
+    @for (bubble of bubbles(); track bubble.id) {
       <div
         class="orbit-track"
         [style.--orbit.px]="orbitRadius()"
@@ -29,11 +29,11 @@
             [style.--jy.px]="bubble.jitterY"
             [style.--jt.deg]="bubble.jitterTilt"
           >
-            <div class="bubble-card">
+            <div class="bubble-card" [class.intent-card]="bubble.kind === 'intent'">
               <button
                 class="remove-btn"
                 type="button"
-                aria-label="Remove file"
+                [attr.aria-label]="'Remove ' + bubble.kind"
                 (click)="removeBubble(bubble.id, $event)"
               >
                 <svg
@@ -50,28 +50,32 @@
                 </svg>
               </button>
               <div class="thumb">
-                @if (bubble.kind === 'image' && bubble.previewUrl) {
+                @if (bubble.kind === 'intent') {
+                  <div class="intent-mark">INTENT</div>
+                } @else if (bubble.fileKind === 'image' && bubble.previewUrl) {
                   <img [src]="bubble.previewUrl" [alt]="bubble.name" />
-                } @else if (bubble.kind === 'video' && bubble.previewUrl) {
+                } @else if (bubble.fileKind === 'video' && bubble.previewUrl) {
                   <video [src]="bubble.previewUrl" muted playsinline preload="metadata"></video>
-                } @else if (bubble.kind === 'pdf') {
+                } @else if (bubble.fileKind === 'pdf') {
                   <div class="pdf-mark">PDF</div>
-                } @else if (bubble.kind === 'csv') {
+                } @else if (bubble.fileKind === 'csv') {
                   <div class="csv-mark">CSV</div>
-                } @else if (bubble.kind === 'doc') {
+                } @else if (bubble.fileKind === 'doc') {
                   <div class="doc-mark">DOC</div>
-                } @else if (bubble.kind === 'docx') {
-                  <div class="doc-mark">DOCX</div>
-                } @else if (bubble.kind === 'pages') {
+                } @else if (bubble.fileKind === 'pages') {
                   <div class="pages-mark">PAGES</div>
-                } @else if (bubble.kind === 'txt') {
+                } @else if (bubble.fileKind === 'txt') {
                   <div class="txt-mark">TXT</div>
                 } @else {
                   <div class="file-mark">FILE</div>
                 }
               </div>
               <span class="file-name">{{ bubble.shortName }}</span>
-              <small>{{ bubble.sizeLabel }}</small>
+              @if (bubble.kind === 'intent') {
+                <small class="intent-text">{{ bubble.text }}</small>
+              } @else {
+                <small>{{ bubble.sizeLabel }}</small>
+              }
             </div>
           </div>
         </div>
@@ -79,7 +83,7 @@
     }
   </div>
 
-  @if (!bubbles.length) {
-    <p class="empty">Drop files anywhere here.</p>
+  @if (!bubbles().length) {
+    <p class="empty">Drop files here. Intent summaries from chat will orbit too.</p>
   }
 </section>
