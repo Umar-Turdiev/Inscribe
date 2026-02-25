@@ -15,8 +15,8 @@
 }
 
 .edit-toggle {
-  width: 46px;
-  height: 46px;
+  width: 40px;
+  height: 40px;
   border-radius: 999px;
   border: 1px solid rgba(156, 159, 165, 0.78);
   background: rgba(210, 212, 216, 0.9);
@@ -29,9 +29,10 @@
 }
 
 .edit-toggle svg {
-  width: 18px;
-  height: 18px;
   display: block;
+  width: 19px;
+  height: 19px;
+  margin-top: 1px;
 }
 
 .apps-list {
