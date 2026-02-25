@@ -1,5 +1,6 @@
-import { Component } from '@angular/core';
+import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
 
 @Component({
   selector: 'app-dock',
@@ -8,13 +9,7 @@ import { RouterLink } from '@angular/router';
   styleUrl: './dock.scss',
 })
 export class Dock {
-  protected readonly microApps = [
-    { id: 'demo-security', title: 'Security Pulse', icon: 'SP' },
-    { id: 'demo-review', title: 'Weekly Review', icon: 'WR' },
-    { id: 'demo-issues', title: 'Issue Summary', icon: 'IS' },
-    { id: 'demo-workout', title: 'Workout Day', icon: 'WD' },
-    { id: 'demo-risks', title: 'Risk Radar', icon: 'RR' },
-  ];
-
-  protected readonly tileCount = this.microApps.length + 1;
+  private readonly registry = inject(MicroAppRegistryService);
+  protected readonly microApps = this.registry.apps;
+  protected readonly tileCount = computed(() => this.microApps().length + 1);
 }

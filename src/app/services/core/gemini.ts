@@ -21,6 +21,7 @@ export interface GeminiTextRequest {
   topP?: number;
   maxOutputTokens?: number;
   responseMimeType?: string;
+  responseSchema?: unknown;
 }
 
 interface GeminiPart {
@@ -62,7 +63,9 @@ export class GeminiService {
 
     const endpoint = `${environment.gemini.apiBaseUrl}/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-    const history = (request.history ?? []).filter((turn) => turn.role !== 'system' && turn.text.trim());
+    const history = (request.history ?? []).filter(
+      (turn) => turn.role !== 'system' && turn.text.trim(),
+    );
     const contents = [
       ...history.map((turn) => ({
         role: turn.role === 'assistant' ? 'model' : 'user',
@@ -81,6 +84,7 @@ export class GeminiService {
         topP: request.topP ?? 0.9,
         maxOutputTokens: request.maxOutputTokens ?? 800,
         responseMimeType: request.responseMimeType ?? 'text/plain',
+        ...(request.responseSchema ? { responseSchema: request.responseSchema } : {}),
       },
     };
 

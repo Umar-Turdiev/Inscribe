@@ -1,9 +1,9 @@
 <section class="host">
-  @if (appId()) {
-    <p class="title">Runtime: {{ appId() }}</p>
-    <p class="body">Micro app JSON renderer mounts here.</p>
+  @if (layout()) {
+    <p class="title">{{ appTitle() }}</p>
+    <app-ui-runtime-shell [layout]="layout()!" [runtimeId]="runtimeId()" />
   } @else {
-    <p class="title">Lobby Preview</p>
-    <p class="body">Newly generated micro apps will show here before opening full runtime.</p>
+    <p class="title">App Not Found</p>
+    <p class="body">This app has no saved layout yet. Build one from the lobby.</p>
   }
 </section>

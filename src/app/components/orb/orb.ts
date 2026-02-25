@@ -1,4 +1,5 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { AppBuilderService } from '../../services/core/app-builder';
 import { ContextItem, ContextService } from '../../services/core/context';
 
 interface OrbBubble extends ContextItem {
@@ -19,9 +20,33 @@ interface OrbBubble extends ContextItem {
 export class Orb {
   private readonly destroyRef = inject(DestroyRef);
   private readonly context = inject(ContextService);
+  private readonly appBuilder = inject(AppBuilderService);
 
   protected isDragging = false;
+  protected isBuilding = false;
   protected orbitSpin = signal(0);
+  protected readonly buildStatus = this.appBuilder.status;
+  protected readonly buildDebug = this.appBuilder.debug;
+  protected readonly buildDebugText = computed(() => {
+    const debug = this.buildDebug();
+    const chunks: string[] = [];
+    if (debug.rawResponse) {
+      chunks.push(`RAW RESPONSE:\n${debug.rawResponse}`);
+    }
+    if (debug.cleanedJson) {
+      chunks.push(`CLEANED JSON:\n${debug.cleanedJson}`);
+    }
+    if (debug.parsedLayout !== null) {
+      chunks.push(`PARSED LAYOUT:\n${JSON.stringify(debug.parsedLayout, null, 2)}`);
+    }
+    if (debug.validationError) {
+      chunks.push(`VALIDATION ERROR:\n${debug.validationError}`);
+    }
+    if (debug.invalidNode) {
+      chunks.push(`INVALID NODE:\n${JSON.stringify(debug.invalidNode, null, 2)}`);
+    }
+    return chunks.join('\n\n');
+  });
   protected readonly bubbles = computed<OrbBubble[]>(() => {
     const items = this.context.items();
     const total = items.length;
@@ -78,9 +103,32 @@ export class Orb {
   }
 
   protected removeBubble(id: string, event: Event): void {
+    if (this.isBuilding) {
+      return;
+    }
     event.preventDefault();
     event.stopPropagation();
     this.context.removeItem(id);
+  }
+
+  protected async onBuildApp(): Promise<void> {
+    if (this.isBuilding || this.bubbles().length === 0) {
+      return;
+    }
+
+    this.isBuilding = true;
+    this.appBuilder.status.set({ phase: 'building', message: 'Absorbing context...' });
+
+    try {
+      await this.delay(800);
+      await this.appBuilder.buildFromContext();
+      this.context.clear();
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to build app.';
+      this.appBuilder.status.set({ phase: 'error', message });
+    } finally {
+      this.isBuilding = false;
+    }
   }
 
   protected orbitRadius(): number {
@@ -111,5 +159,9 @@ export class Orb {
       this.orbitFrame = requestAnimationFrame(tick);
     };
     this.orbitFrame = requestAnimationFrame(tick);
+  }
+
+  private delay(ms: number): Promise<void> {
+    return new Promise((resolve) => window.setTimeout(resolve, ms));
   }
 }

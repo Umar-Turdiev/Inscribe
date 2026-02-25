@@ -1,6 +1,7 @@
 <section
   class="orb-zone"
   [class.dragging]="isDragging"
+  [class.building]="isBuilding"
   (dragenter)="onDragEnter($event)"
   (dragover)="onDragOver($event)"
   (dragleave)="onDragLeave($event)"
@@ -8,7 +9,19 @@
 >
   <input #contextInput type="file" multiple (change)="onFilePicked($event)" />
 
-  <button class="picker" type="button" (click)="contextInput.click()">Add Files</button>
+  <div class="toolbar">
+    <button class="picker" type="button" [disabled]="isBuilding" (click)="contextInput.click()">
+      Add Files
+    </button>
+    <button
+      class="builder"
+      type="button"
+      [disabled]="isBuilding || !bubbles().length"
+      (click)="onBuildApp()"
+    >
+      Build App
+    </button>
+  </div>
 
   <div class="orb-core"></div>
 
@@ -36,11 +49,7 @@
                 [attr.aria-label]="'Remove ' + bubble.kind"
                 (click)="removeBubble(bubble.id, $event)"
               >
-                <svg
-                  xmlns="http://www.w3.org/2000/svg"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                >
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
                   <path
                     fill-rule="evenodd"
                     clip-rule="evenodd"
@@ -85,5 +94,18 @@
 
   @if (!bubbles().length) {
     <p class="empty">Drop files here. Intent summaries from chat will orbit too.</p>
+  }
+
+  @if (buildStatus().phase !== 'idle') {
+    <p class="status" [class.error]="buildStatus().phase === 'error'">
+      {{ buildStatus().message }}
+    </p>
+  }
+
+  @if (buildDebugText()) {
+    <details class="debug-panel" [open]="buildStatus().phase === 'error'">
+      <summary>Builder Debug Output</summary>
+      <pre>{{ buildDebugText() }}</pre>
+    </details>
   }
 </section>

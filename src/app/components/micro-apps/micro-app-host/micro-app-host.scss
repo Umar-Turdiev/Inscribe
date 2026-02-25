@@ -7,8 +7,11 @@
   border: 1px solid var(--border);
   border-radius: 16px;
   background: #fcfcfc;
-  padding: 1rem;
+  padding: 0.9rem;
   min-height: 220px;
+  display: grid;
+  gap: 0.7rem;
+  align-content: start;
 }
 
 .title {

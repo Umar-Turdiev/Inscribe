@@ -1,11 +1,10 @@
-<footer class="dock" tabindex="0" [style.--total]="tileCount">
-  @for (app of microApps; track app.id; let i = $index) {
-    <a
-      class="tile"
-      [routerLink]="['/app', app.id]"
-      [attr.aria-label]="app.title"
-      [style.--i]="i"
-    ></a>
+<footer class="dock" tabindex="0" [style.--total]="tileCount()">
+  @for (app of microApps(); track app.id; let i = $index) {
+    <a class="tile" [routerLink]="['/app', app.id]" [attr.aria-label]="app.title" [style.--i]="i">
+      <span class="tile-label">{{ app.title }}</span>
+    </a>
   }
-  <a class="tile add" routerLink="/" aria-label="Add micro app" [style.--i]="microApps.length">+</a>
+  <a class="tile add" routerLink="/" aria-label="Add micro app" [style.--i]="microApps().length"
+    >+</a
+  >
 </footer>

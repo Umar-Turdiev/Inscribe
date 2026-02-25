@@ -147,48 +147,15 @@ Output shape requirements:
   - `"derive:vars.someKey:expression(...)"`
   - not `{ "key": "...", "expression": "..." }`
 
-Task:
 Required behavior:
 
-1. Header card with current time.
-2. Use `initialState.races` containing full schedule.
-3. Render races using one template row/card with `forEach`.
-4. Each race row/card shows:
-   - round
-   - race name
-   - venue
-   - race datetime
-   - status from `timeEvent(race.isoAt,Completed,Upcoming)`
-   - countdown from `format:duration(countdown(race.isoAt))`
-5. No manual per-race hardcoded duplication.
-6. No `vars.raceStatusMap[i]` or `vars.raceCountdownMap[i]` patterns.
-
-Schedule to include in `initialState.races`:
-
-- Round 1 | Australian Grand Prix | Melbourne | 2026-03-08
-- Round 2 | Chinese Grand Prix (Sprint) | Shanghai | 2026-03-15
-- Round 3 | Japanese Grand Prix | Suzuka | 2026-03-29
-- Round 4 | Bahrain Grand Prix | Sakhir | 2026-04-12
-- Round 5 | Saudi Arabian Grand Prix | Jeddah | 2026-04-19
-- Round 6 | Miami Grand Prix (Sprint) | Miami | 2026-05-03
-- Round 7 | Canadian Grand Prix (Sprint) | Montreal | 2026-05-24
-- Round 8 | Monaco Grand Prix | Monaco | 2026-06-07
-- Round 9 | Barcelona-Catalunya GP | Barcelona | 2026-06-14
-- Round 10 | Austrian Grand Prix | Spielberg | 2026-06-28
-- Round 11 | British Grand Prix (Sprint) | Silverstone | 2026-07-05
-- Round 12 | Belgian Grand Prix | Spa-Francorchamps | 2026-07-19
-- Round 13 | Hungarian Grand Prix | Budapest | 2026-07-26
-- Round 14 | Dutch Grand Prix (Sprint) | Zandvoort | 2026-08-23
-- Round 15 | Italian Grand Prix | Monza | 2026-09-06
-- Round 16 | Spanish Grand Prix (Madrid) | Madrid | 2026-09-13
-- Round 17 | Azerbaijan Grand Prix | Baku | 2026-09-26
-- Round 18 | Singapore Grand Prix (Sprint) | Singapore | 2026-10-11
-- Round 19 | United States Grand Prix | Austin | 2026-10-25
-- Round 20 | Mexico City Grand Prix | Mexico City | 2026-11-01
-- Round 21 | Sao Paulo Grand Prix | Sao Paulo | 2026-11-08
-- Round 22 | Las Vegas Grand Prix | Las Vegas | 2026-11-21
-- Round 23 | Qatar Grand Prix | Lusail | 2026-11-29
-- Round 24 | Abu Dhabi Grand Prix | Yas Marina | 2026-12-06
+1. Build exactly one polished micro app for the provided user intent.
+2. Use only supported primitives and supported props.
+3. If a repeating list is needed, use one `forEach` template row (no manual repeated rows).
+4. If KPIs are needed, derive values in `derivations` first, then bind from `{{vars.*}}`.
+5. Include at least one input-action interaction.
+6. Include `initialState` only when needed by the scenario.
+7. Return one valid JSON object and nothing else.
 
 Common layout mistakes to avoid:
 
