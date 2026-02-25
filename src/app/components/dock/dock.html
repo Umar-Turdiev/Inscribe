@@ -1,10 +1,51 @@
-<footer class="dock" tabindex="0" [style.--total]="tileCount()">
-  @for (app of microApps(); track app.id; let i = $index) {
-    <a class="tile" [routerLink]="['/app', app.id]" [attr.aria-label]="app.title" [style.--i]="i">
-      <span class="tile-label">{{ app.title }}</span>
-    </a>
-  }
-  <a class="tile add" routerLink="/" aria-label="Add micro app" [style.--i]="microApps().length"
-    >+</a
+<footer class="dock" tabindex="0" [style.--total]="tileCount()" [class.edit-mode]="isEditMode()">
+  <button class="edit-toggle" type="button" aria-label="Edit dock apps" (click)="toggleEditMode()">
+    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M4 16.75V20h3.25l9.58-9.58-3.25-3.25L4 16.75ZM19.71 7.04a1 1 0 0 0 0-1.41l-1.34-1.34a1 1 0 0 0-1.41 0l-1.5 1.5 3.25 3.25 1.5-1.5Z"
+        fill="currentColor"
+      />
+    </svg>
+  </button>
+
+  <div
+    class="apps-list"
+    cdkDropList
+    cdkDropListOrientation="horizontal"
+    [cdkDropListData]="microApps()"
+    (cdkDropListDropped)="onDrop($event)"
   >
+    @for (app of microApps(); track app.id) {
+      <div
+        class="tile app-tile"
+        cdkDrag
+        cdkDragLockAxis="x"
+        [cdkDragDisabled]="!isEditMode()"
+        [class.jiggle]="isEditMode() && !isDragging() && !isSettling()"
+        [class.removing]="removingIds().has(app.id)"
+        [attr.aria-label]="app.title"
+        (cdkDragStarted)="onDragStarted($event)"
+        (cdkDragEnded)="onDragEnded($event)"
+        (click)="openApp(app)"
+      >
+        <div class="tile-inner">
+          <span class="tile-label">{{ app.title }}</span>
+          @if (isEditMode()) {
+            <button class="remove-btn" type="button" aria-label="Delete app" (click)="removeApp(app, $event)">
+              <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none">
+                <path
+                  fill-rule="evenodd"
+                  clip-rule="evenodd"
+                  d="M5.29289 5.29289C5.68342 4.90237 6.31658 4.90237 6.70711 5.29289L12 10.5858L17.2929 5.29289C17.6834 4.90237 18.3166 4.90237 18.7071 5.29289C19.0976 5.68342 19.0976 6.31658 18.7071 6.70711L13.4142 12L18.7071 17.2929C19.0976 17.6834 19.0976 18.3166 18.7071 18.7071C18.3166 19.0976 17.6834 19.0976 17.2929 18.7071L12 13.4142L6.70711 18.7071C6.31658 19.0976 5.68342 19.0976 5.29289 18.7071C4.90237 18.3166 4.90237 17.6834 5.29289 17.2929L10.5858 12L5.29289 6.70711C4.90237 6.31658 4.90237 5.68342 5.29289 5.29289Z"
+                  fill="currentColor"
+                />
+              </svg>
+            </button>
+          }
+        </div>
+      </div>
+    }
+  </div>
+
+  <a class="tile add" routerLink="/" aria-label="Add micro app" [class.hidden]="isEditMode()">+</a>
 </footer>

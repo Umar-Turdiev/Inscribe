@@ -15,6 +15,8 @@ import { Card } from '../primitives/card/card';
 export class NodeRenderer {
   @Input() node!: UINode;
   @Input() context: Record<string, unknown> = {};
+  @Input() parentStackOrientation: 'vertical' | 'horizontal' | null = null;
+  @Input() parentStackChildCount = 0;
 
   protected hasForEach(node: UINode): boolean {
     return typeof node.props?.forEach === 'string' && node.props.forEach.trim().length > 0;
@@ -93,6 +95,14 @@ export class NodeRenderer {
 
   protected asBoolean(value: unknown): boolean {
     return value === true || value === 'true';
+  }
+
+  protected shouldApplyCardGrow(node: UINode): boolean {
+    return (
+      this.asBoolean(node.props?.grow) &&
+      this.parentStackOrientation === 'horizontal' &&
+      this.parentStackChildCount > 1
+    );
   }
 
   protected asTone(value: unknown): 'neutral' | 'orange' | 'blue' | 'teal' | 'violet' | 'rose' {

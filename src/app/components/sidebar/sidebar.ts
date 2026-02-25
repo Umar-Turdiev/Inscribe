@@ -1,4 +1,5 @@
 import { Component, ElementRef, ViewChild, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { GeminiService, GeminiTurn } from '../../services/core/gemini';
 import { ContextService } from '../../services/core/context';
 
@@ -15,10 +16,14 @@ interface IntakeResponse {
   summary?: string;
 }
 
+const TODAY_ISO = new Date().toISOString().slice(0, 10);
+
 const INTAKE_SYSTEM_PROMPT = `
-You are an intent-intake assistant for an app builder.
+You are an intent-intake assistant for a micro-app builder.
+Today is ${TODAY_ISO}.
+
 Your job:
-1) Ask concise follow-up questions if user requirements are incomplete.
+1) Ask concise follow-up questions only if absolutely required.
 2) When requirements are clear enough, output a summary that can be used to build the app.
 
 Return STRICT JSON only. No markdown, no prose outside JSON.
@@ -28,8 +33,11 @@ Valid response shapes:
 
 Rules:
 - Keep messages short.
+- Ask at most ONE follow-up question per conversation turn.
+- Never repeat the same follow-up question.
 - Summary must include: goal, key entities, key actions, preferred layout hints, and data fields.
-- Do not hallucinate missing hard constraints; if missing, ask follow-up instead.
+- If user intent is mostly clear, prefer summary over more questions.
+- For missing year in month/day dates, infer the next upcoming occurrence from today's date and state that assumption in summary.
 `.trim();
 
 @Component({
@@ -42,6 +50,7 @@ export class Sidebar {
   private readonly gemini = inject(GeminiService);
   private readonly context = inject(ContextService);
   @ViewChild('messagesPane') private messagesPane?: ElementRef<HTMLElement>;
+  private followUpCount = 0;
 
   protected readonly draft = signal('');
   protected readonly isSending = signal(false);
@@ -98,11 +107,19 @@ export class Sidebar {
             return;
           }
 
+          if (parsed.type === 'follow_up' && this.followUpCount >= 1) {
+            await this.forceSummaryFromHistory();
+            return;
+          }
+
           await this.streamAssistantMessage(parsed.message);
 
           if (parsed.type === 'summary' && parsed.summary) {
+            this.followUpCount = 0;
             this.context.addIntent(parsed.summary);
             await this.streamAssistantMessage(parsed.summary, true);
+          } else if (parsed.type === 'follow_up') {
+            this.followUpCount += 1;
           }
         },
         error: (err: unknown) => {
@@ -204,5 +221,38 @@ export class Sidebar {
     } catch {
       return null;
     }
+  }
+
+  private async forceSummaryFromHistory(): Promise<void> {
+    const historyText = this.messages()
+      .map((message) => `${message.role.toUpperCase()}: ${message.text}`)
+      .join('\n');
+
+    const raw = await firstValueFrom(
+      this.gemini.generateText({
+        mode: 'chat',
+        systemInstruction: `${INTAKE_SYSTEM_PROMPT}
+
+Additional constraint for this call:
+- You must return a summary now. Do not ask follow-up.`,
+        prompt: `Summarize the app requirements from this conversation:\n${historyText}`,
+        temperature: 0.2,
+        topP: 0.9,
+        maxOutputTokens: 700,
+      }),
+    );
+
+    const parsed = this.parseIntakeResponse(raw ?? '');
+    if (!parsed || parsed.type !== 'summary' || !parsed.summary) {
+      await this.streamAssistantMessage(
+        'I will proceed with assumptions and summarize now based on your latest request.',
+      );
+      return;
+    }
+
+    this.followUpCount = 0;
+    await this.streamAssistantMessage(parsed.message);
+    this.context.addIntent(parsed.summary);
+    await this.streamAssistantMessage(parsed.summary, true);
   }
 }

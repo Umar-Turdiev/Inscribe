@@ -6,7 +6,7 @@
     </section>
   </div>
 
-  <div class="dock-zone">
-    <app-dock />
+  <div class="dock-zone" [class.editing]="isDockEditing()">
+    <app-dock (editModeChange)="onDockEditModeChange($event)" />
   </div>
 </div>

@@ -117,6 +117,8 @@ Formatting in label text bindings:
 
 - `{{format:number(path,2)}}`
 - `{{format:currency(path,USD)}}`
+- `{{format:datetime(path)}}`
+- `{{format:duration(path)}}`
 
 Binding limitations:
 
@@ -163,6 +165,50 @@ Common layout mistakes to avoid:
 - Do not put multiple direct children in `card`; wrap them in one `stack`.
 - Do not place unrelated sections in one horizontal row unless all children use `grow: true`.
 - Do not split list item name/value into a nested vertical stack unless explicitly requested.
+- Do not output placeholder copy like "countdown will be displayed by runtime"; render real derived time values.
+
+Time/countdown requirements:
+
+- If the app includes time, date, schedule, or countdown behavior, you MUST use real derivations and bindings.
+- Never fake time output with static text.
+- Prefer ISO datetime values in state, e.g. `"2026-03-30T00:00:00Z"`.
+- If a user enters date as text, still derive countdown from that state key.
+
+Time examples:
+
+Current time:
+
+```json
+"derivations": [
+  "derive:vars.now:now()"
+]
+```
+
+Label:
+
+```text
+{{format:datetime(vars.now)}}
+```
+
+Countdown to target date:
+
+```json
+"derivations": [
+  "derive:vars.remaining:countdown(state.targetDate)"
+]
+```
+
+Label:
+
+```text
+{{format:duration(vars.remaining)}}
+```
+
+Status label:
+
+```text
+{{timeEvent(state.targetDate,Completed,Upcoming)}}
+```
 
 ## Quick Valid Example Snippets
 

@@ -68,8 +68,8 @@
   overflow: visible;
   opacity: 0.6;
   transition: opacity 0.25s ease;
-  --dock-tile-bottom: -25px;
-  --dock-tile-bottom-hover: 65px;
+  --dock-tile-bottom: -10px;
+  --dock-tile-bottom-hover: 70px;
 }
 
 .dock-zone > app-dock {
@@ -82,6 +82,12 @@
   --dock-tile-bottom: var(--dock-tile-bottom-hover);
 }
 
-.shell:has(.dock-zone:hover) .main-grid {
+.dock-zone.editing {
+  opacity: 1;
+  --dock-tile-bottom: var(--dock-tile-bottom-hover);
+}
+
+.shell:has(.dock-zone:hover) .main-grid,
+.shell:has(.dock-zone.editing) .main-grid {
   opacity: 0.3;
 }

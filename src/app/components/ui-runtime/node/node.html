@@ -10,7 +10,12 @@
             [gap]="asGap(node.props?.gap)"
           >
             @for (child of node.children ?? []; track $index) {
-              <app-node [node]="child" [context]="forEachContext(node, item, i)" />
+              <app-node
+                [node]="child"
+                [context]="forEachContext(node, item, i)"
+                [parentStackOrientation]="asOrientation(node.props?.orientation)"
+                [parentStackChildCount]="(node.children ?? []).length"
+              />
             }
           </app-stack>
         }
@@ -23,7 +28,12 @@
         [gap]="asGap(node.props?.gap)"
       >
         @for (child of node.children ?? []; track $index) {
-          <app-node [node]="child" [context]="context" />
+          <app-node
+            [node]="child"
+            [context]="context"
+            [parentStackOrientation]="asOrientation(node.props?.orientation)"
+            [parentStackChildCount]="(node.children ?? []).length"
+          />
         }
       </app-stack>
     }
@@ -59,10 +69,11 @@
       [grow]="asBoolean(node.props?.grow)"
       [tone]="asTone(node.props?.tone)"
       [fill]="asFill(node.props?.fill)"
-      [style.flex]="asBoolean(node.props?.grow) ? '1 1 0' : '0 0 auto'"
+      [style.flex]="shouldApplyCardGrow(node) ? '1 1 0' : '0 0 auto'"
+      [style.align-self]="shouldApplyCardGrow(node) ? 'stretch' : null"
     >
       @if (firstChild(node); as child) {
-        <app-node [node]="child" [context]="context" />
+        <app-node [node]="child" [context]="context" [parentStackOrientation]="null" [parentStackChildCount]="0" />
       }
     </app-card>
   }

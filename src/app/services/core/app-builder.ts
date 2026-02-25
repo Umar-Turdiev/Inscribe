@@ -144,6 +144,7 @@ Requirements:
 - include at least one derived KPI card if meaningful.
 - prefer clean vertical sections with consistent gap.
 - dynamic lists must use forEach on stack props.
+- if intent includes date/time/countdown, use real derivations (now/countdown/timeEvent) and bind vars; never use placeholder countdown text.
 `.trim();
   }
 

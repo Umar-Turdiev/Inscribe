@@ -41,6 +41,22 @@ export class MicroAppRegistryService {
     return this.runtimeStorage.loadLayout(this.runtimeIdFor(id));
   }
 
+  deleteApp(id: string): void {
+    const next = this.apps().filter((app) => app.id !== id);
+    this.apps.set(next);
+    this.saveIndex(next);
+    this.runtimeStorage.clearRuntime(this.runtimeIdFor(id));
+  }
+
+  reorderApps(idsInOrder: string[]): void {
+    const byId = new Map(this.apps().map((app) => [app.id, app]));
+    const next = idsInOrder
+      .map((id) => byId.get(id))
+      .filter((app): app is MicroAppRecord => Boolean(app));
+    this.apps.set(next);
+    this.saveIndex(next);
+  }
+
   runtimeIdFor(id: string): string {
     return `micro-app:${id}`;
   }

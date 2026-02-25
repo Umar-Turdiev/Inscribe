@@ -15,6 +15,7 @@ export class Shell {
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   readonly isRuntime = signal(false);
+  readonly isDockEditing = signal(false);
 
   constructor() {
     this.isRuntime.set(this.router.url.startsWith('/app/'));
@@ -27,5 +28,9 @@ export class Shell {
       .subscribe(() => {
         this.isRuntime.set(this.router.url.startsWith('/app/'));
       });
+  }
+
+  onDockEditModeChange(isEditing: boolean): void {
+    this.isDockEditing.set(isEditing);
   }
 }
