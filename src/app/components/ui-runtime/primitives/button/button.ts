@@ -13,8 +13,7 @@ export class Button {
   @Input() text = 'Button';
   @Input() action = '';
   @Input() tone: 'neutral' | 'orange' | 'blue' | 'teal' | 'violet' | 'rose' = 'orange';
-  @Input() fill: 'solid' | 'soft' | 'gradient-sun' | 'gradient-ocean' | 'gradient-mint' | 'gradient-dusk' =
-    'solid';
+  @Input() fill: 'solid' | 'soft' = 'solid';
 
   protected onClick(): void {
     this.uiEvents.events$.next({

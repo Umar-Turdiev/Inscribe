@@ -15,6 +15,8 @@
                 [context]="forEachContext(node, item, i)"
                 [parentStackOrientation]="asOrientation(node.props?.orientation)"
                 [parentStackChildCount]="(node.children ?? []).length"
+                [appThemeTone]="appThemeTone"
+                [appThemeFill]="appThemeFill"
               />
             }
           </app-stack>
@@ -33,6 +35,8 @@
             [context]="context"
             [parentStackOrientation]="asOrientation(node.props?.orientation)"
             [parentStackChildCount]="(node.children ?? []).length"
+            [appThemeTone]="appThemeTone"
+            [appThemeFill]="appThemeFill"
           />
         }
       </app-stack>
@@ -40,7 +44,7 @@
   }
 
   @case ('label') {
-    <app-label [text]="resolveText(node.props?.text ?? '')" [tone]="asTone(node.props?.tone)" />
+    <app-label [text]="resolveText(node.props?.text ?? '')" [tone]="asTone(resolveTheme(node.props))" />
   }
 
   @case ('textbox') {
@@ -48,7 +52,7 @@
       [placeholder]="resolveText(node.props?.placeholder ?? '')"
       [value]="resolveTextboxValue(node.props)"
       [bindKey]="node.props?.bindKey ?? ''"
-      [tone]="asTone(node.props?.tone)"
+      [tone]="asTone(resolveTheme(node.props))"
       [fill]="asInputFill(node.props?.fill)"
     />
   }
@@ -57,7 +61,7 @@
     <app-button
       [text]="resolveText(node.props?.text ?? 'Button')"
       [action]="resolveText(node.props?.action ?? '')"
-      [tone]="asTone(node.props?.tone)"
+      [tone]="asTone(resolveTheme(node.props))"
       [fill]="asFill(node.props?.fill)"
     />
   }
@@ -67,13 +71,20 @@
       [title]="resolveText(node.props?.title ?? '')"
       [padding]="asPadding(node.props?.padding)"
       [grow]="asBoolean(node.props?.grow)"
-      [tone]="asTone(node.props?.tone)"
+      [tone]="asTone(resolveTheme(node.props))"
       [fill]="asFill(node.props?.fill)"
       [style.flex]="shouldApplyCardGrow(node) ? '1 1 0' : '0 0 auto'"
       [style.align-self]="shouldApplyCardGrow(node) ? 'stretch' : null"
     >
       @if (firstChild(node); as child) {
-        <app-node [node]="child" [context]="context" [parentStackOrientation]="null" [parentStackChildCount]="0" />
+        <app-node
+          [node]="child"
+          [context]="context"
+          [parentStackOrientation]="null"
+          [parentStackChildCount]="0"
+          [appThemeTone]="appThemeTone"
+          [appThemeFill]="appThemeFill"
+        />
       }
     </app-card>
   }

@@ -30,6 +30,18 @@ export interface UINode {
 }
 ```
 
+Root theme defaults (recommended on root node only):
+
+- `props.theme`: `neutral | orange | blue | teal | violet | rose`
+- `props.fill`: `soft | solid`
+
+Default behavior:
+
+- If a node omits `theme`, runtime uses root `theme` (fallback `neutral`).
+- If a card/button omits `fill`, runtime uses root `fill` (fallback `soft`).
+- If a textbox omits `fill`, runtime uses `soft` unless root `fill` is `solid`.
+- Per-node `theme`/`fill` should be used as explicit emphasis overrides, not everywhere.
+
 ## 3. Primitives
 
 ### 3.1 `stack`
@@ -53,7 +65,7 @@ Text output.
 Props:
 
 - `text`: `string`
-- `tone?`: `neutral | orange | blue | teal | violet | rose`
+- `theme?`: `neutral | orange | blue | teal | violet | rose`
 
 Supports bindings, for example:
 
@@ -70,7 +82,7 @@ Props:
 - `placeholder?: string`
 - `value?: string`
 - `bindKey?: string`
-- `tone?`: `neutral | orange | blue | teal | violet | rose`
+- `theme?`: `neutral | orange | blue | teal | violet | rose`
 - `fill?`: `soft | solid`
 
 On input emits:
@@ -87,8 +99,8 @@ Props:
 
 - `text: string`
 - `action: string`
-- `tone?`: `neutral | orange | blue | teal | violet | rose`
-- `fill?`: `soft | solid | gradient-sun | gradient-ocean | gradient-mint | gradient-dusk`
+- `theme?`: `neutral | orange | blue | teal | violet | rose`
+- `fill?`: `soft | solid`
 
 On click emits:
 
@@ -105,8 +117,8 @@ Props:
 - `title?: string`
 - `padding?: number`
 - `grow?: boolean` (when `true`, card expands in flex rows)
-- `tone?`: `neutral | orange | blue | teal | violet | rose`
-- `fill?`: `soft | solid | gradient-sun | gradient-ocean | gradient-mint | gradient-dusk`
+- `theme?`: `neutral | orange | blue | teal | violet | rose`
+- `fill?`: `soft | solid`
 
 `card` is just a styled container for grouping children. It does not run logic.
 
@@ -367,7 +379,8 @@ When asking AI to generate runtime JSON:
 - Put formulas in root `derivations`.
 - Put interactions in button `action` strings.
 - Use `forEach` for dynamic lists.
-- Use `tone` and `fill` props (from allowed presets) to avoid flat monochrome UIs.
+- Set one root app theme via `props.theme` (and optional `props.fill`).
+- Only use per-node `theme`/`fill` when you need emphasis (danger, primary CTA, highlighted KPI).
 
 ## 14. Prompt Template (Copy/Paste)
 

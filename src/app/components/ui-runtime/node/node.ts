@@ -17,6 +17,8 @@ export class NodeRenderer {
   @Input() context: Record<string, unknown> = {};
   @Input() parentStackOrientation: 'vertical' | 'horizontal' | null = null;
   @Input() parentStackChildCount = 0;
+  @Input() appThemeTone: 'neutral' | 'orange' | 'blue' | 'teal' | 'violet' | 'rose' = 'neutral';
+  @Input() appThemeFill: 'solid' | 'soft' = 'soft';
 
   protected hasForEach(node: UINode): boolean {
     return typeof node.props?.forEach === 'string' && node.props.forEach.trim().length > 0;
@@ -114,27 +116,29 @@ export class NodeRenderer {
       case 'rose':
         return value;
       default:
-        return 'neutral';
+        return this.appThemeTone;
     }
   }
 
-  protected asFill(
-    value: unknown,
-  ): 'solid' | 'soft' | 'gradient-sun' | 'gradient-ocean' | 'gradient-mint' | 'gradient-dusk' {
+  protected asFill(value: unknown): 'solid' | 'soft' {
     switch (value) {
       case 'solid':
-      case 'gradient-sun':
-      case 'gradient-ocean':
-      case 'gradient-mint':
-      case 'gradient-dusk':
+      case 'soft':
         return value;
       default:
-        return 'soft';
+        return this.appThemeFill;
     }
   }
 
   protected asInputFill(value: unknown): 'solid' | 'soft' {
-    return value === 'solid' ? 'solid' : 'soft';
+    if (value === 'solid' || value === 'soft') {
+      return value;
+    }
+    return this.appThemeFill === 'solid' ? 'solid' : 'soft';
+  }
+
+  protected resolveTheme(props: any): unknown {
+    return props?.theme ?? props?.tone;
   }
 
   protected resolveText(value: unknown): string {

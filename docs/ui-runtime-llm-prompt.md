@@ -20,6 +20,19 @@ Schema:
 
 - `UINode = { type, props?, children?, derivations? }`
 - `derivations` should be used on root for computed values.
+- Root-level theme defaults are supported via `props.theme` and `props.fill`.
+
+Allowed root `props` defaults:
+
+- `theme`: `neutral | orange | blue | teal | violet | rose`
+- `fill`: `soft | solid`
+
+Theme behavior:
+
+- If a node omits `theme`, runtime uses root `props.theme` (default `neutral`).
+- If a `card`/`button` omits `fill`, runtime uses root `props.fill` (default `soft`).
+- If a `textbox` omits `fill`, runtime uses `soft` unless root theme fill is `solid`.
+- Use node-level `theme`/`fill` only for intentional emphasis overrides.
 
 Allowed `stack.props`:
 
@@ -36,28 +49,28 @@ Allowed `card.props`:
 - `title`: string
 - `padding`: number
 - `grow`: boolean
-- `tone`: `neutral | orange | blue | teal | violet | rose`
-- `fill`: `soft | solid | gradient-sun | gradient-ocean | gradient-mint | gradient-dusk`
+- `theme`: `neutral | orange | blue | teal | violet | rose`
+- `fill`: `soft | solid`
 
 Allowed `label.props`:
 
 - `text`: string
-- `tone`: `neutral | orange | blue | teal | violet | rose`
+- `theme`: `neutral | orange | blue | teal | violet | rose`
 
 Allowed `textbox.props`:
 
 - `placeholder`: string
 - `bindKey`: string
 - `value`: string
-- `tone`: `neutral | orange | blue | teal | violet | rose`
+- `theme`: `neutral | orange | blue | teal | violet | rose`
 - `fill`: `soft | solid`
 
 Allowed `button.props`:
 
 - `text`: string
 - `action`: string
-- `tone`: `neutral | orange | blue | teal | violet | rose`
-- `fill`: `soft | solid | gradient-sun | gradient-ocean | gradient-mint | gradient-dusk`
+- `theme`: `neutral | orange | blue | teal | violet | rose`
+- `fill`: `soft | solid`
 
 Action syntax:
 
@@ -165,6 +178,7 @@ Required behavior:
 5. Include at least one input-action interaction.
 6. Include `initialState` only when needed by the scenario.
 7. Return one valid JSON object and nothing else.
+8. Set a single root theme (`props.theme`, optional `props.fill`) and keep node-level color overrides minimal.
 
 Common layout mistakes to avoid:
 
@@ -173,6 +187,7 @@ Common layout mistakes to avoid:
 - Do not place unrelated sections in one horizontal row unless all children use `grow: true`.
 - Do not split list item name/value into a nested vertical stack unless explicitly requested.
 - Do not output placeholder copy like "countdown will be displayed by runtime"; render real derived time values.
+- Do not assign random mixed themes across many nodes; prefer one app theme with sparse overrides.
 
 Time/countdown requirements:
 
@@ -258,12 +273,12 @@ Polished KPI row:
   "children": [
     {
       "type": "card",
-      "props": { "title": "Total", "grow": true, "tone": "orange", "fill": "soft" },
+      "props": { "title": "Total", "grow": true, "theme": "orange", "fill": "soft" },
       "children": [{ "type": "label", "props": { "text": "{{format:number(vars.total,2)}}" } }]
     },
     {
       "type": "card",
-      "props": { "title": "Average", "grow": true, "tone": "blue", "fill": "soft" },
+      "props": { "title": "Average", "grow": true, "theme": "blue", "fill": "soft" },
       "children": [{ "type": "label", "props": { "text": "{{format:number(vars.avg,2)}}" } }]
     }
   ]
@@ -275,7 +290,7 @@ Safe dynamic list pattern:
 ```json
 {
   "type": "card",
-  "props": { "title": "Recent Items", "fill": "soft", "tone": "neutral" },
+  "props": { "title": "Recent Items", "fill": "soft", "theme": "neutral" },
   "children": [
     {
       "type": "stack",
@@ -293,7 +308,7 @@ Safe dynamic list pattern:
           },
           "children": [
             { "type": "label", "props": { "text": "{{item.name}} - {{item.value}}" } },
-            { "type": "button", "props": { "text": "Delete", "action": "removeAt:state.items:{{i}}", "tone": "rose", "fill": "soft" } }
+            { "type": "button", "props": { "text": "Delete", "action": "removeAt:state.items:{{i}}", "theme": "rose", "fill": "soft" } }
           ]
         }
       ]

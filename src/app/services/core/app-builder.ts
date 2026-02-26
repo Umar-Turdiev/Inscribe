@@ -148,6 +148,8 @@ Requirements:
 - include at least one derived KPI card if meaningful.
 - prefer clean vertical sections with consistent gap.
 - dynamic lists must use forEach on stack props.
+- set a single root theme using root props.theme (optional props.fill).
+- keep per-node theme/fill overrides minimal and only for important emphasis.
 - if intent includes date/time/countdown, use real derivations (now/countdown/timeEvent) and bind vars; never use placeholder countdown text.
 - for countdown/date apps, default dates in initialState must be future dates (never past).
 - if user gives month/day without year, infer the next upcoming year from today.

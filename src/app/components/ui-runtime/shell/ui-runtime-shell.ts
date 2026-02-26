@@ -37,6 +37,38 @@ export class UiRuntimeShell implements OnInit, OnChanges {
     vars: this.vars(),
   }));
 
+  protected appThemeTone():
+    | 'neutral'
+    | 'orange'
+    | 'blue'
+    | 'teal'
+    | 'violet'
+    | 'rose' {
+    const tone = this.layout?.props?.theme ?? this.layout?.props?.themeTone ?? this.layout?.props?.tone;
+    switch (tone) {
+      case 'orange':
+      case 'blue':
+      case 'teal':
+      case 'violet':
+      case 'rose':
+        return tone;
+      default:
+        return 'neutral';
+    }
+  }
+
+  protected appThemeFill():
+    | 'solid'
+    | 'soft' {
+    const fill = this.layout?.props?.fill ?? this.layout?.props?.themeFill;
+    switch (fill) {
+      case 'solid':
+        return fill;
+      default:
+        return 'soft';
+    }
+  }
+
   ngOnInit(): void {
     this.rehydrateRuntime();
 

@@ -56,22 +56,6 @@
   .fill-soft {
     --fill-bg: color-mix(in srgb, var(--tone-100) 35%, white);
   }
-
-  .fill-gradient-sun {
-    --fill-bg: linear-gradient(145deg, #fff5db 0%, #ffe6bd 48%, #ffd49d 100%);
-  }
-
-  .fill-gradient-ocean {
-    --fill-bg: linear-gradient(145deg, #e7f4ff 0%, #cde6ff 50%, #b7dcff 100%);
-  }
-
-  .fill-gradient-mint {
-    --fill-bg: linear-gradient(145deg, #e8fff8 0%, #d4f7ed 45%, #baf0df 100%);
-  }
-
-  .fill-gradient-dusk {
-    --fill-bg: linear-gradient(145deg, #eee8ff 0%, #e2d6ff 50%, #cfbcff 100%);
-  }
 }
 
 @mixin button-fill-classes {
@@ -81,22 +65,6 @@
 
   .fill-soft {
     --fill-bg: color-mix(in srgb, var(--tone-500) 16%, white);
-  }
-
-  .fill-gradient-sun {
-    --fill-bg: linear-gradient(145deg, #ffad3d 0%, #ff7a12 50%, #ea5a00 100%);
-  }
-
-  .fill-gradient-ocean {
-    --fill-bg: linear-gradient(145deg, #6db0ff 0%, #3a86ff 55%, #1f62cc 100%);
-  }
-
-  .fill-gradient-mint {
-    --fill-bg: linear-gradient(145deg, #6fe0cf 0%, #21b69f 55%, #0f8d79 100%);
-  }
-
-  .fill-gradient-dusk {
-    --fill-bg: linear-gradient(145deg, #a487ff 0%, #7f5fff 55%, #5b41c2 100%);
   }
 }
 
