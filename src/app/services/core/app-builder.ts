@@ -102,7 +102,9 @@ export class AppBuilderService {
       throw lastError ?? new Error('Failed to generate a valid layout.');
     }
 
-    const title = this.deriveTitle(payload.intent);
+    json = this.normalizeGeneratedLayout(json);
+
+    const title = await this.generateAppTitle(payload.intent, json);
     const record = this.registry.createApp(title, json);
     this.status.set({ phase: 'done', message: 'App ready.' });
     await this.router.navigate(['/app', record.id]);
@@ -131,6 +133,8 @@ export class AppBuilderService {
     return `
 Build one polished micro app from this intent and context.
 
+Today is ${new Date().toISOString().slice(0, 10)}.
+
 Intent summary:
 ${intent}
 
@@ -145,7 +149,100 @@ Requirements:
 - prefer clean vertical sections with consistent gap.
 - dynamic lists must use forEach on stack props.
 - if intent includes date/time/countdown, use real derivations (now/countdown/timeEvent) and bind vars; never use placeholder countdown text.
+- for countdown/date apps, default dates in initialState must be future dates (never past).
+- if user gives month/day without year, infer the next upcoming year from today.
+- do not invent unrelated historical dates.
 `.trim();
+  }
+
+  private normalizeGeneratedLayout(layout: UINode): UINode {
+    const cloned = this.cloneNode(layout);
+    this.normalizeNode(cloned);
+    this.normalizeInitialStateDates(cloned);
+    return cloned;
+  }
+
+  private normalizeNode(node: UINode): void {
+    if (node.type === 'textbox' && node.props && typeof node.props === 'object') {
+      const bindKey = (node.props as Record<string, unknown>)['bindKey'];
+      if (typeof bindKey === 'string' && bindKey.trim() && !bindKey.startsWith('state.')) {
+        (node.props as Record<string, unknown>)['bindKey'] = `state.${bindKey}`;
+      }
+    }
+
+    if (Array.isArray(node.children)) {
+      node.children.forEach((child) => this.normalizeNode(child));
+    }
+  }
+
+  private normalizeInitialStateDates(layout: UINode): void {
+    if (!this.layoutUsesCountdown(layout)) {
+      return;
+    }
+    if (!layout.initialState || typeof layout.initialState !== 'object') {
+      return;
+    }
+
+    const now = Date.now();
+    const state = { ...(layout.initialState as Record<string, unknown>) };
+
+    for (const [key, value] of Object.entries(state)) {
+      if (typeof value !== 'string') {
+        continue;
+      }
+      if (!this.looksLikeDateKey(key) || !this.looksLikeDateValue(value)) {
+        continue;
+      }
+      const shifted = this.shiftDateToFuture(value, now);
+      if (shifted) {
+        state[key] = shifted;
+      }
+    }
+
+    layout.initialState = state;
+  }
+
+  private layoutUsesCountdown(layout: UINode): boolean {
+    const derivations = layout.derivations ?? [];
+    return derivations.some((row) => /(countdown|timeEvent|isPast|isFuture)\s*\(/.test(row));
+  }
+
+  private looksLikeDateKey(key: string): boolean {
+    return /(date|time|at|deadline|due|target)/i.test(key);
+  }
+
+  private looksLikeDateValue(value: string): boolean {
+    const trimmed = value.trim();
+    if (!trimmed) {
+      return false;
+    }
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      return true;
+    }
+    return Number.isFinite(Date.parse(trimmed));
+  }
+
+  private shiftDateToFuture(source: string, nowMs: number): string | null {
+    const trimmed = source.trim();
+    const isDateOnly = /^\d{4}-\d{2}-\d{2}$/.test(trimmed);
+    const parsed = isDateOnly ? new Date(`${trimmed}T00:00:00Z`) : new Date(trimmed);
+    if (!Number.isFinite(parsed.getTime())) {
+      return null;
+    }
+
+    while (parsed.getTime() <= nowMs) {
+      parsed.setUTCFullYear(parsed.getUTCFullYear() + 1);
+    }
+
+    if (isDateOnly) {
+      return parsed.toISOString().slice(0, 10);
+    }
+
+    return parsed.toISOString().replace('.000Z', 'Z');
+  }
+
+  private cloneNode(node: UINode): UINode {
+    return JSON.parse(JSON.stringify(node)) as UINode;
   }
 
   private parseLayout(raw: string): { layout: UINode; cleaned: string } {
@@ -215,5 +312,64 @@ Requirements:
       return 'Generated App';
     }
     return compact.length <= 30 ? compact : `${compact.slice(0, 30).trim()}...`;
+  }
+
+  private async generateAppTitle(intent: string, layout: UINode): Promise<string> {
+    const fallback = this.deriveTitle(intent);
+    const prompt = `
+Generate a short micro-app title.
+
+Rules:
+- Return plain text only (no JSON, no markdown).
+- 2 to 4 words.
+- Max 28 characters.
+- Title case.
+- No punctuation.
+- Do not repeat long intent summary wording.
+
+Intent summary:
+${intent}
+
+Layout:
+${JSON.stringify(layout)}
+`.trim();
+
+    try {
+      const raw = await firstValueFrom(
+        this.gemini.generateText({
+          mode: 'chat',
+          prompt,
+          temperature: 0.2,
+          topP: 0.8,
+          maxOutputTokens: 40,
+        }),
+      );
+      const cleaned = this.cleanTitle(raw);
+      return cleaned || fallback;
+    } catch {
+      return fallback;
+    }
+  }
+
+  private cleanTitle(raw: string): string {
+    const line = (raw ?? '')
+      .trim()
+      .replace(/^["'`]+|["'`]+$/g, '')
+      .replace(/\r?\n/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!line) {
+      return '';
+    }
+    const stripped = line.replace(/[^a-zA-Z0-9 ]/g, '').trim();
+    if (!stripped) {
+      return '';
+    }
+    const words = stripped.split(/\s+/).filter(Boolean);
+    if (words.length < 2) {
+      return '';
+    }
+    const capped = words.slice(0, 4).join(' ');
+    return capped.length <= 28 ? capped : capped.slice(0, 28).trim();
   }
 }

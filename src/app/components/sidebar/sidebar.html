@@ -31,6 +31,7 @@
       <textarea
         [value]="draft()"
         (input)="onDraftInput($event)"
+        (keydown)="onComposerKeydown($event)"
         [disabled]="isSending()"
         placeholder="Describe what you want to build..."
       ></textarea>
@@ -42,6 +43,9 @@
         </svg>
       </button>
     </div>
+    @if (isSending()) {
+      <p class="activity">{{ activity() || 'Thinking...' }}</p>
+    }
     @if (error()) {
       <p class="error">{{ error() }}</p>
     }

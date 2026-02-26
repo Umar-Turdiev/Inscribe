@@ -10,6 +10,7 @@ const INDEX_KEY = 'intentos.micro-apps.index';
 })
 export class MicroAppRegistryService {
   readonly apps = signal<MicroAppRecord[]>([]);
+  readonly revision = signal(0);
 
   constructor(private readonly runtimeStorage: UiRuntimeStorageService) {
     this.apps.set(this.loadIndex());
@@ -30,6 +31,7 @@ export class MicroAppRegistryService {
     const runtimeId = this.runtimeIdFor(record.id);
     this.runtimeStorage.saveLayout(runtimeId, layout);
     this.runtimeStorage.clearState(runtimeId);
+    this.bumpRevision();
     return record;
   }
 
@@ -46,6 +48,7 @@ export class MicroAppRegistryService {
     this.apps.set(next);
     this.saveIndex(next);
     this.runtimeStorage.clearRuntime(this.runtimeIdFor(id));
+    this.bumpRevision();
   }
 
   reorderApps(idsInOrder: string[]): void {
@@ -55,6 +58,27 @@ export class MicroAppRegistryService {
       .filter((app): app is MicroAppRecord => Boolean(app));
     this.apps.set(next);
     this.saveIndex(next);
+    this.bumpRevision();
+  }
+
+  updateAppLayout(id: string, layout: UINode): void {
+    const app = this.getApp(id);
+    if (!app) {
+      return;
+    }
+    this.runtimeStorage.saveLayout(this.runtimeIdFor(id), layout);
+    this.bumpRevision();
+  }
+
+  updateAppTitle(id: string, title: string): void {
+    const normalized = title.trim();
+    if (!normalized) {
+      return;
+    }
+    const next = this.apps().map((app) => (app.id === id ? { ...app, title: normalized } : app));
+    this.apps.set(next);
+    this.saveIndex(next);
+    this.bumpRevision();
   }
 
   runtimeIdFor(id: string): string {
@@ -83,5 +107,9 @@ export class MicroAppRegistryService {
     } catch {
       return [];
     }
+  }
+
+  private bumpRevision(): void {
+    this.revision.update((value) => value + 1);
   }
 }

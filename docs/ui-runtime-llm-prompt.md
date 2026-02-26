@@ -142,6 +142,13 @@ Hard constraints:
 - No JS code.
 - No HTML.
 
+Capability handling:
+
+- Do not invent unsupported runtime values.
+- If the user asks for unsupported styling/behavior, do not silently substitute.
+- Use only allowed values from this spec.
+- If a nearby substitution is reasonable, present options in assistant message first (for example: "not supported directly; choose one of X/Y/Z"), then wait for user choice.
+
 Output shape requirements:
 
 - Root must include `type`.
@@ -173,6 +180,15 @@ Time/countdown requirements:
 - Never fake time output with static text.
 - Prefer ISO datetime values in state, e.g. `"2026-03-30T00:00:00Z"`.
 - If a user enters date as text, still derive countdown from that state key.
+- Any default countdown target date in `initialState` MUST be in the future relative to today.
+- Never default countdown targets to historical dates.
+- If user gives month/day without year, infer the next upcoming year.
+
+Binding path requirements:
+
+- `textbox.props.bindKey` should use `state.` prefix.
+- Correct: `"bindKey": "state.inputName"`
+- Incorrect: `"bindKey": "inputName"`
 
 Time examples:
 

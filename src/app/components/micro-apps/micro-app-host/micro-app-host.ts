@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { ActivatedRoute } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { UiRuntimeShell } from '../../ui-runtime/shell/ui-runtime-shell';
@@ -32,6 +32,18 @@ export class MicroAppHost {
         return;
       }
 
+      const app = this.registry.getApp(id);
+      const layout = this.registry.getLayout(id);
+      this.appTitle.set(app?.title ?? 'Micro App');
+      this.layout.set(layout);
+    });
+
+    effect(() => {
+      this.registry.revision();
+      const id = this.appId();
+      if (!id) {
+        return;
+      }
       const app = this.registry.getApp(id);
       const layout = this.registry.getLayout(id);
       this.appTitle.set(app?.title ?? 'Micro App');
