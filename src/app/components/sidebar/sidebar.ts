@@ -25,6 +25,11 @@ interface RoutedAssistantResponse {
   mode: 'chat' | 'intake_follow_up' | 'intake_summary' | 'app_update';
   message: string;
   summary?: string;
+}
+
+interface EditAgentResponse {
+  type: 'apply' | 'chat';
+  message: string;
   layout?: UINode;
   appTitle?: string;
 }
@@ -61,8 +66,7 @@ You must decide intent type and return STRICT JSON only:
 {"mode":"chat","message":"..."}
 {"mode":"intake_follow_up","message":"..."}
 {"mode":"intake_summary","message":"...","summary":"..."}
-{"mode":"app_update","message":"...","layout":{...full UINode...}}
-{"mode":"app_update","message":"...","appTitle":"...","layout":{...full UINode...}}
+{"mode":"app_update","message":"..."}
 
 Mode rules:
 - Use "chat" for normal Q&A or clarification that does not require saving app JSON.
@@ -74,8 +78,7 @@ Mode rules:
 Hard constraints:
 - Never output markdown.
 - Never output raw JSON layout as chat text.
-- If mode is "app_update", layout must be a full valid UINode tree (not patch).
-- If mode is not "app_update", do not include layout.
+- Router never edits layout directly. It only selects the mode.
 - If user asks "what app am I viewing", return mode "chat" and answer from provided app title.
 
 For intake_summary:
@@ -87,14 +90,38 @@ For intake_summary:
   - Example with today 2026-02-26: "March 30" => 2026-03-30.
 
 For app_update:
-- Use the runtime schema/rules provided in the prompt context.
-- Preserve existing app behavior unless change request says otherwise.
-- Apply requested changes directly and return updated full layout.
-- If user asks to rename the app, include "appTitle" with the new app title.
-- Do not guess additional changes beyond the user's request.
-- Never use unsupported props/values.
-- If user asks for unsupported capability (example: a color not in allowed tones/fills), return mode "chat" and explain it is unsupported, then offer valid options from the runtime spec.
+- Choose this mode when the user asks to modify the currently open app.
+`.trim();
+
+const EDIT_AGENT_SYSTEM_PROMPT = `
+You are the IntentOS edit agent.
+You receive a user request and the current app JSON.
+
+Return STRICT JSON only:
+{"type":"apply","message":"...","layout":{...full UINode...}}
+{"type":"apply","message":"...","appTitle":"...","layout":{...full UINode...}}
+{"type":"chat","message":"..."}
+
+Rules:
+- Follow runtime capabilities exactly.
+- If request is unsupported, return type "chat" with valid options.
 - Do not silently substitute unsupported requests.
+- If request is supported, return type "apply" with full updated layout.
+- "layout" must be a complete root UINode object (never empty, never partial).
+- Always include root layout.type and preserve valid structure.
+- Preserve existing behavior unless user asked to change it.
+- If user asks to rename app, include appTitle.
+- Language changes ARE supported by translating all user-visible text fields in layout:
+  - card title
+  - label text
+  - button text
+  - textbox placeholder/value display text
+- Keep bindings and actions intact while translating text.
+- Never change node type identifiers ("stack", "card", "label", "textbox", "button").
+- Never change structural keys ("type", "props", "children", "derivations", "initialState").
+
+Runtime rules:
+${RUNTIME_SYSTEM_PROMPT}
 `.trim();
 
 @Component({
@@ -191,7 +218,6 @@ ${RUNTIME_SYSTEM_PROMPT}
         systemInstruction: ROUTER_SYSTEM_PROMPT,
         temperature: 0.2,
         topP: 0.9,
-        maxOutputTokens: 4000,
         responseMimeType: 'application/json',
       })
       .subscribe({
@@ -199,7 +225,9 @@ ${RUNTIME_SYSTEM_PROMPT}
           const routed = this.parseRoutedResponse(raw);
           if (!routed) {
             console.error('[Sidebar] Invalid routed payload:', raw);
-            await this.streamAssistantMessage('I could not parse the assistant response. Please retry.');
+            await this.streamAssistantMessage(
+              'I could not parse the assistant response. Please retry.',
+            );
             return;
           }
 
@@ -222,6 +250,9 @@ ${RUNTIME_SYSTEM_PROMPT}
             this.followUpCount = 0;
             this.context.addIntent(routed.summary);
             await this.streamAssistantMessage(routed.summary, true);
+            if (!appId && this.looksLikeBuildRequest(text)) {
+              await this.buildFromLatestIntent();
+            }
             return;
           }
 
@@ -232,103 +263,16 @@ ${RUNTIME_SYSTEM_PROMPT}
 
           if (routed.mode === 'app_update') {
             if (!appId) {
-              if (routed.layout) {
-                const newTitle =
-                  (typeof routed.appTitle === 'string' && routed.appTitle.trim()) ||
-                  this.deriveTitleFromText(text);
-                const record = this.registry.createApp(newTitle, routed.layout);
-                await this.router.navigate(['/app', record.id]);
-                await this.streamAssistantMessage('Created a new app from your request.');
-                return;
-              }
               if (this.looksLikeBuildRequest(text)) {
-                await this.streamAssistantMessage('Preparing summary and building a new app...');
-                this.context.addIntent(text);
-                await this.appBuilder.buildFromContext();
-                await this.streamAssistantMessage('Built a new app from your request.');
+                await this.buildFromUserRequest(text);
                 return;
               }
               await this.streamAssistantMessage(
-                'No open app to update. Ask me to build a new app, or open one and request edits.',
+                'No open app to edit. Ask me to build a new app, or open one and request edits.',
               );
               return;
             }
-            if (!routed.layout) {
-              if (this.looksLikeBuildRequest(text)) {
-                await this.streamAssistantMessage('Preparing summary and building a new app...');
-                this.context.addIntent(text);
-                await this.appBuilder.buildFromContext();
-                await this.streamAssistantMessage('Built a new app from your request.');
-                return;
-              }
-              await this.streamAssistantMessage('No app update was applied.');
-              return;
-            }
-            let candidateLayout: UINode = routed.layout;
-            let candidateTitle: string | undefined = routed.appTitle;
-            let candidateMessage = routed.message;
-            let validationError = this.validateLayout(candidateLayout);
-            if (validationError) {
-              const retry = await this.retryForConcreteChange(text, history, appId, layout);
-              if (!retry || !retry.layout) {
-                await this.streamAssistantMessage(`Update rejected: ${validationError}`);
-                return;
-              }
-              candidateLayout = retry.layout;
-              candidateTitle = retry.appTitle;
-              candidateMessage = retry.message;
-              validationError = this.validateLayout(candidateLayout);
-              if (validationError) {
-                await this.streamAssistantMessage(`Update rejected: ${validationError}`);
-                return;
-              }
-            }
-
-            const previousLayout = this.registry.getLayout(appId);
-            const layoutChanged =
-              JSON.stringify(previousLayout ?? null) !== JSON.stringify(candidateLayout ?? null);
-            const titleChanged =
-              typeof candidateTitle === 'string' &&
-              candidateTitle.trim().length > 0 &&
-              candidateTitle.trim() !== (this.registry.getApp(appId)?.title ?? '');
-
-            if (!layoutChanged && !titleChanged) {
-              const retry = await this.retryForConcreteChange(text, history, appId, layout);
-              if (!retry || !retry.layout) {
-                await this.streamAssistantMessage(
-                  'No actual app changes were detected in the update payload. I did not apply anything.',
-                );
-                return;
-              }
-              const retryValidationError = this.validateLayout(retry.layout);
-              if (retryValidationError) {
-                await this.streamAssistantMessage(`Update rejected: ${retryValidationError}`);
-                return;
-              }
-              const retryLayoutChanged =
-                JSON.stringify(previousLayout ?? null) !== JSON.stringify(retry.layout ?? null);
-              const retryTitleChanged =
-                typeof retry.appTitle === 'string' &&
-                retry.appTitle.trim().length > 0 &&
-                retry.appTitle.trim() !== (this.registry.getApp(appId)?.title ?? '');
-              if (!retryLayoutChanged && !retryTitleChanged) {
-                await this.streamAssistantMessage(
-                  'No actual app changes were detected in the update payload. I did not apply anything.',
-                );
-                return;
-              }
-              candidateLayout = retry.layout;
-              candidateTitle = retry.appTitle;
-              candidateMessage = retry.message;
-            }
-
-            this.activity.set('Applying update...');
-            this.registry.updateAppLayout(appId, candidateLayout);
-            if (typeof candidateTitle === 'string' && candidateTitle.trim().length > 0) {
-              this.registry.updateAppTitle(appId, candidateTitle.trim());
-            }
-            await this.streamAssistantMessage(candidateMessage || 'Updated current app.');
-            await this.streamAssistantMessage('Applied update to current app.');
+            await this.handleEditRequest(text, history, appId, layout);
           }
         },
         error: (err: unknown) => {
@@ -448,35 +392,29 @@ ${RUNTIME_SYSTEM_PROMPT}
     const parseObject = (candidate: string): RoutedAssistantResponse | null => {
       const parsed = JSON.parse(candidate) as Record<string, unknown>;
 
-      // Accept direct layout object for resilience as app_update.
+      // Compatibility fallback: if router returns a raw UINode, treat it as app_update intent.
       if (parsed && typeof parsed === 'object' && typeof parsed['type'] === 'string') {
         const nodeType = parsed['type'];
-        if (['stack', 'card', 'label', 'textbox', 'button'].includes(nodeType)) {
+        if (['stack', 'card', 'label', 'textbox', 'button'].includes(String(nodeType))) {
           return {
             mode: 'app_update',
-            message: 'Updated current app layout.',
-            layout: parsed as unknown as UINode,
+            message: 'Detected app update request.',
           };
         }
       }
-
-      // Accept legacy/loose app_update payload shape:
-      // { message, appTitle?, layout: { ...UINode } }
       if (
         parsed &&
         typeof parsed === 'object' &&
+        parsed['layout'] &&
         typeof parsed['layout'] === 'object' &&
-        parsed['layout'] !== null &&
         typeof (parsed['layout'] as Record<string, unknown>)['type'] === 'string'
       ) {
         return {
           mode: 'app_update',
           message:
-            typeof parsed['message'] === 'string' && parsed['message'].trim()
-              ? (parsed['message'] as string)
-              : 'Updated current app layout.',
-          layout: parsed['layout'] as UINode,
-          appTitle: typeof parsed['appTitle'] === 'string' ? parsed['appTitle'] : undefined,
+            typeof parsed['message'] === 'string'
+              ? parsed['message']
+              : 'Detected app update request.',
         };
       }
 
@@ -496,21 +434,20 @@ ${RUNTIME_SYSTEM_PROMPT}
       if (mode === 'intake_summary' && typeof parsed['summary'] !== 'string') {
         return null;
       }
-      if (mode === 'app_update' && (!parsed['layout'] || typeof parsed['layout'] !== 'object')) {
-        return null;
-      }
       return {
         mode,
         message,
         summary: parsed['summary'] as string | undefined,
-        layout: parsed['layout'] as UINode | undefined,
-        appTitle: typeof parsed['appTitle'] === 'string' ? parsed['appTitle'] : undefined,
       };
     };
 
     try {
       return parseObject(cleaned);
     } catch {
+      const recovered = this.recoverRoutedResponse(cleaned);
+      if (recovered) {
+        return recovered;
+      }
       // Try to salvage JSON if model wrapped prose around it.
       const firstBrace = cleaned.indexOf('{');
       const lastBrace = cleaned.lastIndexOf('}');
@@ -519,11 +456,47 @@ ${RUNTIME_SYSTEM_PROMPT}
         try {
           return parseObject(sliced);
         } catch {
+          const recoveredSliced = this.recoverRoutedResponse(sliced);
+          if (recoveredSliced) {
+            return recoveredSliced;
+          }
           return null;
         }
       }
       return null;
     }
+  }
+
+  private recoverRoutedResponse(source: string): RoutedAssistantResponse | null {
+    const modeMatch = source.match(
+      /"mode"\s*:\s*"(chat|intake_follow_up|intake_summary|app_update)"/,
+    );
+    const messageMatch = source.match(/"message"\s*:\s*"((?:\\.|[^"\\])*)"/);
+    if (!modeMatch || !messageMatch) {
+      return null;
+    }
+
+    const mode = modeMatch[1] as RoutedAssistantResponse['mode'];
+    const unescapedMessage = messageMatch[1]
+      .replace(/\\"/g, '"')
+      .replace(/\\n/g, '\n')
+      .replace(/\\\\/g, '\\')
+      .trim();
+
+    const summaryMatch = source.match(/"summary"\s*:\s*"((?:\\.|[^"\\])*)"/);
+    const summary = summaryMatch
+      ? summaryMatch[1].replace(/\\"/g, '"').replace(/\\n/g, '\n').replace(/\\\\/g, '\\').trim()
+      : undefined;
+
+    if (mode === 'intake_summary' && !summary) {
+      return null;
+    }
+
+    return {
+      mode,
+      message: unescapedMessage || (mode === 'app_update' ? 'Detected app update request.' : 'OK'),
+      summary,
+    };
   }
 
   private validateLayout(layout: UINode): string | null {
@@ -554,21 +527,6 @@ ${RUNTIME_SYSTEM_PROMPT}
   private currentAppId(): string | null {
     const match = this.router.url.match(/^\/app\/([^/?#]+)/);
     return match ? decodeURIComponent(match[1]) : null;
-  }
-
-  private looksLikeBuildRequest(text: string): boolean {
-    return /\b(build|create|make|generate)\b.*\b(app|micro\s*app|countdown|tracker|tool)\b/i.test(text);
-  }
-
-  private deriveTitleFromText(text: string): string {
-    const compact = text
-      .replace(/[\*\-:#]/g, ' ')
-      .replace(/\s+/g, ' ')
-      .trim();
-    if (!compact) {
-      return 'Generated App';
-    }
-    return compact.length <= 30 ? compact : `${compact.slice(0, 30).trim()}...`;
   }
 
   private buildInferredDateHint(text: string): string {
@@ -604,60 +562,237 @@ ${RUNTIME_SYSTEM_PROMPT}
     const thisYear = now.getUTCFullYear();
     const candidate = new Date(Date.UTC(thisYear, monthIndex, day, 0, 0, 0));
     const chosenYear = candidate.getTime() >= Date.now() ? thisYear : thisYear + 1;
-    const iso = new Date(Date.UTC(chosenYear, monthIndex, day, 0, 0, 0)).toISOString().replace('.000Z', 'Z');
+    const iso = new Date(Date.UTC(chosenYear, monthIndex, day, 0, 0, 0))
+      .toISOString()
+      .replace('.000Z', 'Z');
 
     return `Date inference hint: user provided month/day without year. Use ${iso} for this request.`;
   }
 
-  private async retryForConcreteChange(
-    userRequest: string,
-    history: GeminiTurn[],
-    appId: string,
-    currentLayout: UINode | null,
-  ): Promise<RoutedAssistantResponse | null> {
-    if (!currentLayout) {
+  private parseEditResponse(raw: string): EditAgentResponse | null {
+    const trimmed = raw.trim();
+    if (!trimmed) {
       return null;
     }
-    this.activity.set('Retrying update with strict diff...');
 
-    const retryPrompt = `
-Current view: /app/${appId}
-User request:
-${userRequest}
-
-Current app JSON:
-${JSON.stringify(currentLayout, null, 2)}
-
-You MUST return mode "app_update" with a full updated layout.
-The returned layout must include an actual change that satisfies the user request.
-If request includes rename, include appTitle.
-Do not return chat-only responses.
-
-Runtime rules:
-${RUNTIME_SYSTEM_PROMPT}
-`.trim();
+    const cleaned = trimmed
+      .replace(/^```json\s*/i, '')
+      .replace(/^```\s*/i, '')
+      .replace(/\s*```$/i, '');
 
     try {
-      const raw = await firstValueFrom(
-        this.gemini.generateText({
-          prompt: retryPrompt,
-          mode: 'chat',
-          history,
-          systemInstruction: ROUTER_SYSTEM_PROMPT,
-          temperature: 0.1,
-          topP: 0.8,
-          maxOutputTokens: 4000,
-          responseMimeType: 'application/json',
-        }),
-      );
-      const routed = this.parseRoutedResponse(raw);
-      if (!routed || routed.mode !== 'app_update' || !routed.layout) {
+      const parsed = JSON.parse(cleaned) as Record<string, unknown>;
+      const type = parsed['type'];
+      const message = parsed['message'];
+      if (type !== 'apply' && type !== 'chat') {
         return null;
       }
-      return routed;
+      if (typeof message !== 'string' || !message.trim()) {
+        return null;
+      }
+      if (type === 'apply' && (!parsed['layout'] || typeof parsed['layout'] !== 'object')) {
+        return null;
+      }
+      return {
+        type,
+        message,
+        layout: parsed['layout'] as UINode | undefined,
+        appTitle: typeof parsed['appTitle'] === 'string' ? parsed['appTitle'] : undefined,
+      };
     } catch {
       return null;
     }
+  }
+
+  private looksLikeBuildRequest(text: string): boolean {
+    const normalized = text.toLowerCase();
+    return (
+      /\b(build|create|make|generate|start)\b/.test(normalized) &&
+      /\b(app|tracker|countdown|planner|dashboard|tool|micro ?app)\b/.test(normalized)
+    );
+  }
+
+  private async buildFromLatestIntent(): Promise<void> {
+    try {
+      this.activity.set('Building app...');
+      await this.appBuilder.buildFromContext();
+      await this.streamAssistantMessage('Built a new app from your request.');
+    } catch (error: unknown) {
+      const message = error instanceof Error ? error.message : 'Failed to build app.';
+      await this.streamAssistantMessage(message);
+    }
+  }
+
+  private async buildFromUserRequest(text: string): Promise<void> {
+    this.activity.set('Preparing app summary...');
+    const summary = await this.summarizeRequestForBuild(text);
+    this.context.addIntent(summary);
+    await this.streamAssistantMessage(summary, true);
+    await this.buildFromLatestIntent();
+  }
+
+  private async summarizeRequestForBuild(text: string): Promise<string> {
+    const raw = await firstValueFrom(
+      this.gemini.generateText({
+        mode: 'chat',
+        systemInstruction: `${INTAKE_SYSTEM_PROMPT}
+
+Additional constraint for this call:
+- You must return type "summary". Do not ask follow-up questions.`,
+        prompt: `Summarize this app request for immediate build:\n${text}`,
+        temperature: 0.1,
+        topP: 0.8,
+        maxOutputTokens: 2000,
+        responseMimeType: 'application/json',
+      }),
+    );
+
+    const parsed = this.parseIntakeResponse(raw ?? '');
+    if (parsed?.type === 'summary' && parsed.summary?.trim()) {
+      return parsed.summary.trim();
+    }
+    return `Goal: Build a micro app from this user request.\nRequest: ${text.trim()}`;
+  }
+
+  private async handleEditRequest(
+    userText: string,
+    history: GeminiTurn[],
+    appId: string | null,
+    currentLayout: UINode | null,
+  ): Promise<void> {
+    if (!appId || !currentLayout) {
+      await this.streamAssistantMessage(
+        'No open app to edit. Ask me to build a new app, or open one and request edits.',
+      );
+      return;
+    }
+
+    this.activity.set('Edit agent analyzing request...');
+
+    const prompt = `
+Current app id: ${appId}
+Current app title: ${this.registry.getApp(appId)?.title ?? 'N/A'}
+User request:
+${userText}
+
+Current app JSON:
+${JSON.stringify(currentLayout, null, 2)}
+`.trim();
+
+    const runEdit = async (promptText: string): Promise<EditAgentResponse | null> => {
+      const raw = await firstValueFrom(
+        this.gemini.generateText({
+          prompt: promptText,
+          mode: 'chat',
+          history,
+          systemInstruction: EDIT_AGENT_SYSTEM_PROMPT,
+          temperature: 0.1,
+          topP: 0.8,
+          responseMimeType: 'application/json',
+        }),
+      );
+      console.log('[Sidebar][EditAgent] Raw response:', raw);
+      return this.parseEditResponse(raw);
+    };
+
+    let result = await runEdit(prompt);
+    if (!result) {
+      this.activity.set('Retrying edit with strict JSON...');
+      const retryPrompt = `${prompt}
+
+Return strict JSON that matches the required schema.
+Do not include markdown, comments, or extra keys.`;
+      result = await runEdit(retryPrompt);
+    }
+
+    if (!result) {
+      await this.streamAssistantMessage('I could not parse edit-agent output. Please retry.');
+      return;
+    }
+
+    if (result.type === 'chat') {
+      await this.streamAssistantMessage(result.message);
+      return;
+    }
+
+    let candidateLayout = result.layout!;
+    if (!this.hasRootNodeType(candidateLayout)) {
+      this.activity.set('Repairing incomplete edit...');
+      const incompletePrompt = `${prompt}
+
+Your previous response returned an incomplete/empty layout object.
+Return a full updated layout JSON object with a valid root node.
+Do not return layout: {}.`;
+      const repairedIncomplete = await runEdit(incompletePrompt);
+      if (
+        !repairedIncomplete ||
+        repairedIncomplete.type !== 'apply' ||
+        !repairedIncomplete.layout
+      ) {
+        await this.streamAssistantMessage(
+          'Update rejected: incomplete layout returned by edit agent.',
+        );
+        return;
+      }
+      result = repairedIncomplete;
+      candidateLayout = repairedIncomplete.layout;
+      if (!this.hasRootNodeType(candidateLayout)) {
+        await this.streamAssistantMessage(
+          'Update rejected: incomplete layout returned by edit agent.',
+        );
+        return;
+      }
+    }
+    let validationError = this.validateLayout(candidateLayout);
+    if (validationError) {
+      this.activity.set('Repairing invalid edit...');
+      const repairPrompt = `${prompt}
+
+Your previous layout failed validation: ${validationError}
+Repair it by keeping the exact same schema and node types.
+If this is a language change request, translate text values only.
+Do NOT alter node type names or structural keys.`;
+      const repaired = await runEdit(repairPrompt);
+      if (!repaired || repaired.type !== 'apply' || !repaired.layout) {
+        await this.streamAssistantMessage(`Update rejected: ${validationError}`);
+        return;
+      }
+      result = repaired;
+      candidateLayout = repaired.layout;
+      validationError = this.validateLayout(candidateLayout);
+      if (validationError) {
+        await this.streamAssistantMessage(`Update rejected: ${validationError}`);
+        return;
+      }
+    }
+
+    const previousLayout = this.registry.getLayout(appId);
+    const layoutChanged =
+      JSON.stringify(previousLayout ?? null) !== JSON.stringify(candidateLayout ?? null);
+    const titleChanged =
+      typeof result.appTitle === 'string' &&
+      result.appTitle.trim().length > 0 &&
+      result.appTitle.trim() !== (this.registry.getApp(appId)?.title ?? '');
+
+    if (!layoutChanged && !titleChanged) {
+      await this.streamAssistantMessage(
+        'No actual app changes were detected in the update payload. I did not apply anything.',
+      );
+      return;
+    }
+
+    this.activity.set('Applying update...');
+    this.registry.updateAppLayout(appId, candidateLayout);
+    if (typeof result.appTitle === 'string' && result.appTitle.trim().length > 0) {
+      this.registry.updateAppTitle(appId, result.appTitle.trim());
+    }
+    await this.streamAssistantMessage(result.message || 'Updated current app.');
+    await this.streamAssistantMessage('Applied update to current app.');
+  }
+
+  private hasRootNodeType(layout: UINode | undefined | null): boolean {
+    const candidate = layout as unknown as { type?: unknown } | null;
+    return !!candidate && typeof candidate.type === 'string';
   }
 
   private async forceSummaryFromHistory(): Promise<void> {
@@ -675,7 +810,6 @@ Additional constraint for this call:
         prompt: `Summarize the app requirements from this conversation:\n${historyText}`,
         temperature: 0.2,
         topP: 0.9,
-        maxOutputTokens: 700,
       }),
     );
 

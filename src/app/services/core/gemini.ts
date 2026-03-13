@@ -82,7 +82,7 @@ export class GeminiService {
       generationConfig: {
         temperature: request.temperature ?? 0.35,
         topP: request.topP ?? 0.9,
-        maxOutputTokens: request.maxOutputTokens ?? 800,
+        maxOutputTokens: request.maxOutputTokens ?? 20000,
         responseMimeType: request.responseMimeType ?? 'text/plain',
         ...(request.responseSchema ? { responseSchema: request.responseSchema } : {}),
       },
