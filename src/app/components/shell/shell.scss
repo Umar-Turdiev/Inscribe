@@ -1,6 +1,7 @@
 :host {
   --frame-offset: 60px;
-  --frame-line: rgba(112, 112, 112, 0.2);
+  --frame-line: rgba(112, 112, 112, 0.18);
+  --frame-dot: rgba(112, 112, 112, 0.14);
   display: block;
   min-height: 100dvh;
   padding: 0;
@@ -10,6 +11,16 @@
 }
 
 :host::before {
+  content: '';
+  position: absolute;
+  inset: var(--frame-offset);
+  background: radial-gradient(circle at 12px 12px, var(--frame-dot) 1px, transparent 1.2px) 0 0 / 18px
+    18px repeat;
+  pointer-events: none;
+  z-index: 0;
+}
+
+:host::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -34,7 +45,7 @@
 }
 
 .main-grid {
-  height: calc(100dvh - 165px);
+  height: calc(100dvh - 145px);
   display: grid;
   grid-template-columns: minmax(250px, 340px) 1fr;
   gap: 14px;
