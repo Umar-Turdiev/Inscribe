@@ -1,4 +1,6 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { NgxOrbComponent } from '@omnedia/ngx-orb';
+
 import { AppBuilderService } from '../../services/core/app-builder';
 import { ContextItem, ContextService } from '../../services/core/context';
 
@@ -13,7 +15,7 @@ interface OrbBubble extends ContextItem {
 
 @Component({
   selector: 'app-orb',
-  imports: [],
+  imports: [NgxOrbComponent],
   templateUrl: './orb.html',
   styleUrl: './orb.scss',
 })

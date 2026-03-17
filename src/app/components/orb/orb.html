@@ -23,7 +23,12 @@
     </button>
   </div>
 
-  <div class="orb-core"></div>
+  <div class="orb-core">
+    <om-orb
+      [hue]="247"
+      [hoverIntensity]="1.28"
+    ></om-orb>
+  </div>
 
   <div class="orbit-system" [style.--spin]="orbitSpin() + 'deg'">
     @for (bubble of bubbles(); track bubble.id) {
