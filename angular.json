@@ -6,7 +6,7 @@
   },
   "newProjectRoot": "projects",
   "projects": {
-    "intentos": {
+    "inscribe": {
       "projectType": "application",
       "schematics": {
         "@schematics/angular:component": {
@@ -61,10 +61,10 @@
           "builder": "@angular/build:dev-server",
           "configurations": {
             "production": {
-              "buildTarget": "intentos:build:production"
+              "buildTarget": "inscribe:build:production"
             },
             "development": {
-              "buildTarget": "intentos:build:development"
+              "buildTarget": "inscribe:build:development"
             }
           },
           "defaultConfiguration": "development"

@@ -15,7 +15,7 @@ export interface UiRuntimeStoragePort {
   providedIn: 'root',
 })
 export class UiRuntimeStorageService implements UiRuntimeStoragePort {
-  private readonly keyPrefix = 'intentos.ui-runtime';
+  private readonly keyPrefix = 'inscribe.ui-runtime';
 
   loadLayout(runtimeId: string): UINode | null {
     return this.read<UINode>(`${this.keyPrefix}.${runtimeId}.layout`);

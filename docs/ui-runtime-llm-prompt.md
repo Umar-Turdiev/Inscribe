@@ -1,8 +1,8 @@
-# IntentOS Micro-App Prompt
+# Inscribe Micro-App Prompt
 
 ## Prompt
 
-You are generating JSON for the IntentOS UI Runtime.
+You are generating JSON for the Inscribe UI Runtime.
 Return ONLY raw JSON.
 Do not include markdown fences.
 Do not include comments.

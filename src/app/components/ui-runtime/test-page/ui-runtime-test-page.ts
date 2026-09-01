@@ -4,8 +4,8 @@ import { UiRuntimeStorageService } from '../../../services/core/ui-runtime-stora
 import { UiRuntimeShell } from '../shell/ui-runtime-shell';
 
 const STORAGE_NAMESPACE = 'runtime-lab';
-const LAB_SELECTION_KEY = 'intentos.ui-runtime.runtime-lab.selection';
-const LAYOUT_VERSION_KEY_PREFIX = 'intentos.ui-runtime.runtime-lab.layout-version';
+const LAB_SELECTION_KEY = 'inscribe.ui-runtime.runtime-lab.selection';
+const LAYOUT_VERSION_KEY_PREFIX = 'inscribe.ui-runtime.runtime-lab.layout-version';
 
 type PresetId = 'todo' | 'expense' | 'finance' | 'llm-test-app';
 type StorageSlotId = 'default' | 'slot-a' | 'slot-b';

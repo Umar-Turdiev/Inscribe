@@ -59,7 +59,7 @@ Rules:
 `.trim();
 
 const ROUTER_SYSTEM_PROMPT = `
-You are the route-aware assistant for IntentOS.
+You are the route-aware assistant for Inscribe.
 Today is ${TODAY_ISO}.
 
 You must decide intent type and return STRICT JSON only:
@@ -94,7 +94,7 @@ For app_update:
 `.trim();
 
 const EDIT_AGENT_SYSTEM_PROMPT = `
-You are the IntentOS edit agent.
+You are the Inscribe edit agent.
 You receive a user request and the current app JSON.
 
 Return STRICT JSON only:

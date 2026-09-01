@@ -1,4 +1,4 @@
-# IntentOS UI Runtime (Prompt-Friendly Spec)
+# Inscribe UI Runtime (Prompt-Friendly Spec)
 
 This is a plain-English guide for how the JSON UI runtime works.
 Use it for both human understanding and AI prompting.
@@ -353,7 +353,7 @@ This isolates layout/state by selected app and storage slot.
 
 Dropdown selection persistence:
 
-- key: `intentos.ui-runtime.runtime-lab.selection`
+- key: `inscribe.ui-runtime.runtime-lab.selection`
 - value: `{ presetId, storageSlotId }`
 
 ## 12. End-to-End Todo Flow (Concrete)
@@ -384,7 +384,7 @@ When asking AI to generate runtime JSON:
 
 ## 14. Prompt Template (Copy/Paste)
 
-"Generate a valid IntentOS UINode JSON tree.
+"Generate a valid Inscribe UINode JSON tree.
 Constraints:
 
 - Allowed node types: stack, label, textbox, button, card.

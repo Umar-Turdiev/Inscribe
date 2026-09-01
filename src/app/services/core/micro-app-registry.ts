@@ -3,7 +3,7 @@ import { MicroAppRecord } from '../../models/micro-app';
 import { UINode } from '../../models/ui-node';
 import { UiRuntimeStorageService } from './ui-runtime-storage.service';
 
-const INDEX_KEY = 'intentos.micro-apps.index';
+const INDEX_KEY = 'inscribe.micro-apps.index';
 
 @Injectable({
   providedIn: 'root',
