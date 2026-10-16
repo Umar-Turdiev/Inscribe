@@ -1,12 +1,73 @@
 <div class="shell">
-  <div class="main-grid">
-    <app-sidebar />
-    <section class="workspace" [class.lobby-mode]="!isRuntime()" [class.runtime-mode]="isRuntime()">
-      <router-outlet />
-    </section>
-  </div>
+  <main class="workspace" [class.runtime-mode]="isRuntime()" [attr.inert]="ui.assistantOpen() || ui.sourcesOpen() ? '' : null">
+    <router-outlet />
+  </main>
 
-  <div class="dock-zone" [class.editing]="isDockEditing()">
-    <app-dock (editModeChange)="onDockEditModeChange($event)" />
-  </div>
+  <button
+    class="panel-scrim"
+    [class.visible]="ui.assistantOpen() || ui.sourcesOpen()"
+    [class.assistant-visible]="ui.assistantOpen()"
+    aria-hidden="true"
+    tabindex="-1"
+    type="button"
+    aria-label="Close panel"
+    (click)="ui.closeAssistant(); ui.closeSources()"
+  ></button>
+
+  <section #assistantPanel class="assistant-panel" role="dialog" aria-label="Ask Inscribe" tabindex="-1" [attr.aria-modal]="ui.assistantOpen() ? 'true' : null" [class.open]="ui.assistantOpen()" [attr.inert]="ui.assistantOpen() ? null : ''" [attr.aria-hidden]="!ui.assistantOpen()">
+    <app-sidebar />
+  </section>
+
+  <section #sourcesPanel class="sources-panel" role="dialog" aria-label="Sources" tabindex="-1" [attr.aria-modal]="ui.sourcesOpen() ? 'true' : null" [class.open]="ui.sourcesOpen()" [attr.inert]="ui.sourcesOpen() ? null : ''" [attr.aria-hidden]="!ui.sourcesOpen()">
+    <header class="panel-heading">
+      <div><span class="panel-kicker">YOUR SPACE</span><h2>Sources</h2></div>
+      <button type="button" aria-label="Close sources" (click)="ui.closeSources()">×</button>
+    </header>
+    <p class="sources-description">Files and intent summaries available for the next build.</p>
+    <input #sourceInput type="file" multiple (change)="onFilePicked($event)" />
+    <button class="add-source" type="button" (click)="sourceInput.click()">＋ Add files</button>
+    <div class="source-list">
+      @for (item of context.items(); track item.id) {
+        <div class="source-item">
+          <span class="source-kind">{{ item.kind === 'intent' ? 'IDEA' : (item.fileKind ?? 'FILE').toUpperCase() }}</span>
+          <span class="source-name">{{ item.name }}</span>
+          <button type="button" [attr.aria-label]="'Remove ' + item.name" (click)="removeSource(item.id)">×</button>
+        </div>
+      } @empty {
+        <p class="source-empty">No sources added yet.</p>
+      }
+    </div>
+    <button class="build-source" type="button" [disabled]="!canBuild()" (click)="buildApp()">{{ isBuilding() ? 'Building…' : 'Build micro-app' }}</button>
+    @if (buildStatus().phase === 'error') { <p class="source-error" role="alert">{{ buildStatus().message }}</p> }
+  </section>
+
+  <nav class="bottom-bar" [class.assistant-open]="ui.assistantOpen()" [class.sources-open]="ui.sourcesOpen()" [attr.inert]="ui.sourcesOpen() ? '' : null" aria-label="Main controls">
+    <button class="side-control" type="button" [class.liquid-press]="liquidPulse() === 'left'" [attr.inert]="ui.assistantOpen() ? '' : null" [attr.aria-hidden]="ui.assistantOpen()" [attr.aria-label]="isRuntime() ? 'Back to widgets' : ui.arranging() ? 'Done arranging' : 'Arrange widgets'" (pointerdown)="pressControl('left')" (pointerup)="releaseControl('left')" (pointercancel)="releaseControl('left')" (pointerleave)="releaseControl('left')" (blur)="releaseControl('left')" (click)="onLeftButton()">
+      @if (isRuntime()) {
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+      } @else if (ui.arranging()) {
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 5 5L20 7" /></svg>
+      } @else {
+        <img src="/icons/arrange-widgets.svg" alt="" aria-hidden="true" />
+      }
+    </button>
+
+    <button #inscribeButton class="inscribe-control" type="button" [class.liquid-press]="liquidPulse() === 'center'" [attr.aria-label]="ui.assistantOpen() ? 'Close Inscribe' : 'Ask Inscribe'" [attr.aria-expanded]="ui.assistantOpen()" (pointerdown)="pressControl('center')" (pointerup)="releaseControl('center')" (pointercancel)="releaseControl('center')" (pointerleave)="releaseControl('center')" (blur)="releaseControl('center')" (click)="onInscribeButton()">
+      <span class="liquid-surface" aria-hidden="true"></span>
+      <span class="pill-ink" aria-hidden="true"></span>
+      @if (ui.assistantOpen()) {
+        <svg class="inscribe-close-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6 18 18M18 6 6 18" /></svg>
+      } @else {
+        <span class="dot-field" aria-hidden="true">
+          @for (dot of dots; track $index) {
+            <i [class.visible]="dot.visible"></i>
+          }
+        </span>
+      }
+    </button>
+
+    <button class="side-control" type="button" [class.liquid-press]="liquidPulse() === 'right'" [attr.inert]="ui.assistantOpen() ? '' : null" [attr.aria-hidden]="ui.assistantOpen()" [attr.aria-label]="ui.sourcesOpen() ? 'Close sources' : 'Open sources'" (pointerdown)="pressControl('right')" (pointerup)="releaseControl('right')" (pointercancel)="releaseControl('right')" (pointerleave)="releaseControl('right')" (blur)="releaseControl('right')" (click)="onSourcesButton()">
+      <img src="/icons/sources.svg" alt="" aria-hidden="true" />
+    </button>
+  </nav>
 </div>

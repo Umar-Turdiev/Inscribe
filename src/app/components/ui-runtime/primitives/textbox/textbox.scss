@@ -3,11 +3,13 @@
 .textbox {
   width: 100%;
   box-sizing: border-box;
+  min-height: 44px;
   padding: 10px 12px;
-  border-radius: 10px;
-  border: 1px solid var(--tone-300, #cfd2d6);
-  background: var(--fill-bg, #f7f8fa);
-  color: var(--tone-900, #24272c);
+  border-radius: 14px;
+  border: 1px solid var(--tone-300, #4d505e);
+  background: var(--fill-bg, #292b35);
+  color: var(--tone-900, #f5f5f8);
+  font-size: 16px;
 }
 
 @include theme.tone-classes;

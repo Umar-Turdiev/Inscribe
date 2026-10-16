@@ -10,28 +10,57 @@
         <p>{{ message.text }}</p>
       </article>
     }
+    @if (pendingPhase(); as phase) {
+      <article class="msg assistant pending" role="status" aria-live="polite">
+        <app-thinking-orb [state]="orbStateFor(phase)" />
+        <span>{{ pendingLabelFor(phase) }}</span>
+      </article>
+    }
   </section>
 
   <section class="composer">
-    <div class="input-wrap">
+    <div class="input-wrap" [class.is-sending]="isSending()">
+      <span class="voice-bloom" aria-hidden="true"></span>
+      <span class="voice-inner" aria-hidden="true"></span>
       <textarea
+        aria-label="Message Inscribe"
         [value]="draft()"
         (input)="onDraftInput($event)"
         (keydown)="onComposerKeydown($event)"
         [disabled]="isSending()"
-        placeholder="Describe what you want to build..."
+        [placeholder]="composerPlaceholder()"
+        (focus)="closeModeMenu()"
       ></textarea>
-      <button type="button" class="send-btn" (click)="send()" [disabled]="isSending()">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M3.4 11.2L19.6 4.1c.9-.4 1.8.5 1.4 1.4l-7.1 16.2c-.4 1-1.8.9-2.1-.1l-1.6-5-5-1.6c-1.1-.3-1.1-1.8 0-2.2l5-1.6 1.6-5c.3-1 1.7-1.1 2.1-.1l1.2 2.8-9.5 4.1z"
-          />
-        </svg>
-      </button>
+      <div class="composer-actions">
+        <input #attachmentInput type="file" multiple (change)="onFilePicked($event)" />
+        <button type="button" class="composer-action mode-trigger" aria-label="Choose task or add files" [attr.aria-expanded]="modeMenuOpen()" (click)="toggleModeMenu()">
+          <span aria-hidden="true">@</span>
+        </button>
+        <button type="button" class="composer-action send-btn" aria-label="Send message" (click)="send()" [disabled]="isSending() || !draft().trim()">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 18V6m0 0-5 5m5-5 5 5" /></svg>
+        </button>
+      </div>
+      @if (modeMenuOpen()) {
+        <div class="mode-menu" role="group" aria-label="Choose task or add files" (keydown.escape)="closeModeMenu($event)">
+          @for (option of modeOptions; track option.value) {
+            <button
+              type="button"
+              [class.selected]="composerMode() === option.value"
+              [attr.aria-pressed]="composerMode() === option.value"
+              [disabled]="option.value === 'edit' && !canEditCurrentApp()"
+              (click)="selectMode(option.value)"
+            >
+              <strong>{{ option.label }}</strong>
+              <small>{{ option.detail }}</small>
+            </button>
+          }
+          <button type="button" class="file-option" (click)="chooseFiles(attachmentInput)" [disabled]="isSending()">
+            <strong>Add files</strong>
+            <small>Attach a source</small>
+          </button>
+        </div>
+      }
     </div>
-    @if (isSending()) {
-      <p class="activity">{{ activity() || 'Thinking...' }}</p>
-    }
     @if (error()) {
       <p class="error">{{ error() }}</p>
     }

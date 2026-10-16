@@ -1,9 +1,20 @@
 <section class="host">
+  <header class="app-heading">
+    <button type="button" class="back-button" aria-label="Back to widgets" (click)="goHome()">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+    </button>
+    <h1>{{ layout() ? appTitle() : 'App not found' }}</h1>
+    <span class="heading-spacer" aria-hidden="true"></span>
+  </header>
+
   @if (layout()) {
-    <p class="title">{{ appTitle() }}</p>
-    <app-ui-runtime-shell [layout]="layout()!" [runtimeId]="runtimeId()" />
+    <div class="app-content">
+      <app-ui-runtime-shell [layout]="layout()!" [runtimeId]="runtimeId()" />
+    </div>
   } @else {
-    <p class="title">App Not Found</p>
-    <p class="body">This app has no saved layout yet. Build one from the lobby.</p>
+    <div class="missing-app">
+      <p>This app has no saved layout yet.</p>
+      <button type="button" (click)="goHome()">Back to widgets</button>
+    </div>
   }
 </section>

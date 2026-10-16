@@ -2,15 +2,15 @@
 @use './styles/tokens';
 
 :root {
-  --bg: #e6e6e6;
-  --fg: #121314;
+  --bg: #080808;
+  --fg: #f2f3f6;
   --fg-inverted: #ffffff;
-  --fg2: #2a2b2e;
-  --panel-bg: #f4f4f4d9;
-  --panel-bg-opaque: #f4f4f4;
-  --border: #d9d9d9;
+  --fg2: #c9cbd3;
+  --panel-bg: #191a22d9;
+  --panel-bg-opaque: #191a22;
+  --border: #343641;
   --primary: #ff6c00;
-  --secondary: #dddddd;
+  --secondary: #242631;
 }
 
 html {
@@ -29,6 +29,14 @@ body {
   margin: 0;
   color: var(--fg);
   background-color: var(--bg);
+  min-width: 320px;
+  min-height: 100dvh;
+}
+
+button,
+textarea,
+input {
+  font-family: inherit;
 }
 
 a {

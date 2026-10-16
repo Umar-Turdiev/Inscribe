@@ -1,27 +1,76 @@
 :host {
   display: block;
-  min-height: 0;
+  min-height: 100%;
 }
 
 .host {
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: #fcfcfc;
-  padding: 0.9rem;
-  min-height: 220px;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 22px 16px 32px;
+  background: #0b0c12;
+}
+
+.app-heading {
   display: grid;
-  gap: 0.7rem;
-  align-content: start;
+  grid-template-columns: 42px minmax(0, 1fr) 42px;
+  align-items: center;
+  gap: 9px;
+  min-height: 48px;
+  margin-bottom: 20px;
 }
 
-.title {
+.app-heading h1 {
   margin: 0;
-  font-size: 0.95rem;
-  font-weight: 640;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: center;
+  color: #f2f1f7;
+  font-size: 19px;
+  font-weight: 630;
+  letter-spacing: -0.04em;
 }
 
-.body {
-  margin: 0.45rem 0 0;
-  color: #61646a;
-  font-size: 0.88rem;
+.back-button {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border: 1px solid #484a56;
+  border-radius: 50%;
+  background: #1c1d27;
+  color: #e4e5ec;
+  cursor: pointer;
+}
+
+.back-button svg {
+  width: 17px;
+  height: 17px;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.app-content {
+  min-width: 0;
+}
+
+.missing-app {
+  padding: 26px;
+  border-radius: 28px;
+  background: #1d1e27;
+  color: #e0e0e7;
+  font-size: 14px;
+}
+
+.missing-app button {
+  min-height: 42px;
+  border: 0;
+  border-radius: 14px;
+  padding: 0 15px;
+  background: #24282e;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
 }

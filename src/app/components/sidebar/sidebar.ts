@@ -1,4 +1,4 @@
-import { Component, ElementRef, ViewChild, inject, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { GeminiService, GeminiTurn } from '../../services/core/gemini';
@@ -7,6 +7,8 @@ import { MicroAppRegistryService } from '../../services/core/micro-app-registry'
 import { UINode } from '../../models/ui-node';
 import { RUNTIME_SYSTEM_PROMPT } from '../../services/core/runtime-system-prompt';
 import { AppBuilderService } from '../../services/core/app-builder';
+import { MobileUiService } from '../../services/core/mobile-ui';
+import { ThinkingOrbComponent, ThinkingOrbState } from '../thinking-orb/thinking-orb';
 
 interface ChatMessage {
   id: string;
@@ -33,6 +35,9 @@ interface EditAgentResponse {
   layout?: UINode;
   appTitle?: string;
 }
+
+type ComposerMode = 'auto' | 'ask' | 'build' | 'edit' | 'task';
+type PendingPhase = 'planning' | 'thinking' | 'solving' | 'searching';
 
 const TODAY_ISO = new Date().toISOString().slice(0, 10);
 
@@ -126,7 +131,7 @@ ${RUNTIME_SYSTEM_PROMPT}
 
 @Component({
   selector: 'app-sidebar',
-  imports: [],
+  imports: [ThinkingOrbComponent],
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.scss',
 })
@@ -136,24 +141,92 @@ export class Sidebar {
   private readonly router = inject(Router);
   private readonly registry = inject(MicroAppRegistryService);
   private readonly appBuilder = inject(AppBuilderService);
+  private readonly mobileUi = inject(MobileUiService);
   @ViewChild('messagesPane') private messagesPane?: ElementRef<HTMLElement>;
   private followUpCount = 0;
 
   protected readonly draft = signal('');
+  protected readonly composerMode = signal<ComposerMode>('auto');
+  protected readonly modeMenuOpen = signal(false);
+  protected readonly modeOptions: Array<{ value: ComposerMode; label: string; detail: string }> = [
+    { value: 'auto', label: 'Auto', detail: 'Let Inscribe decide' },
+    { value: 'ask', label: 'Ask', detail: 'Get an answer' },
+    { value: 'build', label: 'Build', detail: 'Make a micro-app' },
+    { value: 'edit', label: 'Edit', detail: 'Change the open app' },
+    { value: 'task', label: 'Task', detail: 'Work through a task' },
+  ];
   protected readonly isSending = signal(false);
   protected readonly activity = signal('');
+  protected readonly pendingPhase = signal<PendingPhase | null>(null);
   protected readonly error = signal('');
   protected readonly messages = signal<ChatMessage[]>([
     {
       id: 'boot',
       role: 'assistant',
-      text: 'Describe the app you want. I will ask follow-ups, then create a summary for the orb.',
+      text: 'Tell me what you want to make, ask, or change.',
     },
   ]);
+
+  constructor() {
+    effect(() => {
+      if (!this.mobileUi.assistantOpen()) {
+        this.modeMenuOpen.set(false);
+        return;
+      }
+      const suggestion = this.mobileUi.suggestedPrompt();
+      if (suggestion) {
+        this.draft.set(this.mobileUi.consumeSuggestedPrompt());
+      }
+    });
+  }
 
   protected onDraftInput(event: Event): void {
     const value = (event.target as HTMLTextAreaElement).value;
     this.draft.set(value);
+  }
+
+  protected toggleModeMenu(): void {
+    this.modeMenuOpen.update((open) => !open);
+  }
+
+  protected selectMode(mode: ComposerMode): void {
+    if (mode === 'edit' && !this.currentAppId()) {
+      return;
+    }
+    this.composerMode.set(mode);
+    this.modeMenuOpen.set(false);
+  }
+
+  protected canEditCurrentApp(): boolean {
+    return this.currentAppId() !== null;
+  }
+
+  protected composerPlaceholder(): string {
+    switch (this.composerMode()) {
+      case 'ask': return 'What would you like to know?';
+      case 'build': return 'Describe the widget you want...';
+      case 'edit': return 'What should change in this app?';
+      case 'task': return 'What do you want to work through?';
+      default: return 'Ask, make, or change something...';
+    }
+  }
+
+  protected closeModeMenu(event?: Event): void {
+    event?.stopPropagation();
+    this.modeMenuOpen.set(false);
+  }
+
+  protected onFilePicked(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (input.files?.length) {
+      this.context.addFiles(input.files);
+      input.value = '';
+    }
+  }
+
+  protected chooseFiles(input: HTMLInputElement): void {
+    this.modeMenuOpen.set(false);
+    input.click();
   }
 
   protected send(): void {
@@ -163,6 +236,11 @@ export class Sidebar {
 
     const text = this.draft().trim();
     if (!text) {
+      return;
+    }
+
+    if (this.composerMode() === 'edit' && !this.currentAppId()) {
+      this.error.set('Open a micro-app before choosing Edit.');
       return;
     }
 
@@ -178,7 +256,13 @@ export class Sidebar {
     }));
 
     const currentAppId = this.currentAppId();
-    this.handleRoutedTurn(text, history, currentAppId);
+    const mode = this.composerMode();
+    const routedText = this.withModeHint(text);
+    if (mode === 'build') {
+      void this.handleBuildTurn(text, history);
+    } else {
+      void this.handleRoutedTurn(routedText, history, currentAppId, mode);
+    }
   }
 
   protected onComposerKeydown(event: KeyboardEvent): void {
@@ -189,12 +273,82 @@ export class Sidebar {
     this.send();
   }
 
-  private handleRoutedTurn(text: string, history: GeminiTurn[], appId: string | null): void {
+  private withModeHint(text: string): string {
+    switch (this.composerMode()) {
+      case 'ask': return `Answer this request without changing an app: ${text}`;
+      case 'build': return `Build a micro app from this request: ${text}`;
+      case 'edit': return `Update the current app as requested: ${text}`;
+      case 'task': return `Help me work through this task: ${text}`;
+      default: return text;
+    }
+  }
+
+  protected orbStateFor(phase: PendingPhase): ThinkingOrbState {
+    return phase === 'planning' ? 'connecting' : phase === 'thinking' ? 'working' : phase;
+  }
+
+  protected pendingLabelFor(phase: PendingPhase): string {
+    return ({ planning: 'Planning', thinking: 'Thinking', solving: 'Building', searching: 'Searching' })[phase];
+  }
+
+  private setPending(phase: PendingPhase): void {
+    this.pendingPhase.set(phase);
+    this.scrollToBottom();
+  }
+
+  private initialPendingPhase(text: string, mode: ComposerMode): PendingPhase {
+    if (this.looksLikeBuildRequest(text)) return 'planning';
+    if (mode === 'edit') return 'solving';
+    if (/\b(search|find|look up|locate)\b/i.test(text)) return 'searching';
+    return 'thinking';
+  }
+
+  private async handleBuildTurn(text: string, history: GeminiTurn[]): Promise<void> {
+    this.activity.set('Planning a new app...');
+    this.setPending('planning');
+    try {
+      const raw = await firstValueFrom(this.gemini.generateText({
+        prompt: `Create a new micro-app from this request:\n${text}`,
+        mode: 'chat',
+        history,
+        systemInstruction: this.followUpCount >= 1
+          ? `${INTAKE_SYSTEM_PROMPT}\n\nReturn a summary now using the conversation so far. Do not ask another follow-up.`
+          : INTAKE_SYSTEM_PROMPT,
+        temperature: 0.2,
+        topP: 0.9,
+        responseMimeType: 'application/json',
+      }));
+      const intake = this.parseIntakeResponse(raw);
+      if (!intake) {
+        await this.streamAssistantMessage('I could not prepare the app request. Please retry.');
+        return;
+      }
+      if (intake.type === 'follow_up') {
+        this.followUpCount += 1;
+        await this.streamAssistantMessage(intake.message);
+        return;
+      }
+      this.followUpCount = 0;
+      await this.streamAssistantMessage(intake.message);
+      this.context.addIntent(intake.summary!);
+      await this.streamAssistantMessage(intake.summary!, true);
+      await this.buildFromLatestIntent();
+    } catch (err: unknown) {
+      this.error.set(err instanceof Error ? err.message : 'Could not plan the new app.');
+    } finally {
+      this.pendingPhase.set(null);
+      this.activity.set('');
+      this.isSending.set(false);
+    }
+  }
+
+  private async handleRoutedTurn(text: string, history: GeminiTurn[], appId: string | null, mode: ComposerMode): Promise<void> {
     const app = appId ? this.registry.getApp(appId) : null;
     const layout = appId ? this.registry.getLayout(appId) : null;
     const currentView = appId ? `/app/${appId}` : '/';
 
     this.activity.set(appId ? 'Thinking about current app...' : 'Analyzing intent...');
+    this.setPending(this.initialPendingPhase(text, mode));
 
     const inferredDateHint = this.buildInferredDateHint(text);
     const prompt = `
@@ -210,8 +364,8 @@ Runtime rules (for app_update mode only):
 ${RUNTIME_SYSTEM_PROMPT}
 `.trim();
 
-    this.gemini
-      .generateText({
+    try {
+      const raw = await firstValueFrom(this.gemini.generateText({
         prompt,
         mode: 'chat',
         history,
@@ -219,73 +373,75 @@ ${RUNTIME_SYSTEM_PROMPT}
         temperature: 0.2,
         topP: 0.9,
         responseMimeType: 'application/json',
-      })
-      .subscribe({
-        next: async (raw) => {
-          const routed = this.parseRoutedResponse(raw);
-          if (!routed) {
-            console.error('[Sidebar] Invalid routed payload:', raw);
-            await this.streamAssistantMessage(
-              'I could not parse the assistant response. Please retry.',
-            );
+      }));
+      const routed = this.parseRoutedResponse(raw);
+      if (!routed) {
+        console.error('[Sidebar] Invalid routed payload:', raw);
+        await this.streamAssistantMessage('I could not parse the assistant response. Please retry.');
+        return;
+      }
+
+      if (mode === 'ask' && routed.mode !== 'chat') {
+        await this.streamAssistantMessage('Ask mode only answers questions. Choose Build or Edit to make changes.');
+        return;
+      }
+
+      if (mode === 'edit' && routed.mode !== 'chat' && routed.mode !== 'app_update') {
+        await this.streamAssistantMessage('Edit mode changes the open app. Choose Build to make a new one.');
+        return;
+      }
+
+      if (routed.mode === 'intake_follow_up') {
+        await this.streamAssistantMessage(routed.message);
+        if (this.followUpCount >= 1) {
+          await this.forceSummaryFromHistory();
+        } else {
+          this.followUpCount += 1;
+        }
+        return;
+      }
+
+      if (routed.mode === 'intake_summary') {
+        await this.streamAssistantMessage(routed.message);
+        if (!routed.summary) {
+          await this.streamAssistantMessage('Summary was missing. Please retry.');
+          return;
+        }
+        this.followUpCount = 0;
+        this.context.addIntent(routed.summary);
+        await this.streamAssistantMessage(routed.summary, true);
+        if (!appId && this.looksLikeBuildRequest(text)) {
+          await this.buildFromLatestIntent();
+        }
+        return;
+      }
+
+      if (routed.mode === 'chat') {
+        await this.streamAssistantMessage(routed.message);
+        return;
+      }
+
+      if (routed.mode === 'app_update') {
+        if (!appId) {
+          if (this.looksLikeBuildRequest(text)) {
+            await this.buildFromUserRequest(text);
             return;
           }
-
-          if (routed.mode === 'intake_follow_up') {
-            await this.streamAssistantMessage(routed.message);
-            if (this.followUpCount >= 1) {
-              await this.forceSummaryFromHistory();
-            } else {
-              this.followUpCount += 1;
-            }
-            return;
-          }
-
-          if (routed.mode === 'intake_summary') {
-            await this.streamAssistantMessage(routed.message);
-            if (!routed.summary) {
-              await this.streamAssistantMessage('Summary was missing. Please retry.');
-              return;
-            }
-            this.followUpCount = 0;
-            this.context.addIntent(routed.summary);
-            await this.streamAssistantMessage(routed.summary, true);
-            if (!appId && this.looksLikeBuildRequest(text)) {
-              await this.buildFromLatestIntent();
-            }
-            return;
-          }
-
-          if (routed.mode === 'chat') {
-            await this.streamAssistantMessage(routed.message);
-            return;
-          }
-
-          if (routed.mode === 'app_update') {
-            if (!appId) {
-              if (this.looksLikeBuildRequest(text)) {
-                await this.buildFromUserRequest(text);
-                return;
-              }
-              await this.streamAssistantMessage(
-                'No open app to edit. Ask me to build a new app, or open one and request edits.',
-              );
-              return;
-            }
-            await this.handleEditRequest(text, history, appId, layout);
-          }
-        },
-        error: (err: unknown) => {
-          const message = err instanceof Error ? err.message : 'Failed to call Gemini.';
-          this.error.set(message);
-          this.activity.set('');
-          this.isSending.set(false);
-        },
-        complete: () => {
-          this.activity.set('');
-          this.isSending.set(false);
-        },
-      });
+          await this.streamAssistantMessage(
+            'No open app to edit. Ask me to build a new app, or open one and request edits.',
+          );
+          return;
+        }
+        await this.handleEditRequest(text, history, appId, layout);
+      }
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : 'Failed to call Gemini.';
+      this.error.set(message);
+    } finally {
+      this.pendingPhase.set(null);
+      this.activity.set('');
+      this.isSending.set(false);
+    }
   }
 
   protected summarizeNow(): void {
@@ -311,6 +467,7 @@ ${RUNTIME_SYSTEM_PROMPT}
     if (!content) {
       return;
     }
+    this.pendingPhase.set(null);
     const message: ChatMessage = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
       role: 'assistant',
@@ -526,7 +683,7 @@ ${RUNTIME_SYSTEM_PROMPT}
 
   private currentAppId(): string | null {
     const match = this.router.url.match(/^\/app\/([^/?#]+)/);
-    return match ? decodeURIComponent(match[1]) : null;
+    return match ? decodeURIComponent(match[1]) : this.mobileUi.scopedAppId();
   }
 
   private buildInferredDateHint(text: string): string {
@@ -615,6 +772,7 @@ ${RUNTIME_SYSTEM_PROMPT}
   private async buildFromLatestIntent(): Promise<void> {
     try {
       this.activity.set('Building app...');
+      this.setPending('solving');
       await this.appBuilder.buildFromContext();
       await this.streamAssistantMessage('Built a new app from your request.');
     } catch (error: unknown) {
@@ -625,6 +783,7 @@ ${RUNTIME_SYSTEM_PROMPT}
 
   private async buildFromUserRequest(text: string): Promise<void> {
     this.activity.set('Preparing app summary...');
+    this.setPending('planning');
     const summary = await this.summarizeRequestForBuild(text);
     this.context.addIntent(summary);
     await this.streamAssistantMessage(summary, true);
@@ -668,6 +827,7 @@ Additional constraint for this call:
     }
 
     this.activity.set('Edit agent analyzing request...');
+    this.setPending('solving');
 
     const prompt = `
 Current app id: ${appId}
@@ -796,6 +956,7 @@ Do NOT alter node type names or structural keys.`;
   }
 
   private async forceSummaryFromHistory(): Promise<void> {
+    this.setPending('planning');
     const historyText = this.messages()
       .map((message) => `${message.role.toUpperCase()}: ${message.text}`)
       .join('\n');

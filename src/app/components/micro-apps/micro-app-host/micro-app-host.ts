@@ -1,5 +1,5 @@
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { UiRuntimeShell } from '../../ui-runtime/shell/ui-runtime-shell';
 import { MicroAppRegistryService } from '../../../services/core/micro-app-registry';
@@ -13,6 +13,7 @@ import { UINode } from '../../../models/ui-node';
 })
 export class MicroAppHost {
   private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly registry = inject(MicroAppRegistryService);
 
@@ -49,5 +50,9 @@ export class MicroAppHost {
       this.appTitle.set(app?.title ?? 'Micro App');
       this.layout.set(layout);
     });
+  }
+
+  protected goHome(): void {
+    void this.router.navigate(['/']);
   }
 }

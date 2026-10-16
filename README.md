@@ -139,14 +139,17 @@ The current runtime’s `fetch` action is intentionally a placeholder. A product
 
 ## Development
 
-Install dependencies and run the development server:
+Install dependencies and run the development server. For a fresh checkout,
+copy `src/environments/environment.example.ts` to
+`src/environments/environment.ts` and set your own Gemini API key and models.
+The local `environment.ts` file is ignored by Git.
 
 ```bash
 npm install
 npm start
 ```
 
-Open `http://localhost:4200/`. Other useful commands:
+Open `http://localhost:4201/`. Other useful commands:
 
 ```bash
 npm run build
