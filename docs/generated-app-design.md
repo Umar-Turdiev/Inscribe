@@ -1,0 +1,31 @@
+# Generated app design in Inscribe
+
+This is Inscribe's own design direction for AI-generated micro-apps. It adapts the approach described in [Impeccable's design-system guide](https://impeccable.style/docs/design-system/) and [anti-pattern catalog](https://impeccable.style/slop/): retain product context, design for the user's job, then check the result. No Impeccable package, plugin, hook, or detector code is installed here.
+
+## Product context
+
+- Inscribe is a mobile-first shell with a near-black background, compact controls, and colorful home widgets.
+- Generated apps are small tools inside that shell. They can have distinct visual character, but their navigation and controls should feel related to Inscribe.
+- The app's main task should be clear immediately. One primary action gets the strongest emphasis.
+- The home widget's `tone` can coordinate with the app's accent; it does not require a gradient inside the full app.
+
+## Design direction
+
+- Choose a specific concept for the job before composing a screen. A reading log, budget, timer, and arcade game should have different information hierarchies.
+- Use spacing and typography to group content. A surface belongs around a meaningful section; nested cards and repeated equal-weight cards are discouraged.
+- Keep app chrome calm. Use one accent with supporting neutrals. Decorative glow, glass, thick outlines, and gradients need a reason tied to the task.
+- Keep text readable and controls comfortable on a phone. Use visible labels, at least 44px touch targets, keyboard focus, and layouts that tolerate long text and narrow widths.
+- Motion should communicate feedback or game state. Generated app UI should work without hover.
+- Account for empty, loading, error, and recovery states. Never invent data or extra features to fill space.
+
+The builder receives this context from `generated-app-design.ts`. The local `UI.Page`, `UI.Section`, `UI.Card`, `UI.Button`, and `UI.Input` components expose shared spacing, colors, and focus behavior. Their CSS variables allow an app-specific accent without forcing the same composition on every app.
+
+## Checks and repair
+
+`reviewGeneratedAppDesign` detects a small set of patterns in generated TSX/CSS: stacked decorative effects, repeated shadows, hover selectors, nested cards, tiny text, repeated cards, a duplicated app title, and UTC-derived date-only values. The disposable startup frame also reports basic rendered facts: visible action labels and sizes, unlabeled fields, and horizontal overflow. These are prompts for review, not a visual-quality score.
+
+When a working candidate has a high-confidence design finding, the builder can spend one remaining attempt on a polish pass. It keeps the first compiled, startup-checked candidate as a fallback. A failed polish never discards a working app. Findings and the chosen result appear in the build activity log and are saved with the artifact.
+
+## Current limits
+
+This does not reproduce Impeccable's full detector, live browser picker, mockup workflow, or visual critique. Inscribe still lacks automatic screenshot review and interaction testing for every generated app. The rendered summary is a limited quality signal from untrusted app code, not a security guarantee. Checks can miss poor composition or flag a deliberate effect; browser inspection and user feedback remain necessary. The design context should evolve from reviewed examples rather than accumulating generic prohibitions.
