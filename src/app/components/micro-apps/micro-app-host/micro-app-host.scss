@@ -6,17 +6,15 @@
 .host {
   min-height: 100%;
   box-sizing: border-box;
-  padding: 22px 16px 32px;
+  padding: 0 16px 24px;
   background: #0b0c12;
 }
 
 .app-heading {
-  display: grid;
-  grid-template-columns: 42px minmax(0, 1fr) 42px;
-  align-items: center;
-  gap: 9px;
-  min-height: 48px;
-  margin-bottom: 20px;
+  --top-fade-rgb: 11, 12, 18;
+  min-height: 28px;
+  margin: 0 -16px 8px;
+  padding: 10px 16px;
 }
 
 .app-heading h1 {
@@ -24,37 +22,43 @@
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  text-align: center;
+  text-align: left;
   color: #f2f1f7;
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 630;
   letter-spacing: -0.04em;
-}
-
-.back-button {
-  width: 42px;
-  height: 42px;
-  display: grid;
-  place-items: center;
-  border: 1px solid #484a56;
-  border-radius: 50%;
-  background: #1c1d27;
-  color: #e4e5ec;
-  cursor: pointer;
-}
-
-.back-button svg {
-  width: 17px;
-  height: 17px;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
 }
 
 .app-content {
   min-width: 0;
 }
+
+.code-app-content { min-width: 0; min-height: 400px; }
+.frame-message { color: #e0e0e7; font-size: 14px; padding: 0 8px; }
+
+.live-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 44px;
+  margin: -8px 0 16px;
+  padding: 10px 14px;
+  border-radius: 16px;
+  background: #1c1c1c;
+  color: #f6f6f7;
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.live-status small { margin-left: auto; color: #b4b4ba; font-size: 12px; font-weight: 400; }
+.live-pulse { width: 7px; height: 7px; border-radius: 50%; background: #b6d7f7; box-shadow: 0 0 10px #b6d7f7a0; }
+.preview-note { margin: 0 4px 12px; color: #b4b4ba; font-size: 12px; }
+.waiting-app { display: grid; place-items: center; gap: 16px; min-height: 48dvh; padding: 28px; text-align: center; color: #b4b4ba; font-size: 14px; }
+.waiting-app p { max-width: 260px; }
+.waiting-orbit { width: 48px; height: 48px; border: 2px solid #55545e; border-top-color: #d2d2d7; border-radius: 50%; animation: orbit 1.8s linear infinite; }
+@keyframes orbit { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .waiting-orbit { animation: none; } }
 
 .missing-app {
   padding: 26px;

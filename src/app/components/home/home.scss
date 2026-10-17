@@ -5,16 +5,18 @@
 
 .home {
   min-height: 100%;
-  padding: 25px 16px 118px;
+  padding: 0 16px 118px;
   box-sizing: border-box;
 }
 
 .home-heading {
+  --top-fade-rgb: 8, 8, 8;
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 3px 22px;
+  margin: 0 -16px 12px;
+  padding: 25px 19px 20px;
 }
 
 .brand-name {
@@ -23,6 +25,13 @@
   font-weight: 650;
   letter-spacing: -0.055em;
 }
+
+.build-banner { width: 100%; min-height: 64px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; margin: 0 0 20px; padding: 11px 15px; border: 0; border-radius: 18px; background: #1d1e23; color: #f3f3f5; text-align: left; font: inherit; }
+.build-banner span { font-size: 14px; font-weight: 650; }
+.build-banner small { grid-column: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #aeb0ba; font-size: 12px; }
+.build-banner b { grid-column: 2; grid-row: 1 / span 2; color: #d2d3d9; font-size: 26px; font-weight: 400; }
+.build-banner:active { transform: scale(.99); }
+.build-banner:focus-visible { outline: 2px solid #d2d3d9; outline-offset: 2px; }
 
 .widget-grid {
   display: grid;
@@ -326,6 +335,19 @@
   background: #17171c;
   color: #f8f8f8;
   box-shadow: 0 -8px 28px rgba(24, 25, 29, 0.12);
+}
+
+.quick-drawer::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  height: calc(86px + env(safe-area-inset-bottom));
+  background: linear-gradient(to bottom, rgba(23, 23, 28, 0.92), rgba(8, 8, 8, 0.88));
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  pointer-events: none;
 }
 
 .drawer-heading {

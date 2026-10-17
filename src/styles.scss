@@ -48,3 +48,22 @@ a {
   animation-duration: 180ms;
   animation-timing-function: ease;
 }
+.pinned-top-fade {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  isolation: isolate;
+}
+
+.pinned-top-fade::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -34px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(var(--top-fade-rgb, 8, 8, 8), 1) 0%, rgba(var(--top-fade-rgb, 8, 8, 8), 0.92) 44%, rgba(var(--top-fade-rgb, 8, 8, 8), 0.62) 72%, transparent 100%);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 48%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 48%, transparent 100%);
+}
