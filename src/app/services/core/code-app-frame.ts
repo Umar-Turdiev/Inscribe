@@ -1,5 +1,11 @@
 import { CodeAppArtifact } from '../../models/code-app';
 
+/** Shared by the sandbox theme and its control-library swatches. */
+export const CODE_APP_ACCENTS = {
+  neutral: '#e0e2e8', teal: '#8ddbd1', violet: '#bdafe9',
+  rose: '#e9a6b5', orange: '#f2ba88', blue: '#a4c4ef',
+} as const;
+
 function base64(value: string): string {
   const bytes = new TextEncoder().encode(value);
   let binary = '';
@@ -118,12 +124,13 @@ const BOOTSTRAP = `
     Card: ({ title, children, className, style }) => React.createElement('section', { className: 'inscribe-card ' + (className || ''), style },
       title ? React.createElement('h2', null, title) : null, children),
     Stack: ({ children, gap, className, style }) => React.createElement('div', {
-      className: 'inscribe-stack ' + (className || ''), style: { gap: gap || 12, ...style },
+      className: 'inscribe-stack ' + (className || ''), style: { gap: gap ?? 12, ...style },
     }, children),
-    Button: ({ children, variant, size, className, ...props }) => React.createElement('button', {
-      ...props, type: props.type || 'button', className: 'inscribe-button ' + (className || ''),
+    Button: ({ children, variant, size, className, loading, ...props }) => React.createElement('button', {
+      ...props, disabled: props.disabled || loading, 'aria-busy': loading || undefined,
+      type: props.type || 'button', className: 'inscribe-button ' + (className || ''),
       'data-variant': variant || 'default', 'data-size': size || 'default',
-    }, children),
+    }, loading ? React.createElement('span', { className: 'inscribe-spinner', 'aria-hidden': true }) : null, children),
     Input: (props) => React.createElement('input', {
       ...props, 'aria-label': props['aria-label'] || props.placeholder || undefined,
       className: 'inscribe-input ' + (props.className || ''),
@@ -148,20 +155,33 @@ const BOOTSTRAP = `
 
 const FRAME_STYLE = `
 :root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif;--inscribe-bg:#0b0c12;--inscribe-surface:#1c1c1f;--inscribe-surface-2:#2a2b30;--inscribe-text:#f4f4f6;--inscribe-muted:#b1b2bb;--inscribe-accent:#e0e2e8;background:var(--inscribe-bg);color:var(--inscribe-text)}
-:root[data-tone=teal]{--inscribe-accent:#8ddbd1}:root[data-tone=violet]{--inscribe-accent:#bdafe9}:root[data-tone=rose]{--inscribe-accent:#e9a6b5}:root[data-tone=orange]{--inscribe-accent:#f2ba88}:root[data-tone=blue]{--inscribe-accent:#a4c4ef}
+${Object.entries(CODE_APP_ACCENTS).map(([tone, color]) => `:root[data-tone=${tone}]{--inscribe-accent:${color}}`).join('')}
 *{box-sizing:border-box}body{margin:0;padding:4px 0 0;line-height:1.45}button,input{font:inherit}button{touch-action:manipulation}h1,h2,h3,p{overflow-wrap:anywhere}
 .inscribe-page{max-width:680px;margin:0 auto;padding:0 4px;min-width:0}
 .inscribe-section{min-width:0;margin:0 0 24px}.inscribe-section h2{font-size:18px;line-height:1.3;margin:0 0 12px;font-weight:650;letter-spacing:-.02em}
 .inscribe-stack{display:flex;flex-direction:column;min-width:0}
-.inscribe-card{border-radius:18px;background:var(--inscribe-surface);padding:18px;min-width:0}
+.inscribe-card{border:0;border-radius:24px;background:var(--inscribe-surface);padding:20px;min-width:0}
 .inscribe-card h2{font-size:17px;margin:0 0 14px;font-weight:650;letter-spacing:-.02em}
-.inscribe-button{min-height:44px;border:0;border-radius:12px;padding:10px 16px;background:var(--inscribe-surface-2);color:var(--inscribe-text);font-weight:600}
-.inscribe-button[data-variant=primary]{background:var(--inscribe-accent);color:#101115}
-.inscribe-button[data-variant=ghost]{background:transparent;color:var(--inscribe-text)}
-.inscribe-button:disabled{opacity:.5}
-.inscribe-input{min-height:44px;width:100%;border:1px solid #44464d;border-radius:12px;padding:10px 13px;background:#25262b;color:var(--inscribe-text)}
+.inscribe-button{--button-bg:var(--inscribe-surface-2);min-height:44px;border:0;border-radius:999px;padding:12px 18px;background:var(--button-bg);color:var(--inscribe-text);font-size:14px;line-height:1.35;font-weight:550;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;user-select:none;transition:background 120ms ease,transform 240ms cubic-bezier(.2,.8,.25,1.12)}
+.inscribe-button[data-variant=primary]{--button-bg:var(--inscribe-accent);color:#101115}
+.inscribe-button[data-variant=ghost]{--button-bg:transparent}
+.inscribe-button[aria-pressed=true]{--button-bg:color-mix(in srgb,var(--inscribe-accent) 10%,var(--inscribe-surface-2));color:var(--inscribe-accent)}
+@media(hover:hover) and (pointer:fine){.inscribe-button:enabled:hover{background:color-mix(in srgb,var(--button-bg) 96%,white)}.inscribe-input:not(:disabled):not(:read-only):hover{background:#292a2f}}
+.inscribe-button:enabled:active{background:color-mix(in srgb,var(--button-bg) 90%,black);transform:scale(.985,.96);transition-duration:60ms,90ms;transition-timing-function:ease,cubic-bezier(.2,.8,.2,1)}
+
+.inscribe-button:disabled{opacity:.42;cursor:not-allowed;transform:none;box-shadow:none}
+.inscribe-button[aria-busy=true]{opacity:.78;cursor:progress}
+.inscribe-spinner{width:14px;height:14px;flex-shrink:0;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:inscribe-spin 700ms linear infinite}
+@keyframes inscribe-spin{to{transform:rotate(360deg)}}
+.inscribe-input{min-height:44px;width:100%;border:0;border-radius:16px;padding:12px 16px;font-size:14px;line-height:1.35;background:#222327;color:var(--inscribe-text);caret-color:var(--inscribe-accent);transition:background 120ms ease}
+.inscribe-input::placeholder{color:#9c9eaa;opacity:1}
+.inscribe-input:focus{outline:2px solid var(--inscribe-accent);outline-offset:2px}
+.inscribe-input[aria-invalid=true]{outline:1px solid #ee9aa9;outline-offset:2px;background:color-mix(in srgb,#ee9aa9 6%,#25262b)}
+.inscribe-input[aria-invalid=true]:focus{outline-color:#ee9aa9}
+.inscribe-input:read-only:not(:disabled){background:#1d1e23;color:#c1c3cc}
+.inscribe-input:disabled{opacity:.45;cursor:not-allowed;background:#1b1c20;box-shadow:none}
 :focus-visible{outline:2px solid var(--inscribe-accent);outline-offset:2px}
-@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}`;
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.inscribe-button:enabled:active{transform:none}}`;
 
 export function codeAppDocument(artifact: CodeAppArtifact, reactRuntime: string): string {
   const css = base64(artifact.css);

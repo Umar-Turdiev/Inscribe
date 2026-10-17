@@ -138,8 +138,9 @@ The source is one TSX file without imports or exports. Define function App() and
 Globals: React.useState/useEffect/useMemo/useRef, React.Fragment, UI.Page, UI.Section, UI.Card, UI.Stack, UI.Button, UI.Input,
 sdk.list<T>(collection):Promise<AppRecord<T>[]>, sdk.put<T>(collection,value,id?):Promise<AppRecord<T>>,
 sdk.remove(collection,id):Promise<void>, sdk.todayLocal():string (local YYYY-MM-DD). AppRecord has id, collection, value, updatedAt.
-UI.Button accepts onClick, disabled, type, variant, size, className. UI.Card accepts title, className.
-UI.Stack accepts gap (number or CSS string) and className. UI.Input accepts value, onChange, placeholder, type, className.
+UI.Button accepts onClick, disabled, loading, type, variant, size, className, aria-pressed, aria-expanded, aria-controls. loading shows a spinner, announces busy, and disables repeat presses. Use aria-pressed for toggle actions. UI.Card accepts title, className.
+UI.Stack accepts gap (number or CSS string) and className. UI.Input accepts id, value, onChange, onBlur, onFocus, placeholder, type, required, disabled, readOnly, className, aria-label, aria-invalid, aria-describedby. Link validation feedback using aria-describedby and mark errors with aria-invalid. Keep a visible field label.
+Shared controls already provide press, pointer-hover, focus, disabled, and reduced-motion feedback. Preserve those states when adding custom CSS.
 Prefer UI.Page and UI.Section for page structure. Use UI.Card only when a contained surface helps the task. UI.Button variant="primary" is for the main action; other actions should be quieter.
 The host calls Inscribe.mount(App) after compiling; do not call mount yourself.
 Build actual create/edit/delete flows when records are part of the request. Use functional state updates or reload after writes.
