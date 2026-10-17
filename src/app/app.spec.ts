@@ -4,6 +4,7 @@ import { MobileUiService } from './services/core/mobile-ui';
 import { Router, provideRouter } from '@angular/router';
 import { routes } from './app.routes';
 import { AppBuilderService } from './services/core/app-builder';
+import { CodeAppCompiler } from './services/core/code-app-compiler';
 
 describe('App', () => {
   beforeEach(async () => {
@@ -25,6 +26,25 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.bottom-bar')).toBeTruthy();
     expect(compiled.querySelector('[aria-label="Ask Inscribe"]')).toBeTruthy();
+  });
+
+  it('opens the gallery in its own unbounded shell and restores home on exit', async () => {
+    vi.spyOn(TestBed.inject(CodeAppCompiler), 'compile').mockResolvedValue({
+      javascript: 'Inscribe.mount(App);', diagnostics: [], digest: 'preview',
+    });
+    vi.spyOn(TestBed.inject(CodeAppCompiler), 'getReactRuntime').mockResolvedValue('');
+    const fixture = TestBed.createComponent(App);
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/controls?preview=1');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.shell.gallery-mode')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('app-controls-gallery iframe')).not.toBeNull();
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.shell.gallery-mode')).toBeNull();
+    expect(fixture.nativeElement.querySelector('a[href="/controls"]')).not.toBeNull();
   });
 
   it('keeps focus inside the assistant and hides background widgets', async () => {

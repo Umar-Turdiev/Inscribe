@@ -54,7 +54,10 @@ flowchart TD
 
 - `/` is the intent/lobby experience.
 - `/app/:id` hosts a saved micro-app.
+- `/controls` opens the full-width Control room: live previews of the six shared React components, accents, usage examples, and an interactive composition. Open it from the home heading. It has its own desktop layout, independent of the mobile shell bounds.
 - `/runtime-lab` tests the legacy runtime. `/code-runtime-lab` is available in development for code-app checks.
+
+The Control room renders through `codeAppDocument` using the actual `UI.*` components and shared styles in `src/app/services/core/code-app-frame.ts`. Refine those implementations to update both the gallery and generated apps. Showcase content and layout live in `src/app/components/controls-gallery/gallery-content.ts`. Gallery interactions are temporary and have no access to saved app records. Use the canvas controls to switch accent, constrain specimen previews to 360px, or reset the examples. Buttons demonstrate press, keyboard focus, disabled, toggle, and loading states; inputs demonstrate focus, validation, read-only, and disabled states. The sticky toolbar uses a light backdrop blur with an opaque fallback. Controls use restrained color feedback and clear focus outlines, with reduced-motion support.
 
 The home reads the app registry, opens apps, supports ordering, and removes apps. Each record declares its runtime kind. Legacy layouts and new code artifacts are stored separately.
 

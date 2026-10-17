@@ -1,5 +1,5 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { MicroAppRecord } from '../../models/micro-app';
 import { UINode } from '../../models/ui-node';
 import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
@@ -52,7 +52,7 @@ const EXAMPLES: WidgetCard[] = [
 
 @Component({
   selector: 'app-home',
-  imports: [],
+  imports: [RouterLink],
   templateUrl: './home.html',
   styleUrl: './home.scss',
 })

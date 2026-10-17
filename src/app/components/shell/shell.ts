@@ -27,6 +27,7 @@ export class Shell {
   private previousFocus: HTMLElement | null = null;
   private focusFrame = 0;
   protected readonly isRuntime = signal(false);
+  protected readonly isGallery = signal(false);
   protected readonly isBuilding = signal(false);
   protected readonly liquidPulse = signal<'left' | 'center' | 'right' | null>(null);
   protected readonly buildStatus = this.appBuilder.status;
@@ -184,6 +185,7 @@ export class Shell {
   }
 
   private syncRoute(): void {
+    this.isGallery.set(this.router.url.split(/[?#]/)[0] === '/controls');
     const currentId = this.currentAppId();
     this.isRuntime.set(currentId !== null);
     if (currentId && this.appBuilder.status().phase === 'building' && currentId === this.appBuilder.pendingAppId()) {

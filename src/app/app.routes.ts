@@ -6,6 +6,10 @@ import { UiRuntimeTestPage } from './components/ui-runtime/test-page/ui-runtime-
 
 export const routes: Routes = [
   {
+    path: 'controls',
+    loadComponent: () => import('./components/controls-gallery/controls-gallery').then((module) => module.ControlsGallery),
+  },
+  {
     path: '',
     component: Home,
   },

@@ -25,6 +25,14 @@
 
 .workspace::-webkit-scrollbar { display: none; }
 
+.shell.gallery-mode {
+  width: 100%;
+  box-shadow: none;
+}
+
+.gallery-mode .workspace { padding-bottom: 0; overflow: hidden; }
+.gallery-mode .bottom-bar { display: none; }
+
 .workspace.runtime-mode {
   background: #080808;
 }

@@ -1,6 +1,6 @@
 import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { Router } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { UINode } from '../../models/ui-node';
 import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
 import { UiRuntimeStorageService } from '../../services/core/ui-runtime-storage.service';
@@ -31,11 +31,10 @@ describe('generated widget previews', () => {
       runtimeIdFor: vi.fn().mockReturnValue('micro-app:app-one'),
       updateAppLayout: vi.fn(),
     };
-    router = { navigate: vi.fn().mockResolvedValue(true) };
     await TestBed.configureTestingModule({
       imports: [Home],
       providers: [
-        { provide: Router, useValue: router },
+        provideRouter([]),
         { provide: MicroAppRegistryService, useValue: registry },
         { provide: UiRuntimeStorageService, useValue: { loadState: () => state } },
         { provide: AppBuilderService, useValue: {
@@ -46,6 +45,7 @@ describe('generated widget previews', () => {
         } },
       ],
     }).compileComponents();
+    router = { navigate: vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true) };
   });
 
   it('does not invent charts or advertise actions that only navigate', () => {

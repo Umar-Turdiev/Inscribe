@@ -1,4 +1,4 @@
-<div class="shell">
+<div class="shell" [class.gallery-mode]="isGallery()">
   <main class="workspace" [class.runtime-mode]="isRuntime()" [attr.inert]="ui.assistantOpen() || ui.sourcesOpen() ? '' : null">
     <router-outlet />
   </main>

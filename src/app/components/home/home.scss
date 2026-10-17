@@ -26,6 +26,9 @@
   letter-spacing: -0.055em;
 }
 
+.controls-link { color: #b1b2bb; font-size: 12px; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; }
+.controls-link:focus-visible { outline: 2px solid #bdafe9; outline-offset: 4px; }
+
 .build-banner { width: 100%; min-height: 64px; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 10px; margin: 0 0 20px; padding: 11px 15px; border: 0; border-radius: 18px; background: #1d1e23; color: #f3f3f5; text-align: left; font: inherit; }
 .build-banner span { font-size: 14px; font-weight: 650; }
 .build-banner small { grid-column: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #aeb0ba; font-size: 12px; }
