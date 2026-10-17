@@ -1,0 +1,161 @@
+import { Injectable } from '@angular/core';
+import { CodeAppManifest } from '../../models/code-app';
+import { CodeAppStore } from './code-app-store';
+import { isRenderedUiSummary, RenderedUiSummary } from './generated-app-design';
+
+export interface BridgeRequest {
+  kind: 'request';
+  id: string;
+  op: string;
+  payload: unknown;
+}
+
+export interface BridgeCallbacks {
+  ready(): void;
+  error(message: string): void;
+  changed(): void;
+  resized?(height: number): void;
+  uiSummary?(summary: RenderedUiSummary): void;
+  uiSummaryError?(message: string): void;
+}
+
+@Injectable({ providedIn: 'root' })
+export class CodeAppBridge {
+  constructor(private readonly store: CodeAppStore) {}
+
+  async dispatch(appId: string, manifest: CodeAppManifest, message: unknown): Promise<unknown> {
+    if (!message || typeof message !== 'object') throw new Error('Invalid app request.');
+    let size = 0;
+    try { size = JSON.stringify(message).length; } catch { throw new Error('Invalid app request.'); }
+    if (size > 32_768) throw new Error('App request is too large.');
+    const request = message as Partial<BridgeRequest>;
+    if (request.kind !== 'request' || typeof request.id !== 'string' ||
+        !/^[a-zA-Z0-9_-]{1,80}$/.test(request.id) || typeof request.op !== 'string' ||
+        !request.payload || typeof request.payload !== 'object' || Array.isArray(request.payload)) {
+      throw new Error('Invalid app request.');
+    }
+    const payload = request.payload as Record<string, unknown>;
+    const collection = payload['collection'];
+    if (typeof collection !== 'string' || !manifest.collections.some((item) => item.name === collection)) {
+      throw new Error('Collection is not granted to this app.');
+    }
+    switch (request.op) {
+      case 'records.list': {
+        const records = await this.store.listRecords(appId, collection);
+        if (records.length > 200) throw new Error('Collection exceeds the current 200-record view limit.');
+        if (JSON.stringify(records).length > 262_144) throw new Error('Collection response is too large.');
+        return records;
+      }
+      case 'records.put':
+        return this.store.putRecord(appId, manifest, collection, payload['value'],
+          typeof payload['id'] === 'string' ? payload['id'] : undefined);
+      case 'records.remove':
+        if (typeof payload['id'] !== 'string') throw new Error('Missing record ID.');
+        await this.store.removeRecord(appId, manifest, collection, payload['id']);
+        return null;
+      default:
+        throw new Error('Unsupported app operation.');
+    }
+  }
+
+  attach(frame: HTMLIFrameElement, appId: string, manifest: CodeAppManifest, callbacks: BridgeCallbacks): () => void {
+    const channel = new MessageChannel();
+    const seen = new Set<string>();
+    let alive = true;
+    let loaded = false;
+    let summaryDelivered = false;
+    let inflight = 0;
+    let readyTimer: ReturnType<typeof setTimeout> | null = null;
+    let windowStart = Date.now();
+    let count = 0;
+    const close = (): void => {
+      if (!alive) return;
+      alive = false;
+      if (readyTimer) clearTimeout(readyTimer);
+      frame.removeEventListener('load', onLoad);
+      channel.port1.close();
+      channel.port2.close();
+    };
+    const onLoad = (): void => {
+      if (!alive) return;
+      if (loaded) {
+        close();
+        callbacks.error('App navigated away; its connection was closed.');
+        return;
+      }
+      loaded = true;
+      if (!frame.contentWindow) {
+        close();
+        callbacks.error('App frame did not initialize.');
+        return;
+      }
+      frame.contentWindow.postMessage({ kind: 'inscribe:init', inspect: !!callbacks.uiSummary }, '*', [channel.port2]);
+      readyTimer = setTimeout(() => {
+        if (alive) {
+          close();
+          callbacks.error('App startup timed out.');
+        }
+      }, 8_000);
+    };
+    frame.addEventListener('load', onLoad);
+    channel.port1.onmessage = async (event: MessageEvent<unknown>) => {
+      if (!alive || !event.data || typeof event.data !== 'object') return;
+      const data = event.data as Record<string, unknown>;
+      if (data['kind'] === 'ready') {
+        if (readyTimer) clearTimeout(readyTimer);
+        readyTimer = null;
+        callbacks.ready();
+        return;
+      }
+      if (data['kind'] === 'runtime-error') {
+        callbacks.error(String(data['message'] ?? 'App error').slice(0, 500));
+        return;
+      }
+      if (data['kind'] === 'frame-size') {
+        const height = data['height'];
+        if (typeof height === 'number' && Number.isFinite(height) && height >= 100 && height <= 4000) {
+          callbacks.resized?.(height);
+        }
+        return;
+      }
+      if (data['kind'] === 'ui-summary') {
+        if (!summaryDelivered && callbacks.uiSummary && isRenderedUiSummary(data['summary'])) {
+          summaryDelivered = true;
+          callbacks.uiSummary(data['summary']);
+        } else if (!summaryDelivered && callbacks.uiSummaryError) {
+          callbacks.uiSummaryError('The frame returned an invalid UI summary.');
+        }
+        return;
+      }
+      if (data['kind'] === 'ui-summary-error') {
+        callbacks.uiSummaryError?.(String(data['message'] ?? 'UI inspection failed.').slice(0, 300));
+        return;
+      }
+      if (data['kind'] !== 'request') return;
+      const id = data['id'];
+      if (typeof id !== 'string' || seen.has(id)) return;
+      seen.add(id);
+      if (seen.size > 500) seen.clear();
+      if (Date.now() - windowStart > 60_000) { windowStart = Date.now(); count = 0; }
+      count += 1;
+      if (count > 120 || inflight >= 16) {
+        channel.port1.postMessage({ kind: 'response', id, ok: false, error: 'App request limit reached.' });
+        return;
+      }
+      inflight += 1;
+      try {
+        const value = await this.dispatch(appId, manifest, event.data);
+        if (!alive) return;
+        channel.port1.postMessage({ kind: 'response', id, ok: true, value });
+        if (data['op'] === 'records.put' || data['op'] === 'records.remove') callbacks.changed();
+      } catch (error: unknown) {
+        if (alive) channel.port1.postMessage({ kind: 'response', id, ok: false,
+          error: error instanceof Error ? error.message : 'App request failed.' });
+      } finally {
+        inflight -= 1;
+      }
+    };
+    channel.port1.start();
+    return close;
+  }
+}

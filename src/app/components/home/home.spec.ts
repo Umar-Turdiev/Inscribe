@@ -5,6 +5,7 @@ import { UINode } from '../../models/ui-node';
 import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
 import { UiRuntimeStorageService } from '../../services/core/ui-runtime-storage.service';
 import { Home } from './home';
+import { AppBuilderService } from '../../services/core/app-builder';
 
 describe('generated widget previews', () => {
   let layout: UINode;
@@ -37,6 +38,12 @@ describe('generated widget previews', () => {
         { provide: Router, useValue: router },
         { provide: MicroAppRegistryService, useValue: registry },
         { provide: UiRuntimeStorageService, useValue: { loadState: () => state } },
+        { provide: AppBuilderService, useValue: {
+          status: signal({ phase: 'idle', message: '' }),
+          finishedAppId: signal<string | null>(null),
+          previewDataId: signal<string | null>(null),
+          pendingAppId: signal<string | null>(null),
+        } },
       ],
     }).compileComponents();
   });
@@ -70,5 +77,17 @@ describe('generated widget previews', () => {
     layout.props.widget = { variant: 'timer', value: '25:00' };
     registry.revision.update((value) => value + 1);
     expect(home.cards()[0].variant).toBe('timer');
+  });
+
+  it('offers a way back to an in-progress build from home', () => {
+    const builder = TestBed.inject(AppBuilderService) as any;
+    builder.status.set({ phase: 'building', message: 'Checking TypeScript' });
+    builder.pendingAppId.set('app-building');
+    const fixture = TestBed.createComponent(Home);
+    fixture.detectChanges();
+    const banner = fixture.nativeElement.querySelector('.build-banner') as HTMLButtonElement;
+    expect(banner.textContent).toContain('Checking TypeScript');
+    banner.click();
+    expect(router.navigate).toHaveBeenCalledWith(['/app', 'app-building']);
   });
 });

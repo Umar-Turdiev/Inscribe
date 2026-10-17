@@ -9,6 +9,7 @@ import { RUNTIME_SYSTEM_PROMPT } from '../../services/core/runtime-system-prompt
 import { AppBuilderService } from '../../services/core/app-builder';
 import { MobileUiService } from '../../services/core/mobile-ui';
 import { ThinkingOrbComponent, ThinkingOrbState } from '../thinking-orb/thinking-orb';
+import { BuildActivity } from '../build-activity/build-activity';
 
 interface ChatMessage {
   id: string;
@@ -131,7 +132,7 @@ ${RUNTIME_SYSTEM_PROMPT}
 
 @Component({
   selector: 'app-sidebar',
-  imports: [ThinkingOrbComponent],
+  imports: [ThinkingOrbComponent, BuildActivity],
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.scss',
 })
@@ -156,6 +157,7 @@ export class Sidebar {
     { value: 'task', label: 'Task', detail: 'Work through a task' },
   ];
   protected readonly isSending = signal(false);
+  protected readonly buildLogVisible = signal(false);
   protected readonly activity = signal('');
   protected readonly pendingPhase = signal<PendingPhase | null>(null);
   protected readonly error = signal('');
@@ -176,6 +178,12 @@ export class Sidebar {
       const suggestion = this.mobileUi.suggestedPrompt();
       if (suggestion) {
         this.draft.set(this.mobileUi.consumeSuggestedPrompt());
+      }
+    });
+    effect(() => {
+      if (this.buildLogVisible()) {
+        this.appBuilder.events();
+        this.scrollToBottom();
       }
     });
   }
@@ -204,7 +212,7 @@ export class Sidebar {
   protected composerPlaceholder(): string {
     switch (this.composerMode()) {
       case 'ask': return 'What would you like to know?';
-      case 'build': return 'Describe the widget you want...';
+      case 'build': return 'Describe the app you want...';
       case 'edit': return 'What should change in this app?';
       case 'task': return 'What do you want to work through?';
       default: return 'Ask, make, or change something...';
@@ -246,6 +254,7 @@ export class Sidebar {
 
     this.draft.set('');
     this.error.set('');
+    this.buildLogVisible.set(false);
     this.pushMessage('user', text);
     this.scrollToBottom();
     this.isSending.set(true);
@@ -346,6 +355,17 @@ export class Sidebar {
     const app = appId ? this.registry.getApp(appId) : null;
     const layout = appId ? this.registry.getLayout(appId) : null;
     const currentView = appId ? `/app/${appId}` : '/';
+
+    if (mode === 'edit' && app?.runtimeKind === 'react-v1') {
+      try {
+        await this.handleEditRequest(text, history, appId, null);
+      } finally {
+        this.pendingPhase.set(null);
+        this.activity.set('');
+        this.isSending.set(false);
+      }
+      return;
+    }
 
     this.activity.set(appId ? 'Thinking about current app...' : 'Analyzing intent...');
     this.setPending(this.initialPendingPhase(text, mode));
@@ -773,6 +793,7 @@ ${RUNTIME_SYSTEM_PROMPT}
     try {
       this.activity.set('Building app...');
       this.setPending('solving');
+      this.buildLogVisible.set(true);
       await this.appBuilder.buildFromContext();
       await this.streamAssistantMessage('Built a new app from your request.');
     } catch (error: unknown) {
@@ -819,6 +840,23 @@ Additional constraint for this call:
     appId: string | null,
     currentLayout: UINode | null,
   ): Promise<void> {
+    if (appId && this.registry.getApp(appId)?.runtimeKind === 'react-v1') {
+      this.activity.set('Updating app code...');
+      this.setPending('solving');
+      try {
+        if (/\b(?:restore|roll\s*back|rollback|revert)\b.*\b(?:previous|last|prior)\b.*\bversion\b/i.test(userText)) {
+          await this.registry.restorePreviousCodeVersion(appId);
+          await this.streamAssistantMessage('Restored the previous app version. Your saved records are still here.');
+        } else {
+          this.buildLogVisible.set(true);
+          await this.appBuilder.updateCodeApp(appId, userText);
+          await this.streamAssistantMessage('Updated the app. Your saved records are still here.');
+        }
+      } catch (error: unknown) {
+        await this.streamAssistantMessage(error instanceof Error ? error.message : 'App update failed. The previous version is still active.');
+      }
+      return;
+    }
     if (!appId || !currentLayout) {
       await this.streamAssistantMessage(
         'No open app to edit. Ask me to build a new app, or open one and request edits.',

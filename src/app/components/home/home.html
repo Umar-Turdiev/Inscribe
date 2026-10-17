@@ -1,7 +1,15 @@
 <section class="home" [class.has-focus]="focusedCard() !== null" [class.is-arranging]="ui.arranging()">
-  <div class="home-heading">
+  <div class="home-heading pinned-top-fade">
     <span class="brand-name">Inscribe</span>
   </div>
+
+  @if (buildBanner()) {
+    <button class="build-banner" type="button" (click)="openBuild()">
+      <span>{{ builder.status().phase === 'done' ? 'App ready' : builder.status().phase === 'error' ? 'Build needs attention' : 'App building' }}</span>
+      <small>{{ builder.status().message }}</small>
+      <b aria-hidden="true">›</b>
+    </button>
+  }
 
   <div class="widget-grid">
     @for (card of cards(); track card.id) {

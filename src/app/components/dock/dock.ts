@@ -80,15 +80,18 @@ export class Dock {
       return next;
     });
 
-    window.setTimeout(() => {
-      this.registry.deleteApp(app.id);
-      this.removingIds.update((current) => {
-        const next = new Set(current);
-        next.delete(app.id);
-        return next;
-      });
-      if (this.router.url === `/app/${app.id}`) {
-        void this.router.navigate(['/']);
+    window.setTimeout(async () => {
+      try {
+        await this.registry.deleteApp(app.id);
+        if (this.router.url === `/app/${app.id}`) void this.router.navigate(['/']);
+      } catch {
+        window.alert('Could not remove this app. Please try again.');
+      } finally {
+        this.removingIds.update((current) => {
+          const next = new Set(current);
+          next.delete(app.id);
+          return next;
+        });
       }
     }, 240);
   }

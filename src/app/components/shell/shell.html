@@ -38,7 +38,7 @@
       }
     </div>
     <button class="build-source" type="button" [disabled]="!canBuild()" (click)="buildApp()">{{ isBuilding() ? 'Building…' : 'Build micro-app' }}</button>
-    @if (buildStatus().phase === 'error') { <p class="source-error" role="alert">{{ buildStatus().message }}</p> }
+    @if (isBuilding() || buildStatus().phase === 'error') { <app-build-activity /> }
   </section>
 
   <nav class="bottom-bar" [class.assistant-open]="ui.assistantOpen()" [class.sources-open]="ui.sourcesOpen()" [attr.inert]="ui.sourcesOpen() ? '' : null" aria-label="Main controls">

@@ -1,3 +1,4 @@
+import { Component, Input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
 import { of } from 'rxjs';
@@ -6,11 +7,23 @@ import { ContextService } from '../../services/core/context';
 import { GeminiService } from '../../services/core/gemini';
 import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
 import { Sidebar } from './sidebar';
+import { BuildActivity } from '../build-activity/build-activity';
+
+@Component({ selector: 'app-thinking-orb', template: '' })
+class StubThinkingOrb {
+  @Input() state: unknown;
+}
 
 describe('Sidebar task modes', () => {
   const existingLayout = { type: 'stack' as const, children: [] };
   let gemini: { generateText: ReturnType<typeof vi.fn> };
-  let builder: { buildFromContext: ReturnType<typeof vi.fn> };
+  let builder: {
+    buildFromContext: ReturnType<typeof vi.fn>;
+    status: ReturnType<typeof signal<{ phase: 'idle' | 'building' | 'done' | 'error'; message: string }>>;
+    events: ReturnType<typeof signal<any[]>>;
+    elapsedMs: ReturnType<typeof signal<number>>;
+    debug: ReturnType<typeof signal<{ generationAttempts: number }>>;
+  };
   let registry: {
     getApp: ReturnType<typeof vi.fn>;
     getLayout: ReturnType<typeof vi.fn>;
@@ -21,7 +34,13 @@ describe('Sidebar task modes', () => {
 
   beforeEach(async () => {
     gemini = { generateText: vi.fn() };
-    builder = { buildFromContext: vi.fn().mockResolvedValue(undefined) };
+    builder = {
+      buildFromContext: vi.fn().mockResolvedValue(undefined),
+      status: signal({ phase: 'idle' as const, message: '' }),
+      events: signal([]),
+      elapsedMs: signal(0),
+      debug: signal({ generationAttempts: 0 }),
+    };
     registry = {
       getApp: vi.fn().mockReturnValue({ id: 'existing', title: 'Original' }),
       getLayout: vi.fn().mockReturnValue(existingLayout),
@@ -38,7 +57,7 @@ describe('Sidebar task modes', () => {
         { provide: MicroAppRegistryService, useValue: registry },
         { provide: ContextService, useValue: context },
       ],
-    }).compileComponents();
+    }).overrideComponent(Sidebar, { set: { imports: [BuildActivity, StubThinkingOrb] } }).compileComponents();
   });
 
   it('builds a new app without editing the open app', async () => {
@@ -80,5 +99,21 @@ describe('Sidebar task modes', () => {
     expect(builder.buildFromContext).not.toHaveBeenCalled();
     expect(context.addIntent).not.toHaveBeenCalled();
     expect(sidebar.messages().at(-1)?.text).toContain('Ask mode only answers questions');
+  });
+
+  it('keeps the thinking indicator above build activity during a build', () => {
+    const fixture = TestBed.createComponent(Sidebar);
+    const sidebar = fixture.componentInstance as any;
+    builder.status.set({ phase: 'building', message: 'Checking TypeScript' });
+    builder.events.set([{ id: 1, elapsedMs: 0, kind: 'info', label: 'Starting a new app' }]);
+    sidebar.pendingPhase.set('solving');
+    sidebar.buildLogVisible.set(true);
+    fixture.detectChanges();
+
+    const pane = fixture.nativeElement.querySelector('.messages') as HTMLElement;
+    expect(pane.querySelector('app-thinking-orb')).not.toBeNull();
+    expect(pane.querySelector('app-build-activity')).not.toBeNull();
+    expect(pane.querySelector('app-thinking-orb')!.compareDocumentPosition(
+      pane.querySelector('app-build-activity')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

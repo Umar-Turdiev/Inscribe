@@ -1,11 +1,15 @@
 import { TestBed } from '@angular/core/testing';
 import { App } from './app';
 import { MobileUiService } from './services/core/mobile-ui';
+import { Router, provideRouter } from '@angular/router';
+import { routes } from './app.routes';
+import { AppBuilderService } from './services/core/app-builder';
 
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
+      providers: [provideRouter(routes)],
     }).compileComponents();
   });
 
@@ -51,5 +55,26 @@ describe('App', () => {
     await fixture.whenStable();
     expect(workspace.hasAttribute('inert')).toBe(false);
     await vi.waitFor(() => expect(document.activeElement).toBe(opener));
+  });
+
+  it('keeps chat open while navigating to the building app', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const ui = TestBed.inject(MobileUiService);
+    const router = TestBed.inject(Router);
+    const builder = TestBed.inject(AppBuilderService);
+    builder.pendingAppId.set('app-building');
+    builder.status.set({ phase: 'building', message: 'Checking TypeScript' });
+    ui.openAssistant();
+    fixture.detectChanges();
+    await router.navigateByUrl('/app/app-building');
+    fixture.detectChanges();
+    await fixture.whenStable();
+
+    expect(ui.assistantOpen()).toBe(true);
+    expect(fixture.nativeElement.querySelector('app-micro-app-host')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.app-heading button')).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('.bottom-bar [aria-label="Back to widgets"]')).toHaveLength(1);
+    expect(fixture.nativeElement.querySelector('.workspace').hasAttribute('inert')).toBe(true);
   });
 });

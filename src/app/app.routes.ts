@@ -1,4 +1,5 @@
 import { Routes } from '@angular/router';
+import { isDevMode } from '@angular/core';
 import { Home } from './components/home/home';
 import { MicroAppHost } from './components/micro-apps/micro-app-host/micro-app-host';
 import { UiRuntimeTestPage } from './components/ui-runtime/test-page/ui-runtime-test-page';
@@ -15,6 +16,11 @@ export const routes: Routes = [
   {
     path: 'runtime-lab',
     component: UiRuntimeTestPage,
+  },
+  {
+    path: 'code-runtime-lab',
+    canMatch: [() => isDevMode()],
+    loadComponent: () => import('./testing/code-runtime-lab').then((module) => module.CodeRuntimeLab),
   },
   {
     path: '**',

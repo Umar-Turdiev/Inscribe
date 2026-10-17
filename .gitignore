@@ -44,3 +44,4 @@ Thumbs.db
 
 # Local API credentials
 /src/environments/environment.ts
+/public/micro-app-toolchain/

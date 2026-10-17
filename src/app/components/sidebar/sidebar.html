@@ -16,6 +16,9 @@
         <span>{{ pendingLabelFor(phase) }}</span>
       </article>
     }
+    @if (buildLogVisible()) {
+      <app-build-activity />
+    }
   </section>
 
   <section class="composer">

@@ -6,10 +6,11 @@ import { Sidebar } from '../sidebar/sidebar';
 import { AppBuilderService } from '../../services/core/app-builder';
 import { ContextService } from '../../services/core/context';
 import { MobileUiService } from '../../services/core/mobile-ui';
+import { BuildActivity } from '../build-activity/build-activity';
 
 @Component({
   selector: 'app-shell',
-  imports: [Sidebar, RouterOutlet],
+  imports: [Sidebar, RouterOutlet, BuildActivity],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
 })
@@ -162,7 +163,7 @@ export class Shell {
     } catch (error: unknown) {
       this.appBuilder.status.set({
         phase: 'error',
-        message: error instanceof Error ? error.message : 'Could not build the app.',
+        message: 'Build stopped. See the activity log for the cause.',
       });
     } finally {
       this.isBuilding.set(false);
@@ -183,7 +184,13 @@ export class Shell {
   }
 
   private syncRoute(): void {
-    this.isRuntime.set(this.currentAppId() !== null);
+    const currentId = this.currentAppId();
+    this.isRuntime.set(currentId !== null);
+    if (currentId && this.appBuilder.status().phase === 'building' && currentId === this.appBuilder.pendingAppId()) {
+      this.ui.arranging.set(false);
+      this.ui.scopedAppId.set(currentId);
+      return;
+    }
     this.ui.closeAssistant();
     this.ui.closeSources();
     this.ui.arranging.set(false);
