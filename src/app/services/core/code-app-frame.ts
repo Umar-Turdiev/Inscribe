@@ -1,4 +1,5 @@
 import { CodeAppArtifact } from '../../models/code-app';
+import { EXTENDED_CONTROLS_BOOTSTRAP, EXTENDED_CONTROLS_STYLE } from './code-app-controls';
 
 /** Shared by the sandbox theme and its control-library swatches. */
 export const CODE_APP_ACCENTS = {
@@ -114,7 +115,9 @@ const BOOTSTRAP = `
         String(date.getDate()).padStart(2, '0')].join('-');
     },
   });
+  ${EXTENDED_CONTROLS_BOOTSTRAP}
   window.UI = Object.freeze({
+    ...extendedUI,
     Page: ({ children, className, style }) => React.createElement('main', {
       className: 'inscribe-page ' + (className || ''), style,
     }, children),
@@ -178,8 +181,9 @@ ${Object.entries(CODE_APP_ACCENTS).map(([tone, color]) => `:root[data-tone=${ton
 .inscribe-input:focus{outline:2px solid var(--inscribe-accent);outline-offset:2px}
 .inscribe-input[aria-invalid=true]{outline:1px solid #ee9aa9;outline-offset:2px;background:color-mix(in srgb,#ee9aa9 6%,#25262b)}
 .inscribe-input[aria-invalid=true]:focus{outline-color:#ee9aa9}
-.inscribe-input:read-only:not(:disabled){background:#1d1e23;color:#c1c3cc}
+input.inscribe-input:read-only:not(:disabled),textarea.inscribe-input:read-only:not(:disabled){background:#1d1e23;color:#c1c3cc}
 .inscribe-input:disabled{opacity:.45;cursor:not-allowed;background:#1b1c20;box-shadow:none}
+${EXTENDED_CONTROLS_STYLE}
 :focus-visible{outline:2px solid var(--inscribe-accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.inscribe-button:enabled:active{transform:none}}`;
 

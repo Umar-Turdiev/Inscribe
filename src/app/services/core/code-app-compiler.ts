@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { EXTENDED_CONTROLS_TYPES } from './code-app-controls';
 import type * as TypeScript from 'typescript';
 
 const TOOLCHAIN = '/micro-app-toolchain/';
@@ -15,7 +16,7 @@ declare namespace React {
   type FormEvent<T = any> = { currentTarget: T; preventDefault(): void };
   type KeyboardEvent<T = any> = { currentTarget: T; key: string; preventDefault(): void };
   type PointerEvent<T = any> = { currentTarget: T; pointerId: number; preventDefault(): void };
-  namespace JSX { interface IntrinsicElements { [name: string]: any; } interface Element {} }
+  namespace JSX { interface IntrinsicElements { [name: string]: any; } interface IntrinsicAttributes { key?: string | number; } interface Element {} }
   function createElement(type: any, props?: any, ...children: any[]): any;
   function useState<T>(initial: T | (() => T)): [T, (next: T | ((previous: T) => T)) => void];
   function useState<T = undefined>(): [T | undefined, (next: T | undefined | ((previous: T | undefined) => T | undefined)) => void];
@@ -25,7 +26,7 @@ declare namespace React {
   function useReducer<S, A>(reducer: (state: S, action: A) => S, initial: S): [S, (action: A) => void];
   function useRef<T>(initial: T): { current: T };
 }
-declare namespace JSX { interface IntrinsicElements { [name: string]: any; } interface Element {} }
+declare namespace JSX { interface IntrinsicElements { [name: string]: any; } interface IntrinsicAttributes { key?: string | number; } interface Element {} }
 type AppValue = string | number | boolean;
 type AppRecord<T = Record<string, AppValue>> = {
   id: string; collection: string; value: T; updatedAt: number
@@ -37,6 +38,7 @@ declare const sdk: {
   todayLocal(): string;
 };
 declare const UI: {
+${EXTENDED_CONTROLS_TYPES}
   Page: (props: { children?: any; className?: string; style?: Record<string, any> }) => any;
   Section: (props: { title?: string; children?: any; className?: string; style?: Record<string, any> }) => any;
   Card: (props: { title?: string; children?: any; className?: string; style?: Record<string, any> }) => any;

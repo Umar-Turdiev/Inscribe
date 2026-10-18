@@ -135,11 +135,16 @@ widget:{caption,tone:"teal"|"violet"|"rose"|"orange"|"blue"|"neutral",surface:"s
 actions:[{id:"open",label:"Open app",presentation:"open-app"}]}.
 Use only app-owned record collections. Declare every field used by sdk.put. On edits, keep the exact existing collections and field schemas; migrations are not supported yet.
 The source is one TSX file without imports or exports. Define function App() and return JSX.
-Globals: React.useState/useEffect/useMemo/useRef, React.Fragment, UI.Page, UI.Section, UI.Card, UI.Stack, UI.Button, UI.Input,
+Globals: React.useState/useEffect/useMemo/useRef, React.Fragment, UI.Page, UI.Section, UI.Card, UI.Stack, UI.Button, UI.Input, UI.Textarea, UI.Select, UI.Slider, UI.Checkbox, UI.Radio, UI.Switch, UI.Tabs, UI.Progress, UI.ProgressRing, UI.Chart,
 sdk.list<T>(collection):Promise<AppRecord<T>[]>, sdk.put<T>(collection,value,id?):Promise<AppRecord<T>>,
 sdk.remove(collection,id):Promise<void>, sdk.todayLocal():string (local YYYY-MM-DD). AppRecord has id, collection, value, updatedAt.
 UI.Button accepts onClick, disabled, loading, type, variant, size, className, aria-pressed, aria-expanded, aria-controls. loading shows a spinner, announces busy, and disables repeat presses. Use aria-pressed for toggle actions. UI.Card accepts title, className.
 UI.Stack accepts gap (number or CSS string) and className. UI.Input accepts id, value, onChange, onBlur, onFocus, placeholder, type, required, disabled, readOnly, className, aria-label, aria-invalid, aria-describedby. Link validation feedback using aria-describedby and mark errors with aria-invalid. Keep a visible field label.
+UI.Textarea accepts the same form props plus rows. UI.Select accepts options:[{value,label,disabled?}], value, onChange(event), placeholder, required, disabled, and field accessibility props. UI.Slider accepts numeric min, max, step, value, onChange(event), disabled, aria-label, aria-valuetext.
+UI.Checkbox and UI.Switch accept label, checked, onChange(event), disabled. UI.Radio also requires name and value; use the same name for one radio group. Read e.target.checked for booleans and Number(e.target.value) for sliders.
+UI.Tabs accepts items:[{value,label,content?,disabled?}], value, onChange(value), aria-label, and disabled. It renders linked tab panels and handles arrow keys, Home, and End. UI.Progress accepts value (omit for indeterminate), max, and label.
+UI.ProgressRing displays one value against a goal, such as battery level or water intake. It accepts value, max (default 100), label, unit, optional valueText, size, and strokeWidth. Without unit the center shows a percentage; with unit it shows the actual amount, including amounts above the goal, while the arc caps at 100%. Use this for single-goal progress, not a multi-segment donut chart.
+UI.Chart accepts data:[{label,value:number}], type:"bar"|"line"|"donut", label, height, unit, and optional onSelect(item). It supports responsive sizing, keyboard inspection, a data table, and empty data. Use real app data; do not invent chart values.
 Shared controls already provide press, pointer-hover, focus, disabled, and reduced-motion feedback. Preserve those states when adding custom CSS.
 Prefer UI.Page and UI.Section for page structure. Use UI.Card only when a contained surface helps the task. UI.Button variant="primary" is for the main action; other actions should be quieter.
 The host calls Inscribe.mount(App) after compiling; do not call mount yourself.
