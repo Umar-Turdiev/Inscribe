@@ -31,7 +31,7 @@ describe('Sidebar task modes', () => {
     debug: ReturnType<typeof signal<{ generationAttempts: number }>>;
   };
   let registry: {
-    apps: ReturnType<typeof signal<Array<{ id: string; title: string }>>>;
+    apps: ReturnType<typeof signal<Array<{ id: string; title: string; runtimeKind?: 'react-v1' | 'legacy-ui' }>>>;
     getApp: ReturnType<typeof vi.fn>;
     getLayout: ReturnType<typeof vi.fn>;
     updateAppLayout: ReturnType<typeof vi.fn>;
@@ -113,19 +113,20 @@ describe('Sidebar task modes', () => {
     await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
     expect(gemini.generateText.mock.calls[0][0].prompt).toContain('Current view: /');
     expect(gemini.generateText.mock.calls[0][0].prompt).toContain('None; viewing Home');
-    expect(builder.updateCodeApp).toHaveBeenCalledWith('existing', expect.stringContaining('Update only the home widget.'), expect.any(String));
+    expect(builder.updateCodeApp).toHaveBeenCalledWith('existing', 'Make that percentage bigger', expect.any(String), 'widget');
     expect(sidebar.editingContextLabel()).toBe('Coin Toss · Widget');
   });
 
   it('allows Edit mode to continue the widget subject from Home', async () => {
     router.url = '/'; registry.getApp.mockReturnValue({ id: 'existing', title: 'Coin Toss', runtimeKind: 'react-v1' });
     TestBed.inject(MobileUiService).rememberApp('existing', 'widget');
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ mode: 'app_update', appId: 'existing', target: 'widget', message: 'Updating' })));
     const fixture = TestBed.createComponent(Sidebar); fixture.detectChanges();
     const sidebar = fixture.componentInstance as any; vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
     sidebar.composerMode.set('edit'); sidebar.draft.set('Make it bigger'); sidebar.send();
     await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
-    expect(builder.updateCodeApp.mock.calls[0][1]).toContain('Update only the home widget.');
-    expect(gemini.generateText).not.toHaveBeenCalled();
+    expect(builder.updateCodeApp.mock.calls[0][3]).toBe('widget');
+    expect(gemini.generateText).toHaveBeenCalledOnce();
   });
 
   it('switches to an explicitly named known app rather than the remembered widget', async () => {
@@ -150,6 +151,98 @@ describe('Sidebar task modes', () => {
     await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
     expect(builder.updateCodeApp).not.toHaveBeenCalled();
     expect(sidebar.messages().at(-1).text).toContain('Which app');
+  });
+
+  function targetFixture() {
+    registry.apps.set([
+      { id: 'existing', title: 'Coin Toss', runtimeKind: 'react-v1' },
+      { id: 'budget', title: 'Weekly Budget', runtimeKind: 'react-v1' },
+      { id: 'water', title: 'Water Tally', runtimeKind: 'react-v1' },
+    ]);
+    registry.getApp.mockImplementation((id: string) => registry.apps().find(app => app.id === id));
+    const fixture = TestBed.createComponent(Sidebar); fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any;
+    vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    return { fixture, sidebar, ui: TestBed.inject(MobileUiService) };
+  }
+
+  it('puts Add file first, lists all apps and lets the user pick a widget without losing the draft', () => {
+    const { fixture, sidebar, ui } = targetFixture();
+    sidebar.draft.set('Keep this draft'); sidebar.toggleModeMenu(); fixture.detectChanges();
+    const menu = fixture.nativeElement.querySelector('.mode-menu') as HTMLElement;
+    expect(menu.querySelector('button')?.textContent?.trim()).toBe('Add file');
+    expect([...menu.querySelectorAll('.app-target strong')].map(node => node.textContent)).toEqual(['Coin Toss', 'Weekly Budget', 'Water Tally']);
+    (menu.querySelector('[aria-label="Edit Weekly Budget widget"]') as HTMLButtonElement).click(); fixture.detectChanges();
+    expect(sidebar.editingContextLabel()).toBe('Weekly Budget · Widget');
+    expect(sidebar.draft()).toBe('Keep this draft'); expect(sidebar.modeMenuOpen()).toBe(false);
+    expect(ui.scopedAppId()).toBe('budget');
+    ui.closeAssistant(); ui.openAssistant();
+    expect(sidebar.editingContextLabel()).toBe('Weekly Budget · Widget');
+    expect(builder.updateCodeApp).not.toHaveBeenCalled();
+    sidebar.isSending.set(true); sidebar.selectAppTarget('water', 'app');
+    expect(ui.editingSubject()?.appId).toBe('budget');
+  });
+
+  it('keeps a deliberate widget selection when the router guesses the on-screen app for a vague follow-up', async () => {
+    const { sidebar } = targetFixture(); sidebar.selectAppTarget('budget', 'widget');
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ mode: 'app_update', appId: 'existing', target: 'app', reference: 'this app', message: 'Updating' })));
+    sidebar.draft.set('Make this bigger'); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(builder.updateCodeApp).toHaveBeenCalledWith('budget', 'Make this bigger', expect.any(String), 'widget');
+  });
+
+  it('lets a new explicit app name override the selection and a stale router answer', async () => {
+    const { sidebar, ui } = targetFixture(); sidebar.selectAppTarget('budget', 'widget');
+    sidebar.messages.set([{ id: 'old', role: 'user', text: 'Keep the budget lime', appId: 'budget', surface: 'widget' }]);
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ mode: 'app_update', appId: 'budget', target: 'widget', message: 'Updating' })));
+    sidebar.draft.set('Make the Water Tally app white'); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(builder.updateCodeApp).toHaveBeenCalledWith('water', 'Make the Water Tally app white', expect.not.stringContaining('budget lime'), 'app');
+    expect(ui.editingSubject()).toMatchObject({ appId: 'water', surface: 'app' });
+    expect(sidebar.messages().find((item: any) => item.text === 'Make the Water Tally app white')).toMatchObject({ appId: 'water', surface: 'app' });
+  });
+
+  it('switches a named context without building or navigating, even when classified as chat', async () => {
+    const { sidebar, ui } = targetFixture(); sidebar.selectAppTarget('water', 'app');
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ mode: 'chat', message: 'Sure' })));
+    sidebar.draft.set('Switch to Budget widget'); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(ui.editingSubject()).toMatchObject({ appId: 'budget', surface: 'widget' });
+    expect(sidebar.messages().at(-1).text).toContain('Weekly Budget widget');
+    expect(router.url).toBe('/app/existing');
+    expect(builder.updateCodeApp).not.toHaveBeenCalled(); expect(builder.buildFromContext).not.toHaveBeenCalled();
+  });
+
+  it('accepts a semantic target switch grounded in the current message', async () => {
+    const { sidebar, ui } = targetFixture(); sidebar.selectAppTarget('water', 'widget');
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ mode: 'context_switch', appId: 'budget', target: 'app', reference: 'the finance app', message: 'Selected it' })));
+    sidebar.draft.set('Switch to the finance app'); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(ui.editingSubject()).toMatchObject({ appId: 'budget', surface: 'app' });
+    expect(builder.updateCodeApp).not.toHaveBeenCalled();
+  });
+
+  it('continues the subject of a named-app discussion on a later vague edit', async () => {
+    const { sidebar, ui } = targetFixture(); sidebar.selectAppTarget('budget', 'widget');
+    gemini.generateText.mockReturnValueOnce(of(JSON.stringify({ mode: 'chat', appId: 'water', target: 'app', message: 'Water Tally tracks your cups.' })))
+      .mockReturnValueOnce(of(JSON.stringify({ mode: 'app_update', appId: 'existing', target: 'app', message: 'Updating' })));
+    sidebar.draft.set('What does Water Tally do?'); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(ui.editingSubject()).toMatchObject({ appId: 'water', surface: 'app' });
+    sidebar.draft.set('Make its counter bigger'); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(builder.updateCodeApp.mock.calls[0][0]).toBe('water');
+  });
+
+  it('does not mistake a comparison or the destination of a rename for a new target', async () => {
+    const { sidebar } = targetFixture(); sidebar.selectAppTarget('water', 'app');
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ mode: 'app_update', appId: 'budget', target: 'app', message: 'Updating' })));
+    sidebar.draft.set('Rename this app to Weekly Budget'); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(builder.updateCodeApp.mock.calls[0][0]).toBe('water');
+    sidebar.draft.set('Make Budget look like the Coin Toss widget'); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(builder.updateCodeApp.mock.calls[1]).toEqual(['budget', 'Make Budget look like the Coin Toss widget', expect.any(String), 'app']);
   });
 
   it('starts a coin toss game from a clear request without requiring the word app', async () => {
@@ -305,6 +398,7 @@ describe('Sidebar task modes', () => {
 
   it('passes recent theme and contrast context to a follow-up edit', async () => {
     registry.getApp.mockReturnValue({ id: 'existing', title: 'Budget', runtimeKind: 'react-v1' });
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ mode: 'app_update', appId: 'existing', target: 'app', message: 'Updating contrast' })));
     const fixture = TestBed.createComponent(Sidebar);
     fixture.detectChanges();
     const sidebar = fixture.componentInstance as any;
@@ -322,7 +416,7 @@ describe('Sidebar task modes', () => {
     expect(builder.updateCodeApp).toHaveBeenCalledOnce();
     expect(builder.updateCodeApp.mock.calls[0][2]).toContain('white mode');
     expect(builder.updateCodeApp.mock.calls[0][2]).toContain('black on grey');
-    expect(gemini.generateText).not.toHaveBeenCalled();
+    expect(gemini.generateText).toHaveBeenCalledOnce();
   });
 
   it('renders conversational paragraphs as separate bubbles and keeps one assistant history turn', async () => {

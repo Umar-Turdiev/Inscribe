@@ -127,7 +127,7 @@ export class Shell {
       this.ui.closeAssistant();
       return;
     }
-    this.ui.openAssistant(this.currentAppId() ?? this.ui.scopedAppId());
+    this.ui.openAssistant();
   }
 
   protected onSourcesButton(): void {

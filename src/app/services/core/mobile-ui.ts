@@ -25,11 +25,13 @@ export class MobileUiService {
   rememberApp(appId: string, surface: EditingSurface): void {
     const value = { appId, surface, updatedAt: Date.now() };
     this.editingSubject.set(value);
+    this.scopedAppId.set(appId);
     try { sessionStorage.setItem(SUBJECT_KEY, JSON.stringify(value)); } catch { /* Memory context still works. */ }
   }
 
   clearEditingSubject(): void {
     this.editingSubject.set(null);
+    this.scopedAppId.set(null);
     try { sessionStorage.removeItem(SUBJECT_KEY); } catch { /* Storage may be unavailable. */ }
   }
 

@@ -40,6 +40,7 @@
     <div class="input-wrap" [class.is-sending]="isWorking()">
       <span class="composer-pulse" [appMonoPulse]="isWorking()" [pulseVisible]="assistantOpen()" aria-hidden="true"><span data-beam-bloom></span></span>
       <textarea
+        #composerInput
         cdkTextareaAutosize
         [cdkAutosizeMinRows]="2"
         [cdkAutosizeMaxRows]="6"
@@ -53,10 +54,10 @@
       ></textarea>
       <div class="composer-actions">
         <input #attachmentInput type="file" multiple (change)="onFilePicked($event)" />
-        <button type="button" class="composer-action mode-trigger" aria-label="Choose task or add files" [attr.aria-expanded]="modeMenuOpen()" (click)="toggleModeMenu()">
+        <button type="button" class="composer-action mode-trigger" aria-label="Choose app or add file" [attr.aria-expanded]="modeMenuOpen()" [disabled]="isWorking()" (click)="toggleModeMenu()">
           <span aria-hidden="true">@</span>
         </button>
-        @if (editingContextLabel(); as label) { <span class="composer-context" aria-label="Conversation context">{{ label }}</span> }
+        @if (editingContextLabel(); as label) { <button type="button" class="composer-context" [attr.aria-label]="'Change editing target: ' + label" [attr.aria-expanded]="modeMenuOpen()" [disabled]="isWorking()" (click)="toggleModeMenu()">{{ label }}</button> }
         <button type="button" class="composer-action send-btn" [class.stop-btn]="isWorking()" [attr.aria-label]="isWorking() ? 'Stop response' : 'Send message'" (click)="isWorking() ? stop() : send()" [disabled]="isWorking() ? isSaving() : !draft().trim()">
           @if (isWorking()) {
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none" /></svg>
@@ -66,23 +67,21 @@
         </button>
       </div>
       @if (modeMenuOpen()) {
-        <div class="mode-menu" role="group" aria-label="Choose task or add files" (keydown.escape)="closeModeMenu($event)">
-          @for (option of modeOptions; track option.value) {
-            <button
-              type="button"
-              [class.selected]="composerMode() === option.value"
-              [attr.aria-pressed]="composerMode() === option.value"
-              [disabled]="option.value === 'edit' && !canEditCurrentApp()"
-              (click)="selectMode(option.value)"
-            >
-              <strong>{{ option.label }}</strong>
-              <small>{{ option.detail }}</small>
-            </button>
-          }
-          <button type="button" class="file-option" (click)="chooseFiles(attachmentInput)" [disabled]="isSending()">
-            <strong>Add files</strong>
-            <small>Attach a source</small>
+        <div class="mode-menu" role="group" aria-label="Choose app or add file" (keydown.escape)="closeModeMenu($event)">
+          <button type="button" class="file-option" (click)="chooseFiles(attachmentInput)" [disabled]="isWorking()">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 12 5-5a3 3 0 0 1 4 4l-7 7a5 5 0 0 1-7-7l8-8" /></svg>
+            <strong>Add file</strong>
           </button>
+          @for (app of targetApps(); track app.id) {
+            <div class="app-option" [attr.aria-label]="app.title + ' editing target'">
+              <button type="button" class="app-target" [class.selected]="targetIsSelected(app.id, 'app')" [attr.aria-pressed]="targetIsSelected(app.id, 'app')" [attr.aria-label]="'Edit ' + app.title + ' app'" [disabled]="isWorking()" (click)="selectAppTarget(app.id, 'app')">
+                <strong>{{ app.title }}</strong><small>App</small>
+              </button>
+              <button type="button" class="widget-target" [class.selected]="targetIsSelected(app.id, 'widget')" [attr.aria-pressed]="targetIsSelected(app.id, 'widget')" [attr.aria-label]="'Edit ' + app.title + ' widget'" [disabled]="isWorking() || app.runtimeKind !== 'react-v1'" (click)="selectAppTarget(app.id, 'widget')">Widget</button>
+            </div>
+          } @empty {
+            <p class="no-apps">Your apps will appear here.</p>
+          }
         </div>
       }
     </div>

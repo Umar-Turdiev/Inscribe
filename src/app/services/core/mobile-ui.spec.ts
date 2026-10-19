@@ -11,7 +11,10 @@ describe('remembered editing subject', () => {
   it('switches subjects for an explicitly selected different app and supports a fresh build', () => {
     const ui = new MobileUiService(); ui.rememberApp('coin', 'widget'); ui.openAssistant('budget');
     expect(ui.editingSubject()).toMatchObject({ appId: 'budget', surface: 'app' });
+    expect(ui.scopedAppId()).toBe('budget');
+    ui.rememberApp('water', 'widget'); expect(ui.scopedAppId()).toBe('water');
     ui.clearEditingSubject(); expect(new MobileUiService().editingSubject()).toBeNull();
+    expect(ui.scopedAppId()).toBeNull();
   });
   it('ignores expired or malformed remembered data', () => {
     sessionStorage.setItem('inscribe.chat.editing-subject', JSON.stringify({ appId: 'coin', surface: 'widget', updatedAt: Date.now() - 5 * 60 * 60 * 1000 }));

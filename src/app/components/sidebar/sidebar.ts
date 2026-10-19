@@ -11,6 +11,7 @@ import { RUNTIME_SYSTEM_PROMPT } from '../../services/core/runtime-system-prompt
 import { AppBuilderService } from '../../services/core/app-builder';
 import { EditingSurface, MobileUiService } from '../../services/core/mobile-ui';
 import { isWidgetOnlyRequest } from '../../services/core/widget-contract';
+import { ChatSurface, explicitChatSurface, groundedTargetReference, namedChatTarget, isTargetSelectionRequest } from '../../services/core/chat-target';
 import { ThinkingOrbComponent, ThinkingOrbState } from '../thinking-orb/thinking-orb';
 import { BuildActivity } from '../build-activity/build-activity';
 import { MonoPulse } from './mono-pulse';
@@ -21,6 +22,8 @@ interface ChatMessage {
   role: 'user' | 'assistant';
   text: string;
   isSummary?: boolean;
+  appId?: string;
+  surface?: ChatSurface;
 }
 
 interface IntakeResponse {
@@ -30,11 +33,12 @@ interface IntakeResponse {
 }
 
 interface RoutedAssistantResponse {
-  mode: 'chat' | 'intake_follow_up' | 'intake_summary' | 'app_update';
+  mode: 'chat' | 'intake_follow_up' | 'intake_summary' | 'app_update' | 'context_switch';
   message: string;
   summary?: string;
   appId?: string;
   target?: 'app' | 'widget' | 'both';
+  reference?: string;
 }
 
 interface EditAgentResponse {
@@ -84,7 +88,8 @@ You must decide intent type and return STRICT JSON only:
 {"mode":"intake_follow_up","message":"..."}
 {"mode":"intake_summary","message":"...","summary":"..."}
 {"mode":"app_update","message":"..."}
-For app_update include appId (an exact known app ID) and target ("app", "widget", or "both").
+{"mode":"context_switch","message":"...","appId":"...","target":"app"|"widget"}
+For app_update and context_switch include appId (an exact known app ID) and target ("app", "widget", or "both").
 
 Mode rules:
 - Use "chat" for normal Q&A or clarification that does not require saving app JSON.
@@ -92,8 +97,13 @@ Mode rules:
 - Capability questions such as "can you make games?" are chat. A specific request such as "can you make a coin toss game where I pick heads or tails?" is a build request.
 - Use "intake_follow_up" on lobby only when requirements are truly missing.
 - Use "intake_summary" when the user asks for a new app, game, or tool and requirements are clear enough. This mode starts a real build, including when another app is open. The user does not have to say the word "app".
-- Resolve short follow-ups such as "build it", "make that", and "go ahead" from the conversation and prepared requirements. For a new app idea, return intake_summary with the complete requirements; never app_update when there is no open app.
-- Use "app_update" when the user asks to modify a known app or its widget, including from Home. Resolve appId from an explicitly named known app, current app, selected widget or remembered editing subject, in that order. Never invent an ID.
+- Resolve short follow-ups such as "build it", "make that", and "go ahead" from the conversation and prepared requirements. For a new app idea, return intake_summary with the complete requirements; never app_update when no existing editing target can be resolved.
+- Use "app_update" when the user asks to modify a known app or its widget, including from Home. Resolve the target from the CURRENT user message first, then the explicitly selected @ menu target, then the recent discussion subject, then the app on screen as a fallback. A remembered app is a default, never a lock. Never invent an ID.
+- Use context_switch when the user only selects an existing app/widget, for example "switch to Budget", "let's edit Water Tally instead" or a bare known app name. Change the conversation target without building, revising or navigating. If they also specify a concrete change, use app_update on the newly named app instead.
+- An explicit app or widget mention in the current request supersedes an older menu selection, screen location and conversation. "Make Budget white" targets Budget even if Coin Toss is selected or open. "Edit the app, not its widget" switches to app. Names in comparisons ("make Budget look like Coin Toss") are references, not edit targets. A new-app request still creates a new app, never edits an existing one merely because a name matches.
+- Renaming an app to a known title does not select the existing app with that title. Resolve the source app before the word "to", or use the selected target for "rename this app". For viewing questions use the actual screen; for editing-target questions use the selected subject.
+- Recent discussion entries identify which app each prior turn belonged to. Do not apply another app's old requirements to the current target. Ask one short clarification when multiple existing apps genuinely match a reference.
+- Vague follow-ups keep the selected app AND surface, even when a different app is on screen. To switch by a semantic reference such as "the finance app" or "the previous app", include reference containing those exact identifying words from the CURRENT user message. Do not quote old history or use vague phrases such as "it", "this app" or "that widget" as a reason to switch apps. For a named-app discussion, include appId and target so the next follow-up continues that subject.
 - A user can edit a widget inside its app, go Home to inspect it, and say "make the percentage bigger" or "move that under it". Continue editing that remembered widget; do not ask them to open the app again. When Home shows the recently edited widget, vague visual follow-ups target the widget. Preserve a remembered widget target while discussing that app unless the user explicitly switches to the full app.
 - Distinguish the actual screen location from the editing subject. On Home, do not claim the user is viewing the full app. Ask one concise clarification only when the subject is genuinely ambiguous. An explicitly named app overrides the remembered one.
 - Questions like "why did you...", "what happened...", "what app is this...", or "explain..." are ALWAYS "chat" unless the user explicitly asks to change/update/edit.
@@ -171,19 +181,16 @@ export class Sidebar {
   private readonly appBuilder = inject(AppBuilderService);
   private readonly mobileUi = inject(MobileUiService);
   @ViewChild('messagesPane') private messagesPane?: ElementRef<HTMLElement>;
+  @ViewChild('composerInput') private composerInput?: ElementRef<HTMLTextAreaElement>;
   private followUpCount = 0;
   private turnController: AbortController | null = null;
+  private turnSubject: { appId: string; surface: ChatSurface } | null = null;
+  private turnMessageId: string | null = null;
 
   protected readonly draft = signal('');
   protected readonly composerMode = signal<ComposerMode>('auto');
   protected readonly modeMenuOpen = signal(false);
-  protected readonly modeOptions: Array<{ value: ComposerMode; label: string; detail: string }> = [
-    { value: 'auto', label: 'Auto', detail: 'Let Inscribe decide' },
-    { value: 'ask', label: 'Ask', detail: 'Get an answer' },
-    { value: 'build', label: 'Build', detail: 'Make a micro-app' },
-    { value: 'edit', label: 'Edit', detail: 'Change the app or widget' },
-    { value: 'task', label: 'Task', detail: 'Work through a task' },
-  ];
+  protected readonly targetApps = this.registry.apps;
   protected readonly isSending = signal(false);
   protected readonly buildLogVisible = signal(false);
   protected readonly buildDetailsOpen = signal(false);
@@ -233,16 +240,19 @@ export class Sidebar {
     this.modeMenuOpen.update((open) => !open);
   }
 
-  protected selectMode(mode: ComposerMode): void {
-    if (mode === 'edit' && !this.currentAppId()) {
-      return;
-    }
-    this.composerMode.set(mode);
+  protected selectAppTarget(appId: string, surface: EditingSurface): void {
+    const app = this.registry.apps().find(item => item.id === appId);
+    if (this.isWorking() || !app || surface === 'widget' && app.runtimeKind !== 'react-v1') return;
+    this.mobileUi.rememberApp(appId, surface);
+    this.composerMode.set('auto');
+    this.error.set('');
     this.modeMenuOpen.set(false);
+    this.composerInput?.nativeElement.focus();
   }
 
-  protected canEditCurrentApp(): boolean {
-    return this.currentAppId() !== null;
+  protected targetIsSelected(appId: string, surface: EditingSurface): boolean {
+    const id = this.currentAppId(), subject = this.mobileUi.editingSubject();
+    return id === appId && (subject?.appId === id ? subject.surface : 'app') === surface;
   }
 
   protected composerPlaceholder(): string {
@@ -293,16 +303,15 @@ export class Sidebar {
     }
 
     const mode = isExplanationOnlyRequest(text) ? 'ask' : this.composerMode();
-    if (mode === 'edit' && !this.currentAppId()) {
-      this.error.set('Open a micro-app before choosing Edit.');
-      return;
-    }
-
+    const id = this.currentAppId();
+    this.turnSubject = id ? { appId: id, surface: this.mobileUi.editingSubject()?.surface ?? 'app' } : null;
     this.draft.set('');
+    this.modeMenuOpen.set(false);
     this.error.set('');
     this.buildLogVisible.set(false);
     this.buildDetailsOpen.set(false);
     this.pushMessage('user', text);
+    this.turnMessageId = this.messages().at(-1)?.id ?? null;
     this.scrollToBottom();
     this.isSending.set(true);
     this.turnController = new AbortController();
@@ -388,6 +397,7 @@ export class Sidebar {
 
   private async handleBuildTurn(text: string, history: GeminiTurn[]): Promise<void> {
     this.mobileUi.clearEditingSubject();
+    this.clearTurnTarget();
     this.activity.set('Planning a new app...');
     this.setPending('planning');
     try {
@@ -437,19 +447,9 @@ export class Sidebar {
     const layout = appId ? this.registry.getLayout(appId) : null;
     const currentView = this.router.url;
     const remembered = this.mobileUi.editingSubject();
-
-    if (mode === 'edit' && app?.runtimeKind === 'react-v1') {
-      try {
-        await this.handleEditRequest(text, history, appId, null, isWidgetOnlyRequest(text) ? 'widget' :
-          this.router.url === '/' && remembered?.appId === appId ? remembered.surface : undefined);
-      } finally {
-        this.pendingPhase.set(null);
-        this.activity.set('');
-        this.isSending.set(false);
-        this.turnController = null;
-      }
-      return;
-    }
+    const screenId = this.screenAppId();
+    const screenApp = screenId ? this.registry.getApp(screenId) : null;
+    const named = namedChatTarget(text, this.registry.apps());
 
     this.activity.set(appId ? 'Thinking about current app...' : 'Analyzing intent...');
     this.setPending(this.initialPendingPhase(text, mode));
@@ -457,10 +457,12 @@ export class Sidebar {
     const inferredDateHint = this.buildInferredDateHint(text);
     const prompt = `
 Current view: ${currentView}
-Current full app on screen: ${this.router.url.startsWith('/app/') ? app?.title ?? 'N/A' : 'None; viewing Home'}
-Resolved editing subject: ${app ? `${app.title} (${app.id}), runtime ${app.runtimeKind ?? 'legacy-ui'}` : 'None'}
+Current full app on screen: ${screenApp ? `${screenApp.title} (${screenApp.id})` : 'None; viewing Home'}
+Selected editing target (default only, current-message targets override it): ${app ? `${app.title} (${app.id}), runtime ${app.runtimeKind ?? 'legacy-ui'}` : 'None'}
+Explicit current-message app reference: ${named ? JSON.stringify(named) : 'None uniquely matched; resolve from user language and discussion'}
 Remembered subject: ${remembered && this.registry.getApp(remembered.appId) ? JSON.stringify(remembered) : 'None'}
 Known apps (only these IDs may be selected): ${JSON.stringify(this.registry.apps().map(item => ({ id: item.id, title: item.title, runtime: item.runtimeKind ?? 'legacy-ui' })))}
+Recent discussion subjects: ${JSON.stringify(this.messages().filter(item => item.appId).slice(-8).map(item => ({ appId: item.appId, target: item.surface, role: item.role, text: item.text.slice(0, 350) })))}
 Latest prepared app requirements (use conversation to resolve the current request):
 ${this.latestIntent() ?? 'None'}
 User message:
@@ -482,8 +484,9 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
         history,
         systemInstruction: ROUTER_SYSTEM_PROMPT,
         responseSchema: { type: 'OBJECT', properties: {
-          mode: { type: 'STRING', enum: ['chat', 'intake_follow_up', 'intake_summary', 'app_update'] }, message: { type: 'STRING' },
-          summary: { type: 'STRING' }, appId: { type: 'STRING' }, target: { type: 'STRING', enum: ['app', 'widget', 'both'] },
+          mode: { type: 'STRING', enum: ['chat', 'intake_follow_up', 'intake_summary', 'app_update', 'context_switch'] }, message: { type: 'STRING' },
+          summary: { type: 'STRING' }, appId: { type: 'STRING', ...(this.registry.apps().length ? { enum: this.registry.apps().map(item => item.id) } : {}) }, target: { type: 'STRING', enum: ['app', 'widget', 'both'] },
+          reference: { type: 'STRING', description: 'Exact target-identifying words from the current message, e.g. the finance app. Empty for vague follow-ups.' },
         }, required: ['mode', 'message'] },
         temperature: 0.2,
         topP: 0.9,
@@ -501,12 +504,13 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
         return;
       }
 
-      if (mode === 'edit' && routed.mode !== 'chat' && routed.mode !== 'app_update') {
+      if (mode === 'edit' && !['chat', 'app_update', 'context_switch'].includes(routed.mode)) {
         await this.streamAssistantMessage('Edit mode changes the open app. Choose Build to make a new one.');
         return;
       }
 
       if (routed.mode === 'intake_follow_up') {
+        this.clearTurnTarget();
         await this.streamAssistantMessage(routed.message);
         if (this.followUpCount >= 1) {
           await this.forceSummaryFromHistory();
@@ -517,6 +521,7 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
       }
 
       if (routed.mode === 'intake_summary') {
+        this.clearTurnTarget();
         await this.streamAssistantMessage(routed.message);
         if (!routed.summary) {
           await this.streamAssistantMessage('Summary was missing. Please retry.');
@@ -529,14 +534,25 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
         return;
       }
 
-      if (routed.mode === 'chat') {
+      if (routed.mode === 'chat' && !(named && isTargetSelectionRequest(text) && mode !== 'ask')) {
+        if (named && !/\b(?:viewing|looking at|on (?:my|the) screen)\b/i.test(text)) {
+          const surface = named.surface ?? (remembered?.appId === named.appId ? remembered.surface : routed.target ?? 'app');
+          this.bindTurnTarget(named.appId, surface);
+          this.mobileUi.rememberApp(named.appId, surface === 'widget' ? 'widget' : 'app');
+        }
         await this.streamAssistantMessage(routed.message);
         return;
       }
 
-      if (routed.mode === 'app_update') {
-        const targetId = routed.appId ?? appId;
-        if (routed.appId && !this.registry.apps().some(item => item.id === routed.appId)) {
+      if (routed.mode === 'app_update' || routed.mode === 'context_switch' || routed.mode === 'chat' && named && isTargetSelectionRequest(text) && mode !== 'ask') {
+        const renamingCurrent = !named && /\brename\b|\bchange\b.*\b(?:name|title)\b/i.test(text);
+        const grounded = groundedTargetReference(routed.reference, text);
+        if (!named && routed.appId && !this.registry.apps().some(item => item.id === routed.appId)) {
+          await this.streamAssistantMessage('Which app do you want to change? I could not match that app to your saved apps.');
+          return;
+        }
+        const targetId = named?.appId ?? (renamingCurrent || appId && !grounded ? appId : routed.appId ?? appId);
+        if (targetId && !this.registry.apps().some(item => item.id === targetId)) {
           await this.streamAssistantMessage('Which app do you want to change? I could not match that app to your saved apps.');
           return;
         }
@@ -550,13 +566,23 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
             return;
           }
           await this.streamAssistantMessage(
-            'No open app to edit. Ask me to build a new app, or open one and request edits.',
+            'Which app or widget should I change? Choose it from @ or name it here.',
           );
           return;
         }
-        const followWidget = this.router.url === '/' && remembered?.appId === targetId && remembered.surface === 'widget' && !/\bapp\b/i.test(text);
-        const surface = followWidget ? 'widget' : routed.target ?? (isWidgetOnlyRequest(text) ? 'widget' :
-          this.router.url === '/' && remembered?.appId === targetId ? remembered.surface : undefined);
+        const explicitSurface = named?.surface ?? explicitChatSurface(text);
+        const sameSubject = remembered?.appId === targetId;
+        const surface = explicitSurface ?? (sameSubject && !grounded ? remembered.surface : routed.target) ?? 'app';
+        if (surface !== 'app' && this.registry.getApp(targetId)?.runtimeKind !== 'react-v1') {
+          await this.streamAssistantMessage('That app supports app editing only. Choose its App target.');
+          return;
+        }
+        this.bindTurnTarget(targetId, surface);
+        if (routed.mode === 'context_switch' || routed.mode === 'chat') {
+          this.mobileUi.rememberApp(targetId, surface === 'widget' ? 'widget' : 'app');
+          await this.streamAssistantMessage(`Now targeting ${this.registry.getApp(targetId)?.title} ${surface === 'both' ? 'app and widget' : surface}. What would you like to change?`);
+          return;
+        }
         await this.handleEditRequest(text, history, targetId, targetId === appId ? layout : this.registry.getLayout(targetId), surface);
       }
     } catch (err: unknown) {
@@ -585,6 +611,7 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
       role,
       text,
       isSummary,
+      ...(this.turnSubject ?? {}),
     };
     this.messages.update((current) => [...current, message]);
   }
@@ -718,7 +745,7 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
         mode !== 'chat' &&
         mode !== 'intake_follow_up' &&
         mode !== 'intake_summary' &&
-        mode !== 'app_update'
+        mode !== 'app_update' && mode !== 'context_switch'
       ) {
         return null;
       }
@@ -726,12 +753,14 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
         return null;
       }
       if (parsed['appId'] !== undefined && typeof parsed['appId'] !== 'string' ||
+          parsed['reference'] !== undefined && typeof parsed['reference'] !== 'string' ||
           parsed['target'] !== undefined && !['app', 'widget', 'both'].includes(String(parsed['target']))) return null;
       return {
         mode,
         message,
         summary: parsed['summary'] as string | undefined,
         appId: typeof parsed['appId'] === 'string' ? parsed['appId'] : undefined,
+        reference: typeof parsed['reference'] === 'string' ? parsed['reference'].slice(0, 160) : undefined,
         target: ['app', 'widget', 'both'].includes(String(parsed['target'])) ? parsed['target'] as 'app' | 'widget' | 'both' : undefined,
       };
     };
@@ -820,9 +849,24 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
   }
 
   private currentAppId(): string | null {
+    return [this.mobileUi.editingSubject()?.appId, this.mobileUi.scopedAppId(), this.screenAppId()]
+      .find(id => !!id && !!this.registry.getApp(id)) ?? null;
+  }
+
+  private screenAppId(): string | null {
     const match = this.router.url.match(/^\/app\/([^/?#]+)/);
-    const id = match ? decodeURIComponent(match[1]) : this.mobileUi.scopedAppId() ?? this.mobileUi.editingSubject()?.appId;
-    return id && this.registry.getApp(id) ? id : null;
+    return match ? decodeURIComponent(match[1]) : null;
+  }
+
+  private bindTurnTarget(appId: string, surface: ChatSurface): void {
+    this.turnSubject = { appId, surface };
+    this.messages.update(items => items.map(item => item.id === this.turnMessageId ? { ...item, appId, surface } : item));
+  }
+
+  private clearTurnTarget(): void {
+    this.turnSubject = null;
+    this.messages.update(items => items.map(item => item.id === this.turnMessageId ?
+      { id: item.id, role: item.role, text: item.text, isSummary: item.isSummary } : item));
   }
 
   private buildInferredDateHint(text: string): string {
@@ -983,8 +1027,9 @@ Additional constraint for this call:
     surface?: 'app' | 'widget' | 'both',
   ): Promise<void> {
     if (appId && this.registry.getApp(appId)?.runtimeKind === 'react-v1') {
-      const target: EditingSurface = surface === 'widget' || isWidgetOnlyRequest(userText) ? 'widget' : 'app';
-      this.mobileUi.rememberApp(appId, target);
+      const target: ChatSurface = surface ?? (isWidgetOnlyRequest(userText) ? 'widget' : 'app');
+      this.bindTurnTarget(appId, target);
+      this.mobileUi.rememberApp(appId, target === 'widget' ? 'widget' : 'app');
       this.activity.set('Updating app code...');
       this.setPending('solving');
       try {
@@ -993,9 +1038,9 @@ Additional constraint for this call:
           await this.streamAssistantMessage('Restored the previous app version. Your saved records are still here.');
         } else {
           this.buildLogVisible.set(true);
-          const editContext = history.slice(-6).map((turn) => `${turn.role}: ${turn.text.slice(0, 800)}`).join('\n').slice(-3_200);
-          const editRequest = target === 'widget' && !isWidgetOnlyRequest(userText) ? `Update only the home widget. ${userText}` : userText;
-          await this.appBuilder.updateCodeApp(appId, editRequest, editContext);
+          const turns = this.messages().filter(item => !item.appId || item.appId === appId).slice(-6);
+          const editContext = turns.map(turn => `${turn.role}: ${turn.text.slice(0, 800)}`).join('\n').slice(-3_200);
+          await this.appBuilder.updateCodeApp(appId, userText, editContext, target);
           await this.streamAssistantMessage('Updated the app. Your saved records are still here.');
         }
       } catch (error: unknown) {

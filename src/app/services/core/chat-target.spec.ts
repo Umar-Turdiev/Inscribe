@@ -1,0 +1,40 @@
+import { explicitChatSurface, groundedTargetReference, isTargetSelectionRequest, namedChatTarget } from './chat-target';
+
+describe('current-message editing targets', () => {
+  const apps = [{ id: 'water', title: 'Water Tally' }, { id: 'budget', title: 'Weekly Budget' },
+    { id: 'coin', title: 'Coin Toss' }, { id: 'space', title: 'Space Invaders Arcade' }];
+  it('matches full names and unique familiar short names', () => {
+    expect(namedChatTarget('Make Water Tally widget blue', apps)).toMatchObject({ appId: 'water', surface: 'widget' });
+    expect(namedChatTarget('Make the Budget app white', apps)).toMatchObject({ appId: 'budget', surface: 'app' });
+    expect(namedChatTarget('Switch from Coin Toss to Weekly Budget', apps)?.appId).toBe('budget');
+  });
+  it('keeps visual references and preservation clauses out of target selection', () => {
+    expect(namedChatTarget('Make Budget look like Coin Toss', apps)?.appId).toBe('budget');
+    expect(namedChatTarget('Make it like Water Tally', apps)).toBeNull();
+    expect(namedChatTarget('Make Budget brighter. Keep Water Tally unchanged.', apps)?.appId).toBe('budget');
+    expect(namedChatTarget('Edit Budget instead of Coin Toss', apps)?.appId).toBe('budget');
+  });
+  it('does not treat a new title as an app selection', () => {
+    expect(namedChatTarget('Rename this app to Weekly Budget', apps)).toBeNull();
+    expect(namedChatTarget('Rename Coin Toss to Weekly Budget', apps)?.appId).toBe('coin');
+  });
+  it('does not choose ambiguous aliases or common layout words', () => {
+    expect(namedChatTarget('Make more space around it', apps)).toBeNull();
+    expect(namedChatTarget('Edit the budget', [...apps, { id: 'budget-2', title: 'Monthly Budget' }])).toBeNull();
+    expect(namedChatTarget('Add water as an expense', apps)).toBeNull();
+  });
+  it('distinguishes app and widget references and context-only switches', () => {
+    expect(explicitChatSurface('Edit the app, not the widget')).toBe('app');
+    expect(explicitChatSurface('Edit the widget, not the app')).toBe('widget');
+    expect(explicitChatSurface('Make the app look like the other widget')).toBe('app');
+    expect(isTargetSelectionRequest('Switch to Budget')).toBe(true);
+    expect(isTargetSelectionRequest('Switch to Budget and make it white')).toBe(false);
+  });
+  it('requires a current-message identifying reference for semantic switches', () => {
+    expect(groundedTargetReference('the finance app', 'Make the finance app white')).toBe(true);
+    expect(groundedTargetReference('the previous app', 'Go back to the previous app')).toBe(true);
+    expect(groundedTargetReference('this app', 'Make this app white')).toBe(false);
+    expect(groundedTargetReference('the finance app', 'Make that white')).toBe(false);
+    expect(groundedTargetReference('Water Tally widget', 'Make it like Water Tally widget')).toBe(false);
+  });
+});
