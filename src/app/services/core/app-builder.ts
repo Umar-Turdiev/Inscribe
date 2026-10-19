@@ -319,19 +319,25 @@ export class AppBuilderService {
     }
   }
 
-  async updateCodeApp(appId: string, request: string, conversation = ''): Promise<void> {
+  async updateCodeApp(appId: string, request: string, conversation = '', target?: 'app' | 'widget' | 'both'): Promise<void> {
     this.beginRun('Updating the app', appId);
     try {
       const previous = await waitCancellable(this.registry.getCodeArtifact(appId), this.runController?.signal);
       if (!previous) throw new Error('Current working app is unavailable.');
       await this.copyPreviewRecords(appId, previous.manifest);
-      const views: AppSurface[] = isWidgetOnlyRequest(request) ? ['widget'] :
+      const views: AppSurface[] = target === 'app' ? ['app'] : target === 'widget' ? ['widget'] : target === 'both' ? ['app', 'widget'] : isWidgetOnlyRequest(request) ? ['widget'] :
         /\bboth\b|\bapp and (?:the )?widget\b/i.test(request) ? ['app', 'widget'] : ['app'];
       this.stage('Capturing the current view');
       this.visualContext = await this.captureViews(previous, views.length === 1 && views[0] === 'widget' && !previous.hasWidget ? ['app'] : views);
       const before = this.visualContext;
-      const candidate = await this.editAndCheck(previous, request, conversation);
+      const candidate = await this.editAndCheck(previous, request, conversation, target);
       const artifact = await this.reviewVisuals(candidate, request, before, views);
+      if (target === 'app' && previous.hasWidget) {
+        if (widgetStyles(artifact.css) !== widgetStyles(previous.css) ||
+            artifact.source !== previous.source && await this.compiler.widgetSource(artifact.source) !== await this.compiler.widgetSource(previous.source)) {
+          throw new Error('This app-only edit changed its widget. The saved app and widget were kept.');
+        }
+      }
       this.stage('Saving the update');
       this.saving.set(true);
       await this.registry.installCodeVersion(appId, artifact);
@@ -543,11 +549,13 @@ export class AppBuilderService {
     await this.store.copyAppRecords(appId, previewId, manifest);
   }
 
-  private async editAndCheck(previous: CodeAppArtifact, request: string, conversation: string): Promise<CodeAppArtifact> {
-    if (isWidgetOnlyRequest(request)) return this.editWidget(previous, request, conversation);
+  private async editAndCheck(previous: CodeAppArtifact, request: string, conversation: string, target?: 'app' | 'widget' | 'both'): Promise<CodeAppArtifact> {
+    if (target === 'widget' || !target && isWidgetOnlyRequest(request)) return this.editWidget(previous, request, conversation);
+    const scope = target === 'app' ? 'Edit the full app only. Preserve function Widget() and every .home-widget style. Widget mentions can be visual references, not the editing target.' :
+      target === 'both' ? 'The user selected both the full app and its widget.' : '';
     const requestedVisualChanges = requestsLayoutOrTypography(request);
     const colorOnlyTheme = isThemeModeRequest(request) && isVisualEditRequest(request) && !requestedVisualChanges;
-    if (isExplicitRedesign(request) || colorOnlyTheme) return this.editVisualStyle(previous, request, conversation);
+    if (isExplicitRedesign(request) || colorOnlyTheme) return this.editVisualStyle(previous, request, conversation, scope);
     const cssOnly = isVisualEditRequest(request) && !requestedVisualChanges && !/\bwidget\b/i.test(request);
     const allowMetadata = /\b(rename|title|description|app name)\b/i.test(request);
     let candidate: UnpackedPackage = { manifest: previous.manifest, source: previous.source, css: previous.css };
@@ -556,7 +564,7 @@ export class AppBuilderService {
       this.stage(attempt ? 'Repairing the requested edit' : 'Changing only the requested parts');
       try {
         candidate = await this.patchCandidate(candidate,
-          `User request: ${request}\nPreserve all unrelated UI, styling, behavior, and data.\n` +
+          `User request: ${request}\n${scope}\nPreserve all unrelated UI, styling, behavior, and data.\n` +
           `Recent conversation (resolve references only; do not reapply earlier completed changes):\n${conversation.slice(-3_200) || 'None'}${errorDetail ? `\nPrevious edit failed: ${errorDetail}` : ''}`,
           cssOnly, attempt > 0 && !errorDetail.includes('output budget'), allowMetadata, attempt ? 12_288 : 8_192);
         const manifest = validateManifest(candidate.manifest);
@@ -620,7 +628,7 @@ export class AppBuilderService {
     throw new Error(`Could not finish this widget. The saved app and records were kept. ${lastError}`);
   }
 
-  private async editVisualStyle(previous: CodeAppArtifact, request: string, conversation: string): Promise<CodeAppArtifact> {
+  private async editVisualStyle(previous: CodeAppArtifact, request: string, conversation: string, scope = ''): Promise<CodeAppArtifact> {
     const broadRedesign = isExplicitRedesign(request);
     const themeOnly = isThemeModeRequest(request) && !broadRedesign;
     const markerAt = previous.css.indexOf(VISUAL_EDIT_START);
@@ -636,7 +644,7 @@ export class AppBuilderService {
           systemInstruction: (broadRedesign
             ? 'You are restyling an existing mobile React app without changing its TSX or behavior. Return only a CSS override, no prose or markdown. It will be appended after the current CSS, so change existing selectors without repeating unchanged rules. Use at most 12 focused rules. Make the requested visual direction clearly visible throughout the app, including controls and empty states. Keep mobile readability and touch targets. Do not use @import, url(), external assets, or network resources. Keep the override under 7,000 characters.'
             : 'You are changing only the color theme of an existing mobile React app. Return the smallest CSS override, no prose or markdown. It is appended after the existing CSS. Preserve the exact layout, spacing, typography, sizes, shapes, animation, controls, and behavior. Only change color-related properties and theme variables. Include legible text on all surfaces, buttons, textboxes, selects, placeholders, and focus/disabled states. Use the existing selectors and theme variables. Do not add a global reset or universal selector. Do not use @import, url(), external assets, or network resources. Keep the override under 3,000 characters.') + `\nFor any new or redesigned UI: ${GENERATED_APP_BORDER_RULE}`,
-          prompt: `Visual request: ${request}\nRecent conversation (resolve references only):\n${conversation.slice(-3_200) || 'None'}\nExisting CSS:\n${previous.css}\nTSX for selector context:\n${previous.source.slice(0, 12_000)}${attempt === 2 ? `\nThe previous response failed: ${lastError instanceof Error ? lastError.message : 'incomplete CSS'}. Return a shorter, complete override that fixes this issue.` : ''}`,
+          prompt: `Visual request: ${request}\n${scope}\nRecent conversation (resolve references only):\n${conversation.slice(-3_200) || 'None'}\nExisting CSS:\n${previous.css}\nTSX for selector context:\n${previous.source.slice(0, 12_000)}${attempt === 2 ? `\nThe previous response failed: ${lastError instanceof Error ? lastError.message : 'incomplete CSS'}. Return a shorter, complete override that fixes this issue.` : ''}`,
           temperature: 0.2, thinkingLevel: 'LOW', maxOutputTokens: attempt === 1 ? 8_192 : 12_288, responseMimeType: 'text/plain',
         });
         const raw = response.text;

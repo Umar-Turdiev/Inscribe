@@ -157,6 +157,43 @@ describe('builder activity', () => {
     expect(gemini.generateText.mock.calls[0][0].prompt).toContain('longest streak');
   });
 
+  it('uses an explicit widget selection for a vague edit without changing the full app', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    const source = REFERENCE_SOURCE + '\nfunction Widget(){return <span className="rate">46%</span>}';
+    const css = '.app{font-size:20px}\n/* INSCRIBE WIDGET STYLE START */\n.home-widget .rate{font-size:40px}\n/* INSCRIBE WIDGET STYLE END */';
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'coin', manifest: REFERENCE_MANIFEST, source, css, javascript: 'saved', diagnostics: [], hasWidget: true });
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ source: [], css: [{ find: 'font-size:40px', replace: 'font-size:64px' }] })));
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+    await builder.updateCodeApp('coin', 'Make that bigger', '', 'widget');
+    const saved = registry.installCodeVersion.mock.calls[0][1];
+    expect(saved.source).toBe(source); expect(saved.css).toContain('.app{font-size:20px}');
+    expect(saved.css).toContain('.home-widget .rate{font-size:64px}');
+    expect(compiler.compile).not.toHaveBeenCalled();
+  });
+
+  it('keeps an explicit app target when the widget is mentioned as a reference', async () => {
+    const { builder, gemini, registry } = setup();
+    const source = REFERENCE_SOURCE + '\nfunction Widget(){return <span>46%</span>}';
+    const css = '.app{color:white}\n/* INSCRIBE WIDGET STYLE START */\n.home-widget{color:lime}\n/* INSCRIBE WIDGET STYLE END */';
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'coin', manifest: REFERENCE_MANIFEST, source, css, javascript: 'saved', diagnostics: [], hasWidget: true });
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ source: [], css: [{ find: '.app{color:white}', replace: '.app{color:lime}' }] })));
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+    await builder.updateCodeApp('coin', 'Make the app text green like the widget', '', 'app');
+    expect(registry.installCodeVersion.mock.calls[0][1].css).toBe(css.replace('.app{color:white}', '.app{color:lime}'));
+    expect(gemini.generateText.mock.calls[0][0].prompt).toContain('Edit the full app only');
+  });
+
+  it('rejects widget styling changes during an app-only edit before saving', async () => {
+    const { builder, gemini, registry } = setup();
+    const source = REFERENCE_SOURCE + '\nfunction Widget(){return <span>46%</span>}';
+    const css = '.app{color:white}\n/* INSCRIBE WIDGET STYLE START */\n.home-widget{color:lime}\n/* INSCRIBE WIDGET STYLE END */';
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'coin', manifest: REFERENCE_MANIFEST, source, css, javascript: 'saved', diagnostics: [], hasWidget: true });
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ source: [], css: [{ find: 'color:lime', replace: 'color:red' }] })));
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+    await expect(builder.updateCodeApp('coin', 'Change the app text color', '', 'app')).rejects.toThrow('app-only edit changed its widget');
+    expect(registry.installCodeVersion).not.toHaveBeenCalled();
+  });
+
   it('aborts the active model subscription without retrying or saving', async () => {
     const { builder, gemini, registry, router } = setup();
     const unsubscribe = vi.fn();

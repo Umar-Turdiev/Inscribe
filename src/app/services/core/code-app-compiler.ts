@@ -61,6 +61,13 @@ export class CodeAppCompiler {
   private librariesPromise: Promise<Record<string, string>> | null = null;
   private reactRuntimePromise: Promise<string> | null = null;
 
+  async widgetSource(source: string): Promise<string | null> {
+    const ts = await this.loadCompiler();
+    const file = ts.createSourceFile('app.tsx', source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX);
+    const declaration = file.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === 'Widget');
+    return declaration ? source.slice(declaration.getStart(file), declaration.end) : null;
+  }
+
   /** Replace only the top-level widget declaration; all other source is retained verbatim. */
   async withWidget(source: string, widget: string): Promise<string> {
     const ts = await this.loadCompiler();
