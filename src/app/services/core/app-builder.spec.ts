@@ -26,6 +26,37 @@ describe('builder activity', () => {
 
   const packageText = JSON.stringify({ manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: '' });
 
+  it('checks the widget separately before saving a generated app', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    gemini.generateText.mockReturnValue(of(packageText));
+    compiler.compile.mockResolvedValue({ javascript: 'code', digest: 'test', diagnostics: [], hasWidget: true });
+    const inspect = vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+    await builder.buildFromContext();
+    expect(inspect).toHaveBeenCalledWith(expect.objectContaining({ hasWidget: true }), true, 'widget');
+    expect(registry.createCodeApp).toHaveBeenCalledWith(expect.objectContaining({ hasWidget: true }));
+    expect(gemini.generateText.mock.calls[0][0].systemInstruction).toContain('function Widget()');
+  });
+
+  it('builds a widget without asking for patches to the full app or changing its manifest', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    const previous = { appId: 'budget', versionId: 'old', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css: '.existing{color:white}', javascript: 'old', diagnostics: [] };
+    registry.getCodeArtifact.mockResolvedValue(previous);
+    const widget = 'function Widget() { return <button>Add</button>; }';
+    const widgetCss = '.home-widget{display:flex}';
+    gemini.generateText.mockReturnValue(of(`${PACKAGE_MARKERS.source}\n${widget}\n${PACKAGE_MARKERS.css}\n${widgetCss}\n${PACKAGE_MARKERS.end}`));
+    (compiler as any).withWidget = vi.fn().mockResolvedValue(REFERENCE_SOURCE + '\n' + widget);
+    compiler.compile.mockResolvedValue({ javascript: 'code', digest: 'test', diagnostics: [], hasWidget: true });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+    await builder.updateCodeApp('budget', 'Add a home widget. Preserve the full app.');
+    expect((compiler as any).withWidget).toHaveBeenCalledWith(REFERENCE_SOURCE, widget);
+    expect(registry.installCodeVersion).toHaveBeenCalledWith('budget', expect.objectContaining({
+      manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE + '\n' + widget,
+      css: expect.stringContaining(previous.css), hasWidget: true,
+    }));
+    expect(gemini.generateText.mock.calls[0][0].responseMimeType).toBe('text/plain');
+  });
+
   it('aborts the active model subscription without retrying or saving', async () => {
     const { builder, gemini, registry, router } = setup();
     const unsubscribe = vi.fn();

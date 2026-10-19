@@ -1,10 +1,13 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, ViewChild, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { CodeAppCompiler } from '../services/core/code-app-compiler';
 import { MicroAppRegistryService } from '../services/core/micro-app-registry';
 import { REFERENCE_CSS, REFERENCE_MANIFEST, REFERENCE_SOURCE } from './reference-code-app';
 import { AppBuilderService } from '../services/core/app-builder';
 import { reviewGeneratedAppDesign } from '../services/core/generated-app-design';
+import { CodeAppStore } from '../services/core/code-app-store';
+import { CodeAppBridge } from '../services/core/code-app-bridge';
+import { codeAppDocument } from '../services/core/code-app-frame';
 
 @Component({
   standalone: true,
@@ -15,15 +18,68 @@ import { reviewGeneratedAppDesign } from '../services/core/generated-app-design'
     <label>Saved app ID <input [value]="appId()" (input)="setAppId($event)" /></label>
     <button type="button" (click)="inspectSaved()" [disabled]="!appId().trim()">Inspect saved app</button>
     <button type="button" (click)="openSaved()" [disabled]="!appId().trim()">Open saved app</button>
-    <p role="status">{{ status() }}</p></main>`,
+    <button type="button" (click)="testWidget()" [disabled]="!appId().trim()">Test widget with isolated records</button>
+    <p role="status">{{ status() }}</p>
+    <div #widgetMount style="width:156px;height:180px;background:#315b61;border-radius:20px;overflow:hidden"></div>
+    @if (snapshot()) { <h2>Isolated test records</h2><pre style="white-space:pre-wrap">{{ snapshot() }}</pre> }
+    @if (savedSource()) { <details><summary>Saved source</summary><pre style="white-space:pre-wrap">{{ savedSource() }}</pre></details> }
+    </main>`,
 })
 export class CodeRuntimeLab {
   private readonly compiler = inject(CodeAppCompiler);
   private readonly registry = inject(MicroAppRegistryService);
   private readonly builder = inject(AppBuilderService);
   private readonly router = inject(Router);
+  private readonly store = inject(CodeAppStore);
+  private readonly bridge = inject(CodeAppBridge);
+  private readonly destroy = inject(DestroyRef);
+  @ViewChild('widgetMount') private widgetMount?: ElementRef<HTMLDivElement>;
+  private testId: string | null = null;
+  private closeTest: (() => void) | null = null;
   readonly status = signal('Ready');
   readonly appId = signal('');
+  readonly snapshot = signal('');
+  readonly savedSource = signal('');
+
+  constructor() {
+    this.destroy.onDestroy(() => { this.closeTest?.(); if (this.testId) void this.store.deleteApp(this.testId); });
+  }
+
+  async testWidget(): Promise<void> {
+    this.status.set('Opening an isolated widget test...');
+    try {
+      this.closeTest?.();
+      if (this.testId) await this.store.deleteApp(this.testId);
+      const artifact = await this.registry.getCodeArtifact(this.appId().trim());
+      if (!artifact?.hasWidget) throw new Error('This saved app has no widget component.');
+      this.savedSource.set(artifact.source);
+      const id = `widget-test-${crypto.randomUUID()}`;
+      this.testId = id;
+      await this.store.copyAppRecords(artifact.appId, id, artifact.manifest);
+      const refresh = async () => {
+        const records = await Promise.all(artifact.manifest.collections.map(async (collection) =>
+          ({ collection: collection.name, records: await this.store.listRecords(id, collection.name) })));
+        if (this.testId === id) this.snapshot.set(JSON.stringify(records, null, 2));
+      };
+      await refresh();
+      const runtime = await this.compiler.getReactRuntime();
+      if (this.destroy.destroyed) { await this.store.deleteApp(id); return; }
+      const frame = document.createElement('iframe');
+      frame.title = 'Isolated widget test';
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.style.cssText = 'width:100%;height:100%;border:0;background:transparent';
+      this.closeTest = this.bridge.attach(frame, id, artifact.manifest, {
+        ready: () => this.status.set('Isolated widget ready. Changes affect disposable test records only.'),
+        changed: () => void refresh(),
+        error: (message) => this.status.set(message),
+        openApp: () => this.status.set('Widget requested its own app. Test records remain isolated.'),
+      });
+      frame.srcdoc = codeAppDocument(artifact, runtime, 'widget');
+      this.widgetMount?.nativeElement.replaceChildren(frame);
+    } catch (error: unknown) {
+      this.status.set(error instanceof Error ? error.message : 'Widget test failed.');
+    }
+  }
 
   setAppId(event: Event): void {
     this.appId.set((event.target as HTMLInputElement).value);

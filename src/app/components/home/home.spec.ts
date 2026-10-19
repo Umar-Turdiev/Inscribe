@@ -79,6 +79,13 @@ describe('generated widget previews', () => {
     expect(home.cards()[0].variant).toBe('timer');
   });
 
+  it('opens a noninteractive widget directly instead of showing the actions drawer', () => {
+    const fixture = TestBed.createComponent(Home); fixture.detectChanges();
+    fixture.nativeElement.querySelector('.widget-preview').click();
+    expect(router.navigate).toHaveBeenCalledWith(['/app', 'app-one']);
+    expect(fixture.nativeElement.querySelector('.quick-drawer')).toBeNull();
+  });
+
   it('offers a way back to an in-progress build from home', () => {
     const builder = TestBed.inject(AppBuilderService) as any;
     builder.status.set({ phase: 'building', message: 'Checking TypeScript' });

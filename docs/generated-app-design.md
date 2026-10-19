@@ -39,6 +39,18 @@ Build activity ends with input/output token totals for all builder calls, includ
 
 The borderless rule is shared by the initial builder, targeted edits, CSS restyling, and design-polish instructions. Review feedback must not suggest adding decorative dividers as a replacement for nested cards.
 
+## Interactive home widgets
+
+Generated sources can define `function Widget()` alongside `function App()`. The TypeScript compiler detects the top-level component, type-checks it with the app, and records `hasWidget` in the artifact. Both views share pure helpers and the same collection schema, but only the chosen component is mounted. Existing artifacts continue to open directly from their summary; their title menu offers Create widget.
+
+The host keeps a compact title/plain open chevron and clips the generated content to a separate iframe inside the card's safe area. Widget layout and CSS are otherwise free within that area. Widget CSS belongs under `.home-widget`; full-app CSS and theme overrides are excluded from widget frames. The `.home-widget` rule can set `--widget-background` and `--widget-foreground` to explicit colors; the host applies those to the entire card and title. The art direction uses strong editorial metrics, intentional flat surfaces and real data graphics inspired by the user's reference widgets. Narrow-screen cards retain enough height for accessible controls. Arrangement makes the content inert so reordering cannot accidentally save data.
+
+Widget-only edits use a separate raw TSX/CSS response. TypeScript's syntax tree replaces only the top-level `Widget` declaration; the rest of the source remains byte-for-byte intact. CSS validation accepts only widget-scoped selectors and widget-prefixed keyframes. Widget styling is kept in its own replaceable marker block, preserving existing full-app CSS. Combined app-and-widget edits still use normal section patches. The development-only runtime lab can copy an existing app's records into an isolated widget session for interaction testing without modifying the user's records.
+
+Widgets use the existing opaque-origin, network-disabled sandbox and host-bound collection permissions. `sdk.view` identifies the view. `sdk.openApp()` can only open the owning app. Background taps open it automatically, while buttons, fields, and custom `[data-widget-interactive]` regions retain their interaction. Widgets with no useful quick action should show a read-only summary. Runtime or integrity failure leaves a working Open app fallback.
+
+`sdk.onRecordsChanged(listener)` returns an unsubscribe function. Subscribe in an effect and reload actual app records after changes. The host notifies only connected sessions belonging to that app after successful writes. Quick actions must use the same field semantics, record IDs, periods, validation and defaults as the full app, with busy/error feedback and no invented values. New builds and edits inspect Widget separately at 128 × 150 pixels, rejecting overflow or controls below 44 × 44 pixels before saving. Previous app versions and records remain intact if a widget fails its checks.
+
 ## Current limits
 
 This does not reproduce Impeccable's full detector, live browser picker, mockup workflow, or visual critique. Inscribe still lacks automatic screenshot review and interaction testing for every generated app. The rendered summary is a limited quality signal from untrusted app code, not a security guarantee. Checks can miss poor composition or flag a deliberate effect; browser inspection and user feedback remain necessary. The design context should evolve from reviewed examples rather than accumulating generic prohibitions.

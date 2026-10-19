@@ -7,6 +7,9 @@ import { MobileUiService } from '../../services/core/mobile-ui';
 import { UiRuntimeStorageService } from '../../services/core/ui-runtime-storage.service';
 import { CodeAppStore } from '../../services/core/code-app-store';
 import { AppBuilderService } from '../../services/core/app-builder';
+import { CodeAppArtifact } from '../../models/code-app';
+import { CodeWidget } from './code-widget';
+import { widgetAppearance } from '../../services/core/widget-contract';
 
 type WidgetTone = 'teal' | 'violet' | 'rose' | 'orange' | 'blue' | 'neutral';
 type WidgetVariant = 'bars' | 'progress' | 'ring' | 'timer' | 'number';
@@ -24,6 +27,8 @@ interface WidgetCard {
   progress: number | null;
   bars: number[];
   actions: string[];
+  artifact?: CodeAppArtifact;
+  appearance?: { background: string; foreground: string };
 }
 
 const EXAMPLES: WidgetCard[] = [
@@ -52,7 +57,7 @@ const EXAMPLES: WidgetCard[] = [
 
 @Component({
   selector: 'app-home',
-  imports: [RouterLink],
+  imports: [RouterLink, CodeWidget],
   templateUrl: './home.html',
   styleUrl: './home.scss',
 })
@@ -72,6 +77,7 @@ export class Home {
   );
   private readonly recordCounts = signal<Record<string, number | null>>({});
   private readonly recordCollections = signal<Record<string, number>>({});
+  private readonly artifacts = signal<Record<string, CodeAppArtifact>>({});
   protected readonly cards = computed(() => {
     this.registry.revision();
     const apps = this.registry.apps();
@@ -97,6 +103,7 @@ export class Home {
       for (const app of this.registry.apps()) {
         if (app.runtimeKind !== 'react-v1') continue;
         void this.registry.getCodeArtifact(app.id).then((artifact) => {
+          if (artifact) this.artifacts.update((items) => ({ ...items, [app.id]: artifact }));
           const collections = artifact?.manifest.collections.length ?? 0;
           this.recordCollections.update((counts) => ({ ...counts, [app.id]: collections }));
           return collections ? this.codeStore.countAppRecords(app.id) : undefined;
@@ -140,14 +147,21 @@ export class Home {
       return;
     }
     if (action === 'Ask Inscribe') {
+      this.closeDrawer();
       this.ui.openAssistant(card.id);
+      return;
+    }
+    if (action === 'Create widget') {
+      this.closeDrawer();
+      this.ui.openAssistant(card.id, 'Add a useful home widget for this app. Show real saved information and include a quick interaction only if it helps. Keep the full app and all its existing data and design unchanged.');
       return;
     }
     if (action === 'Open app') this.openCard(card);
   }
 
   protected actionsFor(card: WidgetCard): string[] {
-    return card.example ? card.actions : ['Open app', 'Ask Inscribe'];
+    return card.example ? card.actions : ['Open app', 'Ask Inscribe',
+      ...(!card.artifact?.hasWidget && card.artifact ? ['Create widget'] : [])];
   }
 
   protected move(card: WidgetCard, direction: -1 | 1): void {
@@ -190,6 +204,8 @@ export class Home {
         caption: count === null ? 'Summary unavailable' : app.widget?.caption || 'Open app',
         tone: this.asTone(app.widget?.tone), solid: app.widget?.surface === 'solid',
         variant: 'number', example: false, progress: null, bars: [], actions: [],
+        artifact: this.artifacts()[app.id],
+        appearance: this.artifacts()[app.id]?.hasWidget ? widgetAppearance(this.artifacts()[app.id].css) : undefined,
       };
     }
     const layout = this.registry.getLayout(app.id);

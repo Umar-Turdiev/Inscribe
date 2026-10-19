@@ -11,6 +11,7 @@ import { CodeAppCompiler } from './code-app-compiler';
 import { CodeAppBridge } from './code-app-bridge';
 import { CodeAppStore } from './code-app-store';
 import { codeAppDocument } from './code-app-frame';
+import { WIDGET_CONTRACT, validateWidgetSummary, isWidgetOnlyRequest, validateWidgetCss } from './widget-contract';
 import { GENERATED_APP_BORDER_RULE, GENERATED_APP_DESIGN_CONTEXT, RenderedUiSummary, reviewGeneratedAppDesign } from './generated-app-design';
 
 export interface BuildStatus {
@@ -59,6 +60,7 @@ Change only the sections needed for the supplied diagnostics or request. Do not 
 Preserve the existing design, controls, game behavior, imports/exports, and record schema unless the request specifically requires a change.
 Preserve the current light or dark theme, colors, typography, and layout except for the properties the current user request explicitly asks to change. Requested font, typeface, layout, spacing, size, or positioning changes are allowed. A combined request can change both colors and typography or layout. A contrast-only fix must only adjust the affected text or control colors; never switch themes or restyle the page to fix a local issue.
 The source defines function App() with React and UI globals, sdk.list/put/remove and sdk.todayLocal(). It cannot import, fetch, use browser storage, or access the parent window.
+${WIDGET_CONTRACT}
 ${GENERATED_APP_BORDER_RULE}
 Keep the combined replacement text under 8,000 characters. If excerpts are insufficient, return {"needsContext":true} instead of guessing.`;
 
@@ -237,7 +239,8 @@ UI.ProgressRing displays one value against a goal, such as battery level or wate
 UI.Chart accepts data:[{label,value:number}], type:"bar"|"line"|"donut", label, height, unit, and optional onSelect(item). It supports responsive sizing, keyboard inspection, a data table, and empty data. Use real app data; do not invent chart values.
 Shared controls already provide press, pointer-hover, focus, disabled, and reduced-motion feedback. Preserve those states when adding custom CSS.
 Prefer UI.Page and UI.Section for page structure. Use UI.Card only when a contained surface helps the task. UI.Button variant="primary" is for the main action; other actions should be quieter.
-The host calls Inscribe.mount(App) after compiling; do not call mount yourself.
+The host mounts App or Widget after compiling; do not call mount yourself.
+${WIDGET_CONTRACT}
 Build actual create/edit/delete flows when records are part of the request. Use functional state updates or reload after writes.
 Use JSON values directly; do not build command strings or parse records by punctuation.
 Handle loading, empty state, invalid input and storage errors. Display failure without erasing user input.
@@ -245,7 +248,7 @@ For date-only fields displayed to the user, use sdk.todayLocal(). Do not derive 
 Use UI kit controls and semantic HTML. The host already shows the app title and back button; avoid duplicating that heading inside the app. Make controls comfortable on phones with no hover-only interactions. CSS only styles inside this app's sandboxed frame.
 For a game, make a small playable version first: real movement, input, collisions, score, and start/restart states. Include visible touch controls as well as keyboard controls. Keep frame-by-frame positions in memory; only durable values such as a high score belong in SDK records. Clean up animation frames and listeners when the component unmounts.
 Never use fetch, network libraries, browser storage, parent/window.top, scripts, imports, external URLs, or secrets.
-The only home action currently supported is Open app. Do not declare fake quick actions.
+The manifest actions array stays Open app only. Real widget controls belong in Widget(), not manifest action declarations.
 Keep source under 20,000 characters and CSS under 4,000 characters. Prefer compact working code over extra features. No extra dependencies.`;
 
 @Injectable({ providedIn: 'root' })
@@ -457,10 +460,11 @@ export class AppBuilderService {
   }
 
   private async editAndCheck(previous: CodeAppArtifact, request: string, conversation: string): Promise<CodeAppArtifact> {
+    if (isWidgetOnlyRequest(request)) return this.editWidget(previous, request);
     const requestedVisualChanges = requestsLayoutOrTypography(request);
     const colorOnlyTheme = isThemeModeRequest(request) && isVisualEditRequest(request) && !requestedVisualChanges;
     if (isExplicitRedesign(request) || colorOnlyTheme) return this.editVisualStyle(previous, request, conversation);
-    const cssOnly = isVisualEditRequest(request) && !requestedVisualChanges;
+    const cssOnly = isVisualEditRequest(request) && !requestedVisualChanges && !/\bwidget\b/i.test(request);
     const allowMetadata = /\b(rename|title|description|app name)\b/i.test(request);
     let candidate: UnpackedPackage = { manifest: previous.manifest, source: previous.source, css: previous.css };
     let errorDetail = '';
@@ -480,6 +484,44 @@ export class AppBuilderService {
       }
     }
     throw new Error(`Could not apply this section edit safely. The saved app, UI, and records were kept. ${errorDetail}`);
+  }
+
+  private async editWidget(previous: CodeAppArtifact, request: string): Promise<CodeAppArtifact> {
+    const start = '/* INSCRIBE WIDGET STYLE START */';
+    const end = '/* INSCRIBE WIDGET STYLE END */';
+    const baseCss = previous.css.replace(/\/\* INSCRIBE WIDGET STYLE START \*\/[\s\S]*?\/\* INSCRIBE WIDGET STYLE END \*\//g, '').trimEnd();
+    let lastError = '';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      this.stage(attempt ? 'Refining the home widget' : 'Building the home widget');
+      try {
+        const response = await this.requestBuilder({
+          mode: 'builder', thinkingLevel: 'LOW', temperature: 0.1, maxOutputTokens: attempt ? 12_288 : 8_192,
+          responseMimeType: 'text/plain',
+          systemInstruction: `You build only the home widget for an existing Inscribe app. ${WIDGET_CONTRACT}\n${GENERATED_APP_BORDER_RULE}\nReturn exactly ${PACKAGE_MARKERS.source} on its own line, then raw TSX defining only function Widget(), then ${PACKAGE_MARKERS.css}, raw scoped CSS, then ${PACKAGE_MARKERS.end}. No JSON, markdown or imports. Put all widget-only helpers inside Widget. Read the existing app for record semantics; it will remain unchanged. Type every event parameter explicitly (for example e: any). Use at most 6,000 TSX characters.`,
+          prompt: `Widget request: ${request}\nRead-only manifest:\n${JSON.stringify(previous.manifest)}\nRead-only full app and current widget:\n${previous.source}\nExisting CSS:\n${previous.css}${lastError ? `\nPrevious widget failed validation: ${lastError}. Return a complete corrected Widget and scoped CSS.` : ''}`,
+        });
+        const raw = response.text.trim();
+        const sourceAt = raw.indexOf(PACKAGE_MARKERS.source);
+        const cssAt = raw.indexOf(PACKAGE_MARKERS.css);
+        const endAt = raw.indexOf(PACKAGE_MARKERS.end);
+        if (response.finishReason === 'MAX_TOKENS' || sourceAt !== 0 || cssAt <= sourceAt || endAt <= cssAt || raw.slice(endAt + PACKAGE_MARKERS.end.length).trim()) {
+          throw new Error('The widget response was incomplete. Return only the requested TSX/CSS sections and end marker.');
+        }
+        const widget = raw.slice(PACKAGE_MARKERS.source.length, cssAt).trim();
+        const widgetCss = raw.slice(cssAt + PACKAGE_MARKERS.css.length, endAt).trim();
+        if (widget.length > 8_000) throw new Error('Keep the widget component under 8,000 characters.');
+        validateWidgetCss(widgetCss);
+        const source = await waitCancellable(this.compiler.withWidget(previous.source, widget), this.runController?.signal);
+        const css = baseCss + `\n${start}\n${widgetCss}\n${end}`;
+        this.record('success', 'Widget code received', 'Only the widget component and its scoped CSS changed; the full app and records were kept.');
+        return await this.checkEditedArtifact(previous, source, css, request);
+      } catch (error: unknown) {
+        if (error instanceof OperationCancelledError || error instanceof GeminiRequestError) throw error;
+        lastError = error instanceof Error ? error.message : 'Widget validation failed.';
+        this.record('error', 'Widget needs repair', lastError);
+      }
+    }
+    throw new Error(`Could not finish this widget. The saved app and records were kept. ${lastError}`);
   }
 
   private async editVisualStyle(previous: CodeAppArtifact, request: string, conversation: string): Promise<CodeAppArtifact> {
@@ -527,14 +569,18 @@ export class AppBuilderService {
     }
     this.stage('Checking the update');
     const compiled = source === previous.source
-      ? { javascript: previous.javascript, digest: previous.digest, diagnostics: previous.diagnostics }
+      ? { javascript: previous.javascript, digest: previous.digest, diagnostics: previous.diagnostics, hasWidget: previous.hasWidget }
       : await waitCancellable(this.compiler.compile(source), this.runController?.signal);
     const artifact: CodeAppArtifact = {
       ...previous, versionId: crypto.randomUUID(), createdAt: Date.now(), source, css,
-      javascript: compiled.javascript, digest: compiled.digest, diagnostics: compiled.diagnostics,
+      javascript: compiled.javascript, digest: compiled.digest, diagnostics: compiled.diagnostics, hasWidget: compiled.hasWidget,
     };
     this.stage('Opening the updated app');
     const rendered = await this.inspectCandidate(artifact, true);
+    if (artifact.hasWidget) {
+      this.stage('Checking the home widget');
+      await this.inspectCandidate(artifact, true, 'widget');
+    }
     artifact.designReview = reviewGeneratedAppDesign(artifact.manifest, source, css, request, rendered);
     this.previewCandidate.set(artifact);
     this.record('success', 'Updated app opened', 'The checked version is visible in your app.');
@@ -619,16 +665,20 @@ export class AppBuilderService {
         const generated = this.validatePackage(previousCandidate!);
         this.stage('Checking TypeScript');
         const result = designFallback && generated.source === designFallback.source
-          ? { javascript: designFallback.javascript, digest: designFallback.digest, diagnostics: designFallback.diagnostics }
+          ? { javascript: designFallback.javascript, digest: designFallback.digest, diagnostics: designFallback.diagnostics, hasWidget: designFallback.hasWidget }
           : await waitCancellable(this.compiler.compile(generated.source), this.runController?.signal);
         this.record('success', 'TypeScript check passed');
         const artifact: CodeAppArtifact = {
           appId, versionId: crypto.randomUUID(), createdAt: Date.now(),
           manifest: generated.manifest, source: generated.source, css: generated.css,
-          javascript: result.javascript, digest: result.digest, diagnostics: result.diagnostics,
+          javascript: result.javascript, digest: result.digest, diagnostics: result.diagnostics, hasWidget: result.hasWidget,
         };
         this.stage('Checking app startup');
         const rendered = await this.inspectCandidate(artifact, true);
+        if (artifact.hasWidget) {
+          this.stage('Checking the home widget');
+          await this.inspectCandidate(artifact, true, 'widget');
+        }
         this.record('success', 'Startup check passed', 'The app opened. Controls and gameplay have not been tested automatically.');
         this.previewCandidate.set(artifact);
         this.stage('Reviewing visual design');
@@ -704,13 +754,14 @@ export class AppBuilderService {
     return { manifest, source: value.source, css: value.css };
   }
 
-  async inspectCandidate(artifact: CodeAppArtifact, logIssues = false): Promise<RenderedUiSummary | null> {
+  async inspectCandidate(artifact: CodeAppArtifact, logIssues = false, view: 'app' | 'widget' = 'app'): Promise<RenderedUiSummary | null> {
     const signal = this.runController?.signal;
     const runtime = await waitCancellable(this.compiler.getReactRuntime(), signal);
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.setAttribute('aria-hidden', 'true');
     frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:375px;height:667px;visibility:hidden';
+    if (view === 'widget') { frame.style.width = '128px'; frame.style.height = '150px'; }
     const testId = `test-${crypto.randomUUID()}`;
     let close: () => void = () => undefined;
     let summary: RenderedUiSummary | null = null;
@@ -740,10 +791,14 @@ export class AppBuilderService {
           uiSummary: (value) => { summary = value; finish(); },
           uiSummaryError: (message) => { summaryError = message; },
         });
-        frame.srcdoc = codeAppDocument(artifact, runtime);
+        frame.srcdoc = codeAppDocument(artifact, runtime, view);
         document.body.append(frame);
       });
       if (summaryError && logIssues) this.record('info', 'Rendered check issue', summaryError);
+      if (view === 'widget') {
+        if (!summary) throw new Error('The home widget did not return a valid startup summary.');
+        validateWidgetSummary(summary);
+      }
       return summary;
     } finally {
       stopListening();
