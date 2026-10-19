@@ -63,7 +63,7 @@ Preserve the current light or dark theme, colors, typography, and layout except 
 The source defines function App() with React and UI globals, sdk.list/put/remove and sdk.todayLocal(). It cannot import, fetch, use browser storage, or access the parent window.
 ${WIDGET_CONTRACT}
 ${GENERATED_APP_BORDER_RULE}
-Keep the combined replacement text under 8,000 characters. If excerpts are insufficient, return {"needsContext":true} instead of guessing.`;
+Each find is limited to 4,000 characters and each replace to 6,000 characters. Keep combined replacement text under 8,000 characters. Split changes into small independent rules or code sections; never replace a long stylesheet or component body in one edit. If excerpts are insufficient, return {"needsContext":true} instead of guessing.`;
 
 class PatchRejectedError extends Error {}
 
@@ -154,9 +154,11 @@ export function applyExactEdits(original: string, edits: ExactEdit[]): string {
   if (!Array.isArray(edits) || edits.length > 12) throw new Error('Too many changes in the edit.');
   let result = original;
   for (const edit of edits) {
-    if (typeof edit?.find !== 'string' || typeof edit?.replace !== 'string' ||
-        !edit.find || edit.find.length > 4_000 || edit.replace.length > 6_000) {
-      throw new Error('An edit has an invalid replacement.');
+    if (typeof edit?.find !== 'string' || typeof edit?.replace !== 'string' || !edit.find) {
+      throw new Error('Each edit needs a nonempty find string and a replace string.');
+    }
+    if (edit.find.length > 4_000 || edit.replace.length > 6_000) {
+      throw new Error(`An edit is too large: find ${edit.find.length}/4,000 characters, replace ${edit.replace.length}/6,000. Split it into smaller independent replacements; do not replace a whole component or stylesheet.`);
     }
     const position = result.indexOf(edit.find);
     if (position < 0 || result.indexOf(edit.find, position + 1) >= 0) {

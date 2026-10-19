@@ -435,6 +435,8 @@ describe('builder activity', () => {
     expect(applyExactEdits('one two three', [{ find: 'two', replace: 'four' }])).toBe('one four three');
     expect(() => applyExactEdits('one one', [{ find: 'one', replace: 'two' }])).toThrow('exactly one');
     expect(() => applyExactEdits('aaaa', [{ find: 'aaa', replace: 'b' }])).toThrow('exactly one');
+    expect(() => applyExactEdits('x'.repeat(4_001), [{ find: 'x'.repeat(4_001), replace: 'small' }])).toThrow('find 4001/4,000');
+    expect(() => applyExactEdits('old', [{ find: 'old', replace: 'x'.repeat(6_001) }])).toThrow('replace 6001/6,000');
   });
 
   it('recognizes a retro redesign as styling and a new control as behavior', () => {
