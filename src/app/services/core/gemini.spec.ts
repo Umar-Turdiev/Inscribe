@@ -13,6 +13,19 @@ describe('Gemini response usage', () => {
     environment.gemini.models = { builder: 'builder', chat: 'chat' };
   });
   afterEach(() => Object.assign(environment.gemini, original));
+  it('sends rendered PNGs as inline image parts alongside the request', async () => {
+    TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
+    const service = TestBed.inject(GeminiService), http = TestBed.inject(HttpTestingController);
+    const response = firstValueFrom(service.generateText({ mode: 'builder', prompt: 'Compare the two views',
+      images: [{ mimeType: 'image/png', data: 'first-image' }, { mimeType: 'image/png', data: 'second-image' }] }));
+    const request = http.expectOne('https://model.test/v1beta/models/builder:generateContent?key=test-key');
+    expect(request.request.body.contents[0].parts).toEqual([
+      { inlineData: { mimeType: 'image/png', data: 'first-image' } },
+      { inlineData: { mimeType: 'image/png', data: 'second-image' } }, { text: 'Compare the two views' },
+    ]);
+    request.flush({ candidates: [{ content: { parts: [{ text: 'Pass' }] } }] });
+    expect(await response).toBe('Pass'); http.verify();
+  });
   it('delivers usage and finish reason to the right request when responses arrive out of order', async () => {
     TestBed.configureTestingModule({ providers: [provideHttpClient(), provideHttpClientTesting()] });
     const service = TestBed.inject(GeminiService);

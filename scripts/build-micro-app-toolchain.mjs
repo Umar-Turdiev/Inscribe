@@ -31,10 +31,11 @@ const versions = {
   reactDom: (await import('react-dom/package.json', { with: { type: 'json' } })).default.version,
   typescript: (await import('typescript/package.json', { with: { type: 'json' } })).default.version,
   esbuild: (await import('esbuild/package.json', { with: { type: 'json' } })).default.version,
+  htmlToImage: (await import('html-to-image/package.json', { with: { type: 'json' } })).default.version,
 };
 await writeFile(join(destination, 'versions.json'), JSON.stringify(versions));
 
-const licenses = await Promise.all(['react', 'react-dom', 'scheduler', 'typescript'].map(async (name) =>
+const licenses = await Promise.all(['react', 'react-dom', 'scheduler', 'typescript', 'html-to-image'].map(async (name) =>
   `${name}\n${await readFile(join('node_modules', name, name === 'typescript' ? 'LICENSE.txt' : 'LICENSE'), 'utf8')}`,
 ));
 await writeFile(join(destination, 'licenses.txt'), licenses.join('\n\n-----\n\n'));

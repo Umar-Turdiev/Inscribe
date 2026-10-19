@@ -25,6 +25,8 @@ describe('widget safe area checks', () => {
     expect(isWidgetStyleRequest('move the percentage above the label in the widget')).toBe(true);
     expect(isWidgetStyleRequest('Make the percentage bigger in the widget. Preserve its longest-streak calculations.')).toBe(true);
     expect(isWidgetStyleRequest('Move the longest streak under the percentage in the widget')).toBe(true);
+    expect(isWidgetStyleRequest('Make the Win rate label 12px in the widget')).toBe(true);
+    expect(isWidgetStyleRequest('Make that label sentence case in the widget')).toBe(true);
     expect(isWidgetStyleRequest('change to the longest streak in the widget')).toBe(false);
     expect(isWidgetStyleRequest('add a button to the widget')).toBe(false);
     expect(WIDGET_CONTRACT).toContain('no fixed internal template or font-size ceiling');
@@ -45,5 +47,6 @@ describe('widget safe area checks', () => {
     expect(widget).not.toContain('.app');
     expect(widgetAppearance(css)).toEqual({ background: '#dfff80', foreground: '#1c201b' });
     expect(widgetAppearance('.home-widget{--widget-background:url(https://example.com/image)}').background).toBe('#1c1e20');
+    expect(widgetStyles('.app{color:white}.home-widget{color:black}')).toBe(widgetStyles('.app{color:red}.extra-app-rule{display:flex}.home-widget{color:black}'));
   });
 });

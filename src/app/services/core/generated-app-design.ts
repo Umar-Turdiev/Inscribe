@@ -29,6 +29,9 @@ export interface RenderedUiSummary {
   controls: Array<{ label: string; width: number; height: number }>;
   unlabeledInputs: number;
   headings: string[];
+  text?: Array<{ text: string; fontSize: number; width: number; height: number }>;
+  screenshot?: { mimeType: 'image/png'; data: string; width: number; height: number };
+  captureError?: string;
 }
 
 export function isRenderedUiSummary(value: unknown): value is RenderedUiSummary {
@@ -37,10 +40,18 @@ export function isRenderedUiSummary(value: unknown): value is RenderedUiSummary 
   return typeof item.viewportWidth === 'number' && Number.isFinite(item.viewportWidth) &&
     (item.viewportHeight === undefined || Number.isFinite(item.viewportHeight)) &&
     (item.contentHeight === undefined || Number.isFinite(item.contentHeight)) &&
+    (item.captureError === undefined || typeof item.captureError === 'string' && item.captureError.length <= 300) &&
+    (item.text === undefined || Array.isArray(item.text) && item.text.length <= 60 && item.text.every((entry) =>
+      !!entry && typeof entry.text === 'string' && entry.text.length <= 120 && Number.isFinite(entry.fontSize) && Number.isFinite(entry.width) && Number.isFinite(entry.height))) &&
+    (item.screenshot === undefined || !!item.screenshot && item.screenshot.mimeType === 'image/png' &&
+      typeof item.screenshot.data === 'string' && item.screenshot.data.length <= 2_000_000 &&
+      /^iVBORw0KGgo[A-Za-z0-9+/=]+$/.test(item.screenshot.data) &&
+      Number.isFinite(item.screenshot.width) && item.screenshot.width > 0 && item.screenshot.width <= 680 &&
+      Number.isFinite(item.screenshot.height) && item.screenshot.height > 0 && item.screenshot.height <= 1400) &&
     typeof item.documentWidth === 'number' && Number.isFinite(item.documentWidth) &&
     typeof item.unlabeledInputs === 'number' && item.unlabeledInputs >= 0 && item.unlabeledInputs <= 100 &&
     Array.isArray(item.controls) && item.controls.length <= 50 &&
-    item.controls.every((control) => typeof control.label === 'string' && control.label.length <= 80 &&
+    item.controls.every((control) => !!control && typeof control.label === 'string' && control.label.length <= 80 &&
       Number.isFinite(control.width) && Number.isFinite(control.height)) &&
     Array.isArray(item.headings) && item.headings.length <= 20 &&
     item.headings.every((heading) => typeof heading === 'string' && heading.length <= 80);

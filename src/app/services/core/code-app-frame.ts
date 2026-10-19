@@ -1,6 +1,6 @@
 import { CodeAppArtifact } from '../../models/code-app';
 import { EXTENDED_CONTROLS_BOOTSTRAP, EXTENDED_CONTROLS_STYLE } from './code-app-controls';
-import { widgetStyles } from './widget-contract';
+import { widgetStyles, widgetAppearance } from './widget-contract';
 
 /** Shared by the sandbox theme and its control-library swatches. */
 export const CODE_APP_ACCENTS = {
@@ -22,6 +22,7 @@ const BOOTSTRAP = `
   'use strict';
   const React = window.InscribeReactRuntime.React;
   const createRoot = window.InscribeReactRuntime.createRoot;
+  const capture = window.InscribeReactRuntime.capture;
   const view = document.documentElement.dataset.view === 'widget' ? 'widget' : 'app';
   const recordListeners = new Set();
   let port = null;
@@ -81,11 +82,40 @@ const BOOTSTRAP = `
     const unlabeledInputs = fields.filter((element) =>
       !element.getAttribute('aria-label') && !element.getAttribute('aria-labelledby') &&
       !(element.labels && element.labels.length) && !element.closest('label')).length;
+    const text = [...mountNode.querySelectorAll('*')].filter((element) => visible(element) && !element.children.length && element.textContent.trim())
+      .slice(0, 60).map((element) => {
+        const rect = element.getBoundingClientRect();
+        return { text: element.textContent.trim().slice(0, 120), fontSize: parseFloat(getComputedStyle(element).fontSize) || 0,
+          width: Math.round(rect.width), height: Math.round(rect.height) };
+      });
     return { viewportWidth: innerWidth, documentWidth: Math.max(document.documentElement.scrollWidth, mountNode.scrollWidth),
       viewportHeight: innerHeight, contentHeight: mountNode.scrollHeight,
+      text,
       controls, unlabeledInputs,
       headings: [...document.querySelectorAll('h1,h2,h3')].filter(visible).slice(0, 20)
         .map((element) => String(element.textContent || '').trim().slice(0, 80)) };
+  }
+  async function inspectRenderedUi() {
+    const summary = summarizeUi();
+    try {
+      if (typeof capture !== 'function') throw new Error('Capture runtime is unavailable.');
+      const width = Math.min(680, Math.ceil(mountNode.getBoundingClientRect().width));
+      const height = Math.min(1400, Math.max(innerHeight, mountNode.scrollHeight));
+      const bodyColor = getComputedStyle(document.body).backgroundColor;
+      const backgroundColor = document.documentElement.dataset.captureBg ||
+        (bodyColor && bodyColor !== 'rgba(0, 0, 0, 0)' && bodyColor !== 'transparent' ? bodyColor : getComputedStyle(document.documentElement).backgroundColor);
+      const png = await Promise.race([
+        capture(mountNode, { width, height, pixelRatio: 1, backgroundColor, skipFonts: true, fontEmbedCSS: '',
+          filter: (node) => !(node instanceof Element) || !['SCRIPT', 'IFRAME', 'LINK'].includes(node.tagName) }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('Visual capture timed out.')), 3500))
+      ]);
+      const data = png.split(',')[1];
+      if (!data || data.length > 2000000) throw new Error('Visual capture exceeded the image limit.');
+      summary.screenshot = { mimeType: 'image/png', data, width, height };
+    } catch (error) {
+      summary.captureError = String(error && error.message || 'Visual capture failed.').slice(0, 300);
+    }
+    port?.postMessage({ kind: 'ui-summary', summary });
   }
   function call(op, payload) {
     return connected.then(() => new Promise((resolve, reject) => {
@@ -180,10 +210,10 @@ const BOOTSTRAP = `
       });
     }
     connected.then(() => requestAnimationFrame(reportFrameSize));
-    connected.then(() => setTimeout(() => {
+    connected.then(() => setTimeout(async () => {
       reportFrameSize();
       if (inspect) {
-        try { port?.postMessage({ kind: 'ui-summary', summary: summarizeUi() }); }
+        try { await inspectRenderedUi(); }
         catch (error) { port?.postMessage({ kind: 'ui-summary-error', message: String(error).slice(0, 300) }); }
       }
     }, 900));
@@ -231,7 +261,8 @@ export function codeAppDocument(artifact: CodeAppArtifact, reactRuntime: string,
   const app = base64(artifact.javascript);
   const tone = ['teal', 'violet', 'rose', 'orange', 'blue'].includes(artifact.manifest.widget.tone)
     ? artifact.manifest.widget.tone : 'neutral';
-  return `<!doctype html><html lang="en" data-view="${view}" data-tone="${tone}" data-css="${css}"><head><meta charset="utf-8">
+  const background = view === 'widget' ? widgetAppearance(artifact.css).background : '';
+  return `<!doctype html><html lang="en" data-view="${view}" data-capture-bg="${background}" data-tone="${tone}" data-css="${css}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; navigate-to 'none'">
 <style>${FRAME_STYLE}</style><style id="app-style"></style>${view === 'widget' ? `<style>html,body{width:100%!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important;background:transparent!important}#root{width:100%;height:100%;min-width:0;overflow:hidden}body{color:#fff;font-size:13px}button,input{min-height:44px}button{cursor:pointer}.home-widget button,.home-widget [role="button"]{border-radius:999px!important}</style>` : ''}</head><body><div id="root"></div>

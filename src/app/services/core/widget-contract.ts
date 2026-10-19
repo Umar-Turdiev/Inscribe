@@ -16,7 +16,7 @@ export function isWidgetStyleRequest(request: string): boolean {
   const active = request.split(/[.;]|\b(?:and|but|while)\b/i)
     .filter((clause) => !/^\s*(?:keep|preserve|retain|leave|do not|don't|dont|without)\b/i.test(clause)).join('. ');
   if (/\b(?:calculate|formula|schema|collection|save|store|track|implement)\b|\b(?:show|use|change|switch|display)\b[^.;]{0,45}\b(?:longest|current|best)[ -]+streak\b|\b(?:add|remove|create)\s+(?:(?:a|the|new)\s+)?(?:button|field|input|metric|feature|interaction)\b/i.test(active)) return false;
-  return /\b(?:bigger|larger|smaller|font|typography|colou?r|background|contrast|spacing|padding|margin|alignment|position|move|reposition|resize|rounded|radius)\b/i.test(active);
+  return /\b(?:bigger|larger|smaller|font|typography|colou?r|background|contrast|spacing|padding|margin|alignment|position|move|reposition|resize|rounded|radius|uppercase|lowercase)\b|\b\d+(?:\.\d+)?(?:px|rem|em)\b|\b(?:sentence|title)\s+case\b/i.test(active);
 }
 
 /** Full-app global selectors and theme overrides must not leak into the home card. */
@@ -34,7 +34,7 @@ export function widgetStyles(css: string): string {
       return nested ? rule.cssText.slice(0, rule.cssText.indexOf('{')) + '{' + nested + '}' : '';
     }
     return '';
-  }).join('\n');
+  }).filter(Boolean).join('\n');
   return collect(sheet.cssRules);
 }
 

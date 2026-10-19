@@ -6,7 +6,7 @@
     </div>
     <button type="button" (click)="copyLog()" aria-label="Copy build activity">{{ copied() ? 'Copied' : 'Copy' }}</button>
   </header>
-  <p class="elapsed">Elapsed {{ elapsed(builder.elapsedMs()) }} · {{ builder.debug().generationAttempts }} attempt{{ builder.debug().generationAttempts === 1 ? '' : 's' }} used</p>
+  <p class="elapsed">Elapsed {{ elapsed(builder.elapsedMs()) }} · {{ builder.debug().generationAttempts }} model request{{ builder.debug().generationAttempts === 1 ? '' : 's' }}</p>
   <ol role="log" aria-live="polite" aria-relevant="additions" aria-label="Build steps">
     @for (event of builder.events(); track event.id) {
       <li [class.failed]="event.kind === 'error'" [class.passed]="event.kind === 'success'">

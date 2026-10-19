@@ -39,6 +39,7 @@ export interface GeminiTurn {
 
 export interface GeminiTextRequest {
   prompt: string;
+  images?: Array<{ mimeType: 'image/png' | 'image/jpeg'; data: string }>;
   history?: GeminiTurn[];
   systemInstruction?: string;
   model?: string;
@@ -114,7 +115,10 @@ export class GeminiService {
       })),
       {
         role: 'user',
-        parts: [{ text: request.prompt }],
+        parts: [
+          ...(request.images ?? []).map((image) => ({ inlineData: { mimeType: image.mimeType, data: image.data } })),
+          { text: request.prompt },
+        ],
       },
     ];
 

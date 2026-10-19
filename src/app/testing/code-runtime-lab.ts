@@ -17,9 +17,11 @@ import { codeAppDocument } from '../services/core/code-app-frame';
     <button type="button" (click)="inspect()">Inspect reference preview</button>
     <label>Saved app ID <input [value]="appId()" (input)="setAppId($event)" /></label>
     <button type="button" (click)="inspectSaved()" [disabled]="!appId().trim()">Inspect saved app</button>
+    <button type="button" (click)="inspectSaved('widget')" [disabled]="!appId().trim()">Inspect saved widget</button>
     <button type="button" (click)="openSaved()" [disabled]="!appId().trim()">Open saved app</button>
     <button type="button" (click)="testWidget()" [disabled]="!appId().trim()">Test widget with isolated records</button>
     <p role="status">{{ status() }}</p>
+    @if (inspectionImage()) { <img [src]="inspectionImage()" alt="Captured rendered view" style="display:block;max-width:100%;height:auto" /> }
     <div #widgetMount style="width:156px;height:180px;background:#315b61;border-radius:20px;overflow:hidden"></div>
     @if (snapshot()) { <h2>Isolated test records</h2><pre style="white-space:pre-wrap">{{ snapshot() }}</pre> }
     @if (savedSource()) { <details><summary>Saved source</summary><pre style="white-space:pre-wrap">{{ savedSource() }}</pre></details> }
@@ -40,6 +42,7 @@ export class CodeRuntimeLab {
   readonly appId = signal('');
   readonly snapshot = signal('');
   readonly savedSource = signal('');
+  readonly inspectionImage = signal('');
 
   constructor() {
     this.destroy.onDestroy(() => { this.closeTest?.(); if (this.testId) void this.store.deleteApp(this.testId); });
@@ -116,16 +119,17 @@ export class CodeRuntimeLab {
     }
   }
 
-  async inspectSaved(): Promise<void> {
+  async inspectSaved(view: 'app' | 'widget' = 'app'): Promise<void> {
     this.status.set('Inspecting saved app preview...');
     try {
       const artifact = await this.registry.getCodeArtifact(this.appId().trim());
       if (!artifact) throw new Error('Saved code app not found.');
-      const summary = await this.builder.inspectCandidate(artifact);
+      const summary = await this.builder.inspectCandidate(artifact, false, view);
+      this.inspectionImage.set(summary?.screenshot ? `data:image/png;base64,${summary.screenshot.data}` : '');
       const findings = reviewGeneratedAppDesign(artifact.manifest, artifact.source, artifact.css,
         artifact.manifest.description, summary);
       this.status.set(summary
-        ? `Rendered: ${summary.controls.length} controls, ${summary.unlabeledInputs} unlabeled fields, ${summary.documentWidth}px wide. Findings: ${findings.map((item) => item.id).join(', ') || 'none'}.`
+        ? `Rendered: ${summary.controls.length} controls, ${summary.unlabeledInputs} unlabeled fields, ${summary.documentWidth}px wide. Capture: ${summary.screenshot ? 'PNG ready' : summary.captureError || 'unavailable'}. Findings: ${findings.map((item) => item.id).join(', ') || 'none'}.`
         : 'Preview opened, but no rendered summary arrived.');
     } catch (error: unknown) {
       this.status.set(error instanceof Error ? error.message : 'Saved-app inspection failed.');

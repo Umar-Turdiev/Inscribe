@@ -24,7 +24,7 @@ describe('BuildActivity', () => {
     const text = fixture.nativeElement.textContent as string;
     expect(text).toContain('Checking TypeScript');
     expect(text).toContain('Elapsed 0:12');
-    expect(text).toContain('2 attempts used');
+    expect(text).toContain('2 model requests');
     expect(fixture.nativeElement.querySelector('[role="log"]')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('details pre').textContent).toContain('app.tsx:4');
   });

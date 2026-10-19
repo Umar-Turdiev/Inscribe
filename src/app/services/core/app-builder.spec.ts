@@ -26,6 +26,87 @@ describe('builder activity', () => {
 
   const packageText = JSON.stringify({ manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: '' });
 
+  const rendered = (fontSize: number) => ({ viewportWidth: 128, documentWidth: 128, viewportHeight: 150, contentHeight: 150,
+    controls: [], headings: [], unlabeledInputs: 0, text: [{ text: '46%', fontSize, width: 100, height: fontSize }],
+    screenshot: { mimeType: 'image/png' as const, data: 'iVBORw0KGgoAAAA', width: 128, height: 150 } });
+
+  it('sends before/after app images and font measurements to one visual review', async () => {
+    const { builder, registry, gemini } = setup();
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'app-existing', versionId: 'old', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css: '.app{font-size:20px}', javascript: 'saved', digest: 'digest', diagnostics: [] });
+    vi.spyOn(builder, 'inspectCandidate').mockImplementation(async artifact => rendered(artifact.css.includes('40px') ? 40 : 20));
+    gemini.generateText
+      .mockReturnValueOnce(of(JSON.stringify({ source: [], css: [{ find: 'font-size:20px', replace: 'font-size:40px' }] })))
+      .mockReturnValueOnce(of(JSON.stringify({ status: 'pass', reason: 'The main text visibly increased.', css: [] })));
+    await builder.updateCodeApp('app-existing', 'Make the app font bigger');
+    expect(gemini.generateText).toHaveBeenCalledTimes(2);
+    expect(gemini.generateText.mock.calls[0][0].images).toHaveLength(1);
+    expect(gemini.generateText.mock.calls[1][0].images).toHaveLength(2);
+    expect(gemini.generateText.mock.calls[1][0].prompt).toContain('"fontSize":40');
+    expect(builder.events().some(event => event.label === 'Visual review passed')).toBe(true);
+    expect(registry.installCodeVersion.mock.calls[0][1].source).toBe(REFERENCE_SOURCE);
+  });
+
+  it('reviews a newly added widget rather than the unchanged full app', async () => {
+    const { builder, registry, gemini, compiler } = setup();
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'coin', versionId: 'old', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css: '', javascript: 'saved', digest: 'digest', diagnostics: [] });
+    const widget = 'function Widget(){return <span className="home-widget">46%</span>}';
+    (compiler as any).withWidget = vi.fn().mockResolvedValue(REFERENCE_SOURCE + '\n' + widget);
+    compiler.compile.mockResolvedValue({ javascript: 'new', digest: 'new', diagnostics: [], hasWidget: true });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(rendered(40));
+    gemini.generateText.mockReturnValueOnce(of(`${PACKAGE_MARKERS.source}\n${widget}\n${PACKAGE_MARKERS.css}\n.home-widget{color:white}\n${PACKAGE_MARKERS.end}`))
+      .mockReturnValueOnce(of('{"status":"pass","reason":"The new widget shows its metric.","css":[]}'));
+    await builder.updateCodeApp('coin', 'Add a home widget');
+    expect(gemini.generateText).toHaveBeenCalledTimes(2);
+    expect(gemini.generateText.mock.calls[1][0].systemInstruction).toContain('Review the rendered Inscribe widget');
+    expect(registry.installCodeVersion.mock.calls[0][1].hasWidget).toBe(true);
+  });
+
+  it('applies one visually requested widget CSS correction without changing source or starting another review', async () => {
+    const { builder, registry, gemini, compiler } = setup();
+    const source = REFERENCE_SOURCE + '\nfunction Widget(){return <span>46%</span>}';
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'coin', versionId: 'old', manifest: REFERENCE_MANIFEST,
+      source, css: '.app{color:white}\n/* INSCRIBE WIDGET STYLE START */\n.home-widget .rate{font-size:40px}\n/* INSCRIBE WIDGET STYLE END */',
+      javascript: 'saved', digest: 'digest', diagnostics: [], hasWidget: true });
+    vi.spyOn(builder, 'inspectCandidate').mockImplementation(async artifact => rendered(artifact.css.includes('64px') ? 64 : artifact.css.includes('44px') ? 44 : 40));
+    gemini.generateText
+      .mockReturnValueOnce(of(JSON.stringify({ source: [], css: [{ find: 'font-size:40px', replace: 'font-size:44px' }] })))
+      .mockReturnValueOnce(of(JSON.stringify({ status: 'patch', reason: 'The first size increase was too subtle.', css: [{ find: 'font-size:44px', replace: 'font-size:64px' }] })));
+    await builder.updateCodeApp('coin', 'Make the widget percentage much bigger');
+    expect(gemini.generateText).toHaveBeenCalledTimes(2); expect(compiler.compile).not.toHaveBeenCalled();
+    const saved = registry.installCodeVersion.mock.calls[0][1];
+    expect(saved.source).toBe(source); expect(saved.css).toContain('.app{color:white}'); expect(saved.css).toContain('font-size:64px');
+    expect(builder.events().some(event => event.label === 'Visual correction checked')).toBe(true);
+  });
+
+  it('keeps the checked app when a visual reviewer tries to change source or misses the response contract', async () => {
+    const { builder, registry, gemini } = setup();
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'existing', versionId: 'old', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css: '.app{font-size:20px}', javascript: 'saved', digest: 'digest', diagnostics: [] });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(rendered(40));
+    gemini.generateText.mockReturnValueOnce(of(JSON.stringify({ source: [], css: [{ find: 'font-size:20px', replace: 'font-size:40px' }] })))
+      .mockReturnValueOnce(of('{"status":"patch","reason":"redesign","css":[],"source":"replace app"}'));
+    await builder.updateCodeApp('existing', 'Make the app font bigger');
+    expect(registry.installCodeVersion.mock.calls[0][1]).toMatchObject({ source: REFERENCE_SOURCE, css: '.app{font-size:40px}' });
+    expect(builder.events().some(event => event.label === 'Keeping the checked design')).toBe(true);
+  });
+
+  it('cancels a visual review request before saving the candidate', async () => {
+    const { builder, registry, gemini } = setup();
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'existing', versionId: 'old', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css: '.app{font-size:20px}', javascript: 'saved', digest: 'digest', diagnostics: [] });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(rendered(40));
+    const unsubscribe = vi.fn();
+    gemini.generateText.mockReturnValueOnce(of(JSON.stringify({ source: [], css: [{ find: 'font-size:20px', replace: 'font-size:40px' }] })))
+      .mockReturnValueOnce(new Observable(() => unsubscribe));
+    const work = builder.updateCodeApp('existing', 'Make the app font bigger');
+    const stopped = expect(work).rejects.toBeInstanceOf(OperationCancelledError);
+    await vi.waitFor(() => expect(gemini.generateText).toHaveBeenCalledTimes(2));
+    builder.cancelBuild(); await stopped;
+    expect(unsubscribe).toHaveBeenCalledOnce(); expect(registry.installCodeVersion).not.toHaveBeenCalled();
+  });
+
   it('checks the widget separately before saving a generated app', async () => {
     const { builder, gemini, registry, compiler } = setup();
     gemini.generateText.mockReturnValue(of(packageText));
