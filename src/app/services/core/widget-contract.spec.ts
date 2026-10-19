@@ -34,9 +34,9 @@ describe('widget safe area checks', () => {
   });
   it('allows scoped responsive styling and rejects rules affecting the full app', () => {
     expect(() => validateWidgetCss('.home-widget{display:flex}.home-widget button{height:44px}@media(max-width:160px){.home-widget .metric{font-size:24px}}')).not.toThrow();
-    expect(() => validateWidgetCss('body{background:black}')).toThrow('Scope');
-    expect(() => validateWidgetCss('.home-widget button, .app button{color:white}')).toThrow('Scope');
-    expect(() => validateWidgetCss('.home-widget + main{display:none}')).toThrow('Scope');
+    expect(() => validateWidgetCss('body{background:black}')).toThrow('selector "body" is outside .home-widget');
+    expect(() => validateWidgetCss('.home-widget button, .app button{color:white}')).toThrow('.app button');
+    expect(() => validateWidgetCss('.home-widget + main{display:none}')).toThrow('outside .home-widget');
   });
   it('keeps full-app theme rules out of widgets and lets a widget choose its own whole-card surface', () => {
     const css = ':root{color:black;background:white}.app{padding:40px}.home-widget{--widget-background:#dfff80;--widget-foreground:#1c201b;color:var(--widget-foreground)}@media(max-width:160px){.home-widget button{height:44px}.app button{color:red}}';
