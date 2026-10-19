@@ -57,7 +57,7 @@ Return only JSON: {"source":[{"find":"exact old text","replace":"new text"}],"cs
 Each find must match exactly once in the supplied file. Copy its whitespace exactly. Use [] for unchanged files.
 Change only the sections needed for the supplied diagnostics or request. Do not output full files, a new manifest, or markdown.
 Preserve the existing design, controls, game behavior, imports/exports, and record schema unless the request specifically requires a change.
-Preserve the current light or dark theme, colors, typography, and layout. Fixing text contrast must only adjust the affected text or control colors; never switch themes or restyle the page to fix a local issue.
+Preserve the current light or dark theme, colors, typography, and layout except for the properties the current user request explicitly asks to change. Requested font, typeface, layout, spacing, size, or positioning changes are allowed. A combined request can change both colors and typography or layout. A contrast-only fix must only adjust the affected text or control colors; never switch themes or restyle the page to fix a local issue.
 The source defines function App() with React and UI globals, sdk.list/put/remove and sdk.todayLocal(). It cannot import, fetch, use browser storage, or access the parent window.
 ${GENERATED_APP_BORDER_RULE}
 Keep the combined replacement text under 8,000 characters. If excerpts are insufficient, return {"needsContext":true} instead of guessing.`;
@@ -102,6 +102,15 @@ export function isExplicitRedesign(request: string): boolean {
 export function isThemeModeRequest(request: string): boolean {
   if (/\b(?:do not|don't|dont|never|without)\s+(?:turn\w*|switch\w*|chang\w*|convert\w*|mak\w*)/i.test(request)) return false;
   return /\b(?:turn|switch|convert|change|make|set|use)\s+(?:(?:the|this|my|current|whole|entire)\s+){0,3}(?:(?:app|it|interface|UI)\s+)?(?:(?:into|to)\s+)?(?:(?:a|the)\s+)?(?:white|light|dark|black)\s+(?:mode|theme)\b/i.test(request);
+}
+
+/** Preserve-only mentions of layout/fonts do not authorize changing them. */
+export function requestsLayoutOrTypography(request: string): boolean {
+  return request.split(/[.;]|\b(?:and|but|while)\b/i).some((clause) => {
+    const text = clause.trim();
+    if (/^(?:keep|preserve|retain|leave|do not|don't|dont|without)\b/i.test(text)) return false;
+    return /\b(?:change|switch|replace|use|make|adjust|increase|decrease|reduce|set|update)\b.{0,65}\b(?:fonts?|typeface|typography|layout|spacing|padding|margin|sizes?|position|alignment|columns?|rows?)\b|\b(?:bigger|larger|smaller|tighter|wider|narrower)\s+(?:text|headings?|buttons?|cards?|spacing|inputs?)\b|\b(?:text|headings?|buttons?|cards?|inputs?)\b.{0,20}\b(?:bigger|larger|smaller|wider|narrower|taller|shorter)\b|\b(?:move|reorder|rearrange|stack|resize)\b|\b(?:use|switch to)\s+(?:a\s+)?(?:serif|sans[- ]serif|monospace|Georgia|Arial|Helvetica|Inter)\b/i.test(text);
+  });
 }
 
 /** Theme switches may recolor the app, but cannot move, resize or restyle its controls. */
@@ -448,8 +457,10 @@ export class AppBuilderService {
   }
 
   private async editAndCheck(previous: CodeAppArtifact, request: string, conversation: string): Promise<CodeAppArtifact> {
-    if (isExplicitRedesign(request) || isThemeModeRequest(request)) return this.editVisualStyle(previous, request, conversation);
-    const cssOnly = isVisualEditRequest(request);
+    const requestedVisualChanges = requestsLayoutOrTypography(request);
+    const colorOnlyTheme = isThemeModeRequest(request) && isVisualEditRequest(request) && !requestedVisualChanges;
+    if (isExplicitRedesign(request) || colorOnlyTheme) return this.editVisualStyle(previous, request, conversation);
+    const cssOnly = isVisualEditRequest(request) && !requestedVisualChanges;
     const allowMetadata = /\b(rename|title|description|app name)\b/i.test(request);
     let candidate: UnpackedPackage = { manifest: previous.manifest, source: previous.source, css: previous.css };
     let errorDetail = '';

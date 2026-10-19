@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { EMPTY, Observable, of, throwError } from 'rxjs';
 import { REFERENCE_MANIFEST, REFERENCE_SOURCE } from '../../testing/reference-code-app';
-import { AppBuilderService, PACKAGE_MARKERS, applyExactEdits, isVisualEditRequest, unpackGeneratedPackage, patchSourceContext, isExplicitRedesign, isThemeModeRequest, validateThemeColors } from './app-builder';
+import { AppBuilderService, PACKAGE_MARKERS, applyExactEdits, isVisualEditRequest, unpackGeneratedPackage, patchSourceContext, isExplicitRedesign, isThemeModeRequest, validateThemeColors, requestsLayoutOrTypography } from './app-builder';
 import { GeminiRequestError, describeGeminiFailure } from './gemini';
 import { OperationCancelledError } from './cancellation';
 
@@ -312,6 +312,57 @@ describe('builder activity', () => {
     expect(() => validateThemeColors('.page{transform:scale(.9)}')).toThrow('transform');
     expect(() => validateThemeColors(':root{--spacing:20px}')).toThrow('--spacing');
     expect(() => validateThemeColors(':root{--font:serif}')).toThrow('--font');
+  });
+
+  it('distinguishes requested font/layout changes from instructions to preserve them', () => {
+    expect(requestsLayoutOrTypography('Turn this app into white mode. Keep the exact layout, typography, control sizes and behavior.')).toBe(false);
+    expect(requestsLayoutOrTypography('Turn this app into white mode and change the font to Georgia')).toBe(true);
+    expect(requestsLayoutOrTypography('Switch to dark mode and make the headings larger')).toBe(true);
+    expect(requestsLayoutOrTypography('Make it white and use Georgia')).toBe(true);
+  });
+
+  it.each([
+    ['Change the font to Georgia', [{ find: 'font-family:system-ui', replace: 'font-family:Georgia' }]],
+    ['Change the layout to a single column', [{ find: 'grid-template-columns:1fr 1fr', replace: 'grid-template-columns:1fr' }]],
+    ['Turn this app into white mode and change the font to Georgia', [
+      { find: 'background:#111;color:#fff', replace: 'background:#fff;color:#111' },
+      { find: 'font-family:system-ui', replace: 'font-family:Georgia' },
+    ]],
+  ])('allows requested visual changes: %s', async (request, edits) => {
+    const { builder, gemini, registry, compiler } = setup();
+    const css = '.page{background:#111;color:#fff;font-family:system-ui}.grid{display:grid;grid-template-columns:1fr 1fr}';
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'existing', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css, javascript: 'original', digest: 'original', diagnostics: [] });
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ source: [], css: edits })));
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+
+    await builder.updateCodeApp('existing', request);
+
+    const saved = registry.installCodeVersion.mock.calls[0][1];
+    expect(saved.css).toBe(applyExactEdits(css, edits));
+    expect(saved.source).toBe(REFERENCE_SOURCE);
+    expect(saved.manifest).toBe(REFERENCE_MANIFEST);
+    expect(compiler.compile).not.toHaveBeenCalled();
+    expect(gemini.generateText.mock.calls[0][0].responseMimeType).toBe('application/json');
+  });
+
+  it('allows a requested layout change to reorder JSX while keeping the field bindings', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    const label = '<label>Label<UI.Input value={label} onChange={(event: any) => setLabel(event.target.value)} /></label>';
+    const amount = '<label>Amount<UI.Input value={amount} onChange={(event: any) => setAmount(event.target.value)} /></label>';
+    const find = `${label}\n      ${amount}`;
+    const replace = `${amount}\n      ${label}`;
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'existing', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css: '.page{background:white}', javascript: 'original', diagnostics: [] });
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ source: [{ find, replace }], css: [] })));
+    compiler.compile.mockResolvedValue({ javascript: 'reordered', digest: 'reordered', diagnostics: [] });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+
+    await builder.updateCodeApp('existing', 'Change the layout so Amount appears before Label in the form');
+
+    expect(registry.installCodeVersion.mock.calls[0][1].source).toBe(REFERENCE_SOURCE.replace(find, replace));
+    expect(registry.installCodeVersion.mock.calls[0][1].manifest).toBe(REFERENCE_MANIFEST);
+    expect(compiler.compile).toHaveBeenCalledOnce();
   });
 
   it('gives truncated patches more completion space instead of repeating the same small cap', async () => {

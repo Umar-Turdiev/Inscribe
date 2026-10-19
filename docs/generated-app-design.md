@@ -33,6 +33,8 @@ Existing-app edits never automatically regenerate the app. They retry section pa
 
 Explicit light/dark mode switches use a compact CSS-only override. A detached CSS parser rejects layout, typography, sizing, shape and animation declarations in that override. Edit requests use Gemini's low thinking level with 8,192 total completion tokens (including thinking), with 12,288 available on retry. Lowering the overall output cap does not itself constrain reasoning, so a small cap can truncate the edits before the final answer is complete. Full initial generation retains its separate settings.
 
+The color-only guard applies only to requests limited to a theme switch. Explicit font or layout requests use section patches that allow those changes. Combined requests such as “make it white and change the font” also use that path, preserving only the aspects the user did not ask to change.
+
 Build activity ends with input/output token totals for all builder calls, including targeted edits, CSS edits, failed responses with reported usage, and repairs. Output includes reported thinking tokens; cached input is identified separately. Cancelled or failed requests without returned usage are marked as partial, never assumed to cost zero. Metrics are also stored with successful app versions and included when copying the activity log. Chat routing/intake requests are outside these builder totals.
 
 The borderless rule is shared by the initial builder, targeted edits, CSS restyling, and design-polish instructions. Review feedback must not suggest adding decorative dividers as a replacement for nested cards.
