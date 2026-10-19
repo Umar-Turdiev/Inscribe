@@ -1,4 +1,4 @@
-import { validateWidgetSummary, validateWidgetCss, isWidgetOnlyRequest, widgetStyles, widgetAppearance } from './widget-contract';
+import { validateWidgetSummary, validateWidgetCss, isWidgetOnlyRequest, isWidgetStyleRequest, widgetStyles, widgetAppearance, WIDGET_CONTRACT } from './widget-contract';
 
 describe('widget safe area checks', () => {
   const summary = { viewportWidth: 128, documentWidth: 128, viewportHeight: 150, contentHeight: 150,
@@ -19,6 +19,16 @@ describe('widget safe area checks', () => {
     expect(isWidgetOnlyRequest('Change the app font. Keep the widget unchanged.')).toBe(false);
     expect(isWidgetOnlyRequest('Add a home widget for this app')).toBe(true);
     expect(isWidgetOnlyRequest('Make the app white and update the widget too')).toBe(false);
+  });
+  it('allows typography changes without regenerating widget calculations', () => {
+    expect(isWidgetStyleRequest('make that % much bigger in the widget')).toBe(true);
+    expect(isWidgetStyleRequest('move the percentage above the label in the widget')).toBe(true);
+    expect(isWidgetStyleRequest('Make the percentage bigger in the widget. Preserve its longest-streak calculations.')).toBe(true);
+    expect(isWidgetStyleRequest('Move the longest streak under the percentage in the widget')).toBe(true);
+    expect(isWidgetStyleRequest('change to the longest streak in the widget')).toBe(false);
+    expect(isWidgetStyleRequest('add a button to the widget')).toBe(false);
+    expect(WIDGET_CONTRACT).toContain('no fixed internal template or font-size ceiling');
+    expect(WIDGET_CONTRACT).not.toContain('38–52px');
   });
   it('allows scoped responsive styling and rejects rules affecting the full app', () => {
     expect(() => validateWidgetCss('.home-widget{display:flex}.home-widget button{height:44px}@media(max-width:160px){.home-widget .metric{font-size:24px}}')).not.toThrow();

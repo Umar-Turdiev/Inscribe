@@ -57,6 +57,25 @@ describe('builder activity', () => {
     expect(gemini.generateText.mock.calls[0][0].responseMimeType).toBe('text/plain');
   });
 
+  it('enlarges a widget percentage with CSS replacements while retaining all app and widget source', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    const source = REFERENCE_SOURCE + '\nfunction Widget() { return <span className="rate">46%</span>; }';
+    const css = '.app{color:white}\n/* INSCRIBE WIDGET STYLE START */\n.home-widget{color:white}.home-widget .rate{font-size:40px}\n/* INSCRIBE WIDGET STYLE END */';
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'coin', versionId: 'old', manifest: REFERENCE_MANIFEST,
+      source, css, javascript: 'saved code', digest: 'saved digest', diagnostics: [], hasWidget: true });
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ source: [], css: [{ find: 'font-size:40px', replace: 'font-size:64px' }] })));
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+    await builder.updateCodeApp('coin', 'make that % much bigger in the widget', 'user: Put the longest streak under the percentage');
+    expect(compiler.compile).not.toHaveBeenCalled();
+    expect(registry.installCodeVersion).toHaveBeenCalledWith('coin', expect.objectContaining({
+      source, javascript: 'saved code', css: expect.stringContaining('.home-widget .rate{font-size:64px}'),
+    }));
+    const saved = registry.installCodeVersion.mock.calls[0][1];
+    expect(saved.css).toContain('.app{color:white}');
+    expect(gemini.generateText.mock.calls[0][0].responseMimeType).toBe('application/json');
+    expect(gemini.generateText.mock.calls[0][0].prompt).toContain('longest streak');
+  });
+
   it('aborts the active model subscription without retrying or saving', async () => {
     const { builder, gemini, registry, router } = setup();
     const unsubscribe = vi.fn();

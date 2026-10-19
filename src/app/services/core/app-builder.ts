@@ -11,7 +11,7 @@ import { CodeAppCompiler } from './code-app-compiler';
 import { CodeAppBridge } from './code-app-bridge';
 import { CodeAppStore } from './code-app-store';
 import { codeAppDocument } from './code-app-frame';
-import { WIDGET_CONTRACT, validateWidgetSummary, isWidgetOnlyRequest, validateWidgetCss } from './widget-contract';
+import { WIDGET_CONTRACT, validateWidgetSummary, isWidgetOnlyRequest, isWidgetStyleRequest, validateWidgetCss, widgetStyles } from './widget-contract';
 import { GENERATED_APP_BORDER_RULE, GENERATED_APP_DESIGN_CONTEXT, RenderedUiSummary, reviewGeneratedAppDesign } from './generated-app-design';
 
 export interface BuildStatus {
@@ -460,7 +460,7 @@ export class AppBuilderService {
   }
 
   private async editAndCheck(previous: CodeAppArtifact, request: string, conversation: string): Promise<CodeAppArtifact> {
-    if (isWidgetOnlyRequest(request)) return this.editWidget(previous, request);
+    if (isWidgetOnlyRequest(request)) return this.editWidget(previous, request, conversation);
     const requestedVisualChanges = requestsLayoutOrTypography(request);
     const colorOnlyTheme = isThemeModeRequest(request) && isVisualEditRequest(request) && !requestedVisualChanges;
     if (isExplicitRedesign(request) || colorOnlyTheme) return this.editVisualStyle(previous, request, conversation);
@@ -486,19 +486,31 @@ export class AppBuilderService {
     throw new Error(`Could not apply this section edit safely. The saved app, UI, and records were kept. ${errorDetail}`);
   }
 
-  private async editWidget(previous: CodeAppArtifact, request: string): Promise<CodeAppArtifact> {
+  private async editWidget(previous: CodeAppArtifact, request: string, conversation: string): Promise<CodeAppArtifact> {
     const start = '/* INSCRIBE WIDGET STYLE START */';
     const end = '/* INSCRIBE WIDGET STYLE END */';
     const baseCss = previous.css.replace(/\/\* INSCRIBE WIDGET STYLE START \*\/[\s\S]*?\/\* INSCRIBE WIDGET STYLE END \*\//g, '').trimEnd();
+    const styleOnly = previous.hasWidget && isWidgetStyleRequest(request);
+    const existingWidgetCss = previous.css.match(/\/\* INSCRIBE WIDGET STYLE START \*\/([\s\S]*?)\/\* INSCRIBE WIDGET STYLE END \*\//)?.[1].trim() ?? widgetStyles(previous.css);
     let lastError = '';
     for (let attempt = 0; attempt < 3; attempt++) {
-      this.stage(attempt ? 'Refining the home widget' : 'Building the home widget');
+      this.stage(attempt ? 'Refining the home widget' : styleOnly ? 'Updating widget styling' : 'Building the home widget');
       try {
+        if (styleOnly) {
+          const candidate = await this.patchCandidate({ manifest: previous.manifest, source: previous.source, css: existingWidgetCss },
+            `Change only the existing home widget styling for this user request: ${request}\n` +
+            `Keep Widget, its record calculations and App source unchanged. Apply the requested size or positioning change visibly; there is no 48px or 52px font limit. Update existing clamp/media rules when needed and preserve unrelated styling.\n` +
+            `Recent conversation (resolve references only):\n${conversation.slice(-3_200) || 'None'}${lastError ? `\nPrevious styling edit failed: ${lastError}` : ''}`,
+            true, attempt > 0, false, attempt ? 12_288 : 8_192);
+          validateWidgetCss(candidate.css);
+          this.record('success', 'Widget styling received', 'Only widget CSS changed; the widget logic and full app source were kept.');
+          return await this.checkEditedArtifact(previous, previous.source, `${baseCss}\n${start}\n${candidate.css}\n${end}`, request);
+        }
         const response = await this.requestBuilder({
           mode: 'builder', thinkingLevel: 'LOW', temperature: 0.1, maxOutputTokens: attempt ? 12_288 : 8_192,
           responseMimeType: 'text/plain',
           systemInstruction: `You build only the home widget for an existing Inscribe app. ${WIDGET_CONTRACT}\n${GENERATED_APP_BORDER_RULE}\nReturn exactly ${PACKAGE_MARKERS.source} on its own line, then raw TSX defining only function Widget(), then ${PACKAGE_MARKERS.css}, raw scoped CSS, then ${PACKAGE_MARKERS.end}. No JSON, markdown or imports. Put all widget-only helpers inside Widget. Read the existing app for record semantics; it will remain unchanged. Type every event parameter explicitly (for example e: any). Use at most 6,000 TSX characters.`,
-          prompt: `Widget request: ${request}\nRead-only manifest:\n${JSON.stringify(previous.manifest)}\nRead-only full app and current widget:\n${previous.source}\nExisting CSS:\n${previous.css}${lastError ? `\nPrevious widget failed validation: ${lastError}. Return a complete corrected Widget and scoped CSS.` : ''}`,
+          prompt: `Widget request: ${request}\nRecent conversation (resolve references only):\n${conversation.slice(-3_200) || 'None'}\nRead-only manifest:\n${JSON.stringify(previous.manifest)}\nRead-only full app and current widget:\n${previous.source}\nExisting CSS:\n${previous.css}${lastError ? `\nPrevious widget failed validation: ${lastError}. Return a complete corrected Widget and scoped CSS.` : ''}`,
         });
         const raw = response.text.trim();
         const sourceAt = raw.indexOf(PACKAGE_MARKERS.source);
