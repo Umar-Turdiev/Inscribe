@@ -21,3 +21,9 @@ time { color: #898a93; font-size: 11px; font-variant-numeric: tabular-nums; line
 details { min-width: 0; }
 summary { width: fit-content; color: #e9b4b8; font-size: 11px; cursor: pointer; }
 pre { max-height: 160px; overflow: auto; margin: 7px 0 0; padding: 8px; border-radius: 10px; background: #101013; color: #d3d3d8; font: 11px/1.45 ui-monospace, SFMono-Regular, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.token-summary { margin-top: 22px; }
+.token-summary dl { display: grid; gap: 8px; margin: 10px 0; font-size: 13px; }
+.token-summary dl div { display: flex; justify-content: space-between; gap: 12px; }
+.token-summary dt { color: #c1c1c8; }
+.token-summary dd { margin: 0; font-variant-numeric: tabular-nums; }
+.token-summary p { margin: 5px 0 0; color: #a9a9b0; font-size: 11px; line-height: 1.4; }

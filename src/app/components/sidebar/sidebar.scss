@@ -282,27 +282,30 @@
   z-index: 8;
   left: 0;
   bottom: calc(100% + 10px);
-  width: min(260px, 100%);
+  width: min(300px, 100%);
   max-height: min(350px, 56dvh);
   overflow-y: auto;
   box-sizing: border-box;
-  padding: 7px;
-  border: 1px solid #444;
-  border-radius: 18px;
-  background: #202020;
-  box-shadow: 0 14px 35px rgba(0, 0, 0, 0.38);
+  padding: 5px;
+  border: 0;
+  border-radius: 24px;
+  background: rgba(28, 28, 28, .58);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  box-shadow: inset 0 1.2px 0 rgba(181, 185, 202, .34),
+    inset 0 -.9px 0 rgba(150, 154, 173, .23), 0 10px 28px rgba(0, 0, 0, .2);
 }
 
 .mode-menu button {
   width: 100%;
-  min-height: 49px;
+  min-height: 44px;
   border: 0;
-  border-radius: 12px;
-  padding: 7px 11px;
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 9px;
+  border-radius: 18px;
+  padding: 8px 12px;
+  display: grid;
+  grid-template-columns: 66px minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
   background: transparent;
   color: #f1f0f6;
   font: inherit;
@@ -311,10 +314,10 @@
 }
 
 .mode-menu button.selected {
-  background: #303030;
+  background: rgba(255, 255, 255, .065);
 }
 .mode-menu button:active {
-  background: #3c3c3c;
+  background: rgba(255, 255, 255, .1);
 }
 .mode-menu button:disabled {
   opacity: 0.4;
@@ -326,17 +329,18 @@
 }
 .mode-menu strong {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
+  line-height: 1.3;
 }
 .mode-menu small {
-  color: #ada8b8;
-  font-size: 11px;
-  white-space: nowrap;
+  color: #acacb4;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: right;
 }
 
 .mode-menu .file-option {
-  margin-top: 5px;
-  border-top: 1px solid #3b3b3b;
+  margin-top: 4px;
 }
 
 .send-btn {

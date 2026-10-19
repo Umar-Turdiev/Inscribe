@@ -25,4 +25,22 @@
       </li>
     }
   </ol>
+  @if (builder.status().phase !== 'building' && builder.debug().generationAttempts > 0) {
+    <footer class="token-summary" aria-label="Build token usage">
+      <span class="eyebrow">BUILD TOKEN USAGE</span>
+      <dl>
+        <div><dt>Input tokens</dt><dd>{{ tokens(builder.debug().promptTokens) }}</dd></div>
+        <div><dt>Output tokens</dt><dd>{{ tokens(builder.debug().outputTokens) }}</dd></div>
+      </dl>
+      @if (builder.debug().thinkingTokens) {
+        <p>Output includes {{ tokens(builder.debug().thinkingTokens) }} thinking tokens.</p>
+      }
+      @if (builder.debug().cachedTokens) {
+        <p>{{ tokens(builder.debug().cachedTokens) }} input tokens were cached.</p>
+      }
+      @if (!usageComplete()) {
+        <p>Partial totals: usage was not returned for every request.</p>
+      }
+    </footer>
+  }
 </section>
