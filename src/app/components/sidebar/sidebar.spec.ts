@@ -1,13 +1,15 @@
 import { Component, Input, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router } from '@angular/router';
-import { of } from 'rxjs';
+import { Observable, of } from 'rxjs';
 import { AppBuilderService } from '../../services/core/app-builder';
 import { ContextService } from '../../services/core/context';
 import { GeminiService } from '../../services/core/gemini';
 import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
 import { Sidebar } from './sidebar';
 import { BuildActivity } from '../build-activity/build-activity';
+import { CdkTextareaAutosize } from '@angular/cdk/text-field';
+import { MonoPulse } from './mono-pulse';
 
 @Component({ selector: 'app-thinking-orb', template: '' })
 class StubThinkingOrb {
@@ -19,6 +21,8 @@ describe('Sidebar task modes', () => {
   let gemini: { generateText: ReturnType<typeof vi.fn> };
   let builder: {
     buildFromContext: ReturnType<typeof vi.fn>;
+    cancelBuild: ReturnType<typeof vi.fn>;
+    saving: ReturnType<typeof signal<boolean>>;
     status: ReturnType<typeof signal<{ phase: 'idle' | 'building' | 'done' | 'error'; message: string }>>;
     events: ReturnType<typeof signal<any[]>>;
     elapsedMs: ReturnType<typeof signal<number>>;
@@ -30,12 +34,19 @@ describe('Sidebar task modes', () => {
     updateAppLayout: ReturnType<typeof vi.fn>;
     updateAppTitle: ReturnType<typeof vi.fn>;
   };
-  let context: { addIntent: ReturnType<typeof vi.fn>; addFiles: ReturnType<typeof vi.fn> };
+  let context: {
+    addIntent: ReturnType<typeof vi.fn>;
+    addFiles: ReturnType<typeof vi.fn>;
+    items: ReturnType<typeof signal<Array<{ kind: string; text: string }>>>;
+  };
+  let router: { url: string };
 
   beforeEach(async () => {
     gemini = { generateText: vi.fn() };
     builder = {
       buildFromContext: vi.fn().mockResolvedValue(undefined),
+      cancelBuild: vi.fn().mockReturnValue(true),
+      saving: signal(false),
       status: signal({ phase: 'idle' as const, message: '' }),
       events: signal([]),
       elapsedMs: signal(0),
@@ -47,17 +58,22 @@ describe('Sidebar task modes', () => {
       updateAppLayout: vi.fn(),
       updateAppTitle: vi.fn(),
     };
-    context = { addIntent: vi.fn(), addFiles: vi.fn() };
+    context = {
+      addIntent: vi.fn((text: string) => context.items.update((items) => [...items, { kind: 'intent', text }])),
+      addFiles: vi.fn(),
+      items: signal<Array<{ kind: string; text: string }>>([]),
+    };
+    router = { url: '/app/existing' };
     await TestBed.configureTestingModule({
       imports: [Sidebar],
       providers: [
-        { provide: Router, useValue: { url: '/app/existing' } },
+        { provide: Router, useValue: router },
         { provide: GeminiService, useValue: gemini },
         { provide: AppBuilderService, useValue: builder },
         { provide: MicroAppRegistryService, useValue: registry },
         { provide: ContextService, useValue: context },
       ],
-    }).overrideComponent(Sidebar, { set: { imports: [BuildActivity, StubThinkingOrb] } }).compileComponents();
+    }).overrideComponent(Sidebar, { set: { imports: [CdkTextareaAutosize, BuildActivity, StubThinkingOrb, MonoPulse] } }).compileComponents();
   });
 
   it('builds a new app without editing the open app', async () => {
@@ -78,6 +94,115 @@ describe('Sidebar task modes', () => {
     expect(builder.buildFromContext).toHaveBeenCalledOnce();
     expect(registry.updateAppLayout).not.toHaveBeenCalled();
     expect(gemini.generateText.mock.calls[0][0].prompt).not.toContain('Current app JSON');
+  });
+
+  it('starts a coin toss game from a clear request without requiring the word app', async () => {
+    router.url = '/';
+    const summary = 'Goal: Coin toss game. Pick heads or tails, animate a flip, choose a random outcome, and show win or loss.';
+    gemini.generateText.mockReturnValue(of(JSON.stringify({
+      mode: 'intake_summary', message: "I'll build that coin toss game.", summary,
+    })));
+    const fixture = TestBed.createComponent(Sidebar);
+    fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any;
+    vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.draft.set('Can you make a coin toss game? I choose heads or tails and it flips and tells me if I got it right.');
+    sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+
+    expect(context.addIntent).toHaveBeenCalledWith(summary);
+    expect(builder.buildFromContext).toHaveBeenCalledOnce();
+    expect(sidebar.messages().at(-1).text).toContain('Built a new app');
+    expect(gemini.generateText.mock.calls[0][0].prompt).not.toContain('Runtime rules');
+    expect(gemini.generateText.mock.calls[0][0].systemInstruction).toContain('React/TypeScript');
+  });
+
+  it('builds the prepared coin toss idea when the user says build it', async () => {
+    router.url = '/';
+    const summary = 'Goal: A coin toss game with a heads or tails choice, animated flip and win/loss result.';
+    context.items.set([{ kind: 'intent', text: summary }]);
+    const fixture = TestBed.createComponent(Sidebar);
+    fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any;
+    vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.messages.set([
+      { id: 'request', role: 'user', text: 'Can you make a coin toss game?' },
+      { id: 'plan', role: 'assistant', text: summary, isSummary: true },
+    ]);
+    sidebar.draft.set('build it');
+    sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+
+    expect(builder.buildFromContext).toHaveBeenCalledOnce();
+    expect(gemini.generateText).not.toHaveBeenCalled();
+    expect(registry.updateAppLayout).not.toHaveBeenCalled();
+    expect(sidebar.messages().some((message: any) => message.text.includes('No open app to edit'))).toBe(false);
+  });
+
+  it('recovers a new game request incorrectly routed as an edit and preserves its conversation', async () => {
+    router.url = '/';
+    gemini.generateText.mockReturnValueOnce(of(JSON.stringify({
+      mode: 'app_update', message: 'Preparing the game.',
+    }))).mockReturnValueOnce(of(JSON.stringify({
+      type: 'summary', message: "I'll build it.", summary: 'Goal: Coin toss with separate side selection and Flip action.',
+    })));
+    const fixture = TestBed.createComponent(Sidebar);
+    fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any;
+    vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.messages.set([{ id: 'earlier', role: 'user', text: 'I want to pick heads or tails before flipping.' }]);
+    sidebar.draft.set('Can you make that coin toss game?');
+    sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+
+    expect(gemini.generateText).toHaveBeenCalledTimes(2);
+    expect(gemini.generateText.mock.calls[1][0].history.some((turn: any) => turn.text.includes('before flipping'))).toBe(true);
+    expect(context.items().at(-1)?.text).toContain('separate side selection');
+    expect(builder.buildFromContext).toHaveBeenCalledOnce();
+    expect(sidebar.messages().some((message: any) => message.text.includes('No open app to edit'))).toBe(false);
+  });
+
+  it('resolves changed requirements from the conversation instead of building an older idea', async () => {
+    router.url = '/';
+    context.items.set([{ kind: 'intent', text: 'Goal: Coin toss game.' }]);
+    const fixture = TestBed.createComponent(Sidebar);
+    fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any;
+    vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.messages.set([
+      { id: 'plan', role: 'assistant', text: 'Goal: Coin toss game.', isSummary: true },
+      { id: 'change', role: 'user', text: 'Actually make it a dice roller instead.' },
+    ]);
+    gemini.generateText.mockReturnValue(of(JSON.stringify({
+      mode: 'intake_summary', message: "I'll build the dice roller.", summary: 'Goal: Roll a six-sided die.',
+    })));
+    sidebar.draft.set('build it');
+    sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+
+    expect(gemini.generateText).toHaveBeenCalledOnce();
+    expect(gemini.generateText.mock.calls[0][0].history.some((turn: any) => turn.text.includes('dice roller'))).toBe(true);
+    expect(context.items().at(-1)?.text).toBe('Goal: Roll a six-sided die.');
+    expect(builder.buildFromContext).toHaveBeenCalledOnce();
+  });
+
+  it('keeps Ask mode read-only even for build it with a prepared idea', async () => {
+    router.url = '/';
+    context.items.set([{ kind: 'intent', text: 'Goal: Coin toss game.' }]);
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ mode: 'intake_summary', message: 'Ready', summary: 'Goal: Coin toss game.' })));
+    const fixture = TestBed.createComponent(Sidebar);
+    fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any;
+    vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.messages.set([{ id: 'plan', role: 'assistant', text: 'Goal: Coin toss game.', isSummary: true }]);
+    sidebar.composerMode.set('ask');
+    sidebar.draft.set('build it');
+    sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+
+    expect(builder.buildFromContext).not.toHaveBeenCalled();
+    expect(gemini.generateText).toHaveBeenCalledOnce();
+    expect(sidebar.messages().at(-1).text).toContain('Ask mode only answers questions');
   });
 
   it('keeps Ask mode read-only even if the router requests an update', async () => {
@@ -101,7 +226,92 @@ describe('Sidebar task modes', () => {
     expect(sidebar.messages().at(-1)?.text).toContain('Ask mode only answers questions');
   });
 
-  it('keeps the thinking indicator above build activity during a build', () => {
+  it('renders conversational paragraphs as separate bubbles and keeps one assistant history turn', async () => {
+    gemini.generateText.mockReturnValueOnce(of(JSON.stringify({
+      mode: 'chat', message: "It's a small app—built for one task.\n\nLike keeping track of books you've lent friends.",
+    }))).mockReturnValueOnce(of(JSON.stringify({ mode: 'chat', message: 'Exactly.' })));
+    const fixture = TestBed.createComponent(Sidebar);
+    fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any;
+    vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.draft.set('What is a micro app—exactly?');
+    sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    fixture.detectChanges();
+
+    const replies = fixture.nativeElement.querySelectorAll('.msg.assistant');
+    expect(replies).toHaveLength(3);
+    expect(replies[1].textContent).toContain("It's a small app, built for one task.");
+    expect(replies[2].textContent).toContain("Like keeping track of books you've lent friends.");
+    expect(sidebar.messages().find((message: any) => message.role === 'user').text).toBe('What is a micro app—exactly?');
+
+    sidebar.draft.set('So it can be personal?');
+    sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    const history = gemini.generateText.mock.calls[1][0].history;
+    expect(history.map((turn: any) => turn.role)).toEqual(['assistant', 'user', 'assistant', 'user']);
+    expect(history[2].text).toBe("It's a small app, built for one task.\n\nLike keeping track of books you've lent friends.");
+  });
+
+  it('stops between bubbles without displaying the rest of the reply', async () => {
+    gemini.generateText.mockReturnValue(of(JSON.stringify({
+      mode: 'chat', message: 'First thought.\n\nSecond thought.',
+    })));
+    const fixture = TestBed.createComponent(Sidebar);
+    fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any;
+    const delay = sidebar.delay.bind(sidebar);
+    vi.spyOn(sidebar, 'delay').mockImplementation((ms: unknown) => {
+      if (ms === 180) {
+        sidebar.stop();
+        return delay(ms);
+      }
+      return Promise.resolve();
+    });
+    sidebar.draft.set('Explain it');
+    sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+
+    expect(sidebar.messages().some((message: any) => message.text === 'First thought.')).toBe(true);
+    expect(sidebar.messages().some((message: any) => message.text === 'Second thought.')).toBe(false);
+    expect(sidebar.messages().at(-1).text).toBe('Stopped.');
+    expect(sidebar.error()).toBe('');
+  });
+
+  it('replaces Send with Stop, cancels the request, and lets the user send again', async () => {
+    const unsubscribe = vi.fn();
+    gemini.generateText.mockReturnValueOnce(new Observable(() => unsubscribe))
+      .mockReturnValueOnce(of(JSON.stringify({ mode: 'chat', message: 'A fresh answer.' })));
+    const fixture = TestBed.createComponent(Sidebar);
+    fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any;
+    vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.draft.set('Explain this app');
+    sidebar.send();
+    fixture.detectChanges();
+
+    const stop = fixture.nativeElement.querySelector('[aria-label="Stop response"]') as HTMLButtonElement;
+    expect(stop).not.toBeNull();
+    expect(stop.disabled).toBe(false);
+    stop.click();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    fixture.detectChanges();
+
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(builder.cancelBuild).toHaveBeenCalledOnce();
+    expect(sidebar.error()).toBe('');
+    expect(sidebar.pendingPhase()).toBeNull();
+    expect(sidebar.messages().at(-1)?.text).toBe('Stopped.');
+    expect(fixture.nativeElement.querySelector('.input-wrap.is-sending')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[aria-label="Send message"]')).not.toBeNull();
+
+    sidebar.draft.set('Try again');
+    sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(sidebar.messages().at(-1)?.text).toBe('A fresh answer.');
+  });
+
+  it('shows the current build step with its orb and expands activity only on request', () => {
     const fixture = TestBed.createComponent(Sidebar);
     const sidebar = fixture.componentInstance as any;
     builder.status.set({ phase: 'building', message: 'Checking TypeScript' });
@@ -112,8 +322,29 @@ describe('Sidebar task modes', () => {
 
     const pane = fixture.nativeElement.querySelector('.messages') as HTMLElement;
     expect(pane.querySelector('app-thinking-orb')).not.toBeNull();
+    expect(pane.querySelector('.build-status')?.textContent).toContain('Checking TypeScript');
+    expect(pane.querySelector('app-build-activity')).toBeNull();
+    const toggle = pane.querySelector<HTMLButtonElement>('.build-toggle')!;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+
+    builder.status.set({ phase: 'building', message: 'Requesting app code · attempt 2 of 3' });
+    fixture.detectChanges();
+    expect(pane.querySelector('.build-status')?.textContent).toContain('Writing app code');
+    expect(pane.querySelector('.build-status')?.textContent).not.toContain('attempt');
+
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(pane.querySelector('app-build-activity')).not.toBeNull();
     expect(pane.querySelector('app-thinking-orb')!.compareDocumentPosition(
       pane.querySelector('app-build-activity')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    builder.status.set({ phase: 'done', message: 'App updated.' });
+    fixture.detectChanges();
+    expect(pane.querySelector('app-thinking-orb')).toBeNull();
+    expect(pane.querySelector('.build-status')?.textContent).toContain('App updated.');
+    toggle.click();
+    fixture.detectChanges();
+    expect(pane.querySelector('app-build-activity')).toBeNull();
   });
 });

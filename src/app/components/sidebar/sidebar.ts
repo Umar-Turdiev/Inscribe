@@ -1,6 +1,8 @@
-import { Component, ElementRef, ViewChild, effect, inject, signal } from '@angular/core';
+import { Component, ElementRef, ViewChild, computed, effect, inject, signal } from '@angular/core';
+import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import { Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { Observable } from 'rxjs';
+import { OperationCancelledError, receiveCancellable, throwIfCancelled, waitCancellable } from '../../services/core/cancellation';
 import { GeminiService, GeminiTurn } from '../../services/core/gemini';
 import { ContextService } from '../../services/core/context';
 import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
@@ -10,6 +12,8 @@ import { AppBuilderService } from '../../services/core/app-builder';
 import { MobileUiService } from '../../services/core/mobile-ui';
 import { ThinkingOrbComponent, ThinkingOrbState } from '../thinking-orb/thinking-orb';
 import { BuildActivity } from '../build-activity/build-activity';
+import { MonoPulse } from './mono-pulse';
+import { ASSISTANT_CONVERSATION_STYLE, assistantBubbles } from './assistant-replies';
 
 interface ChatMessage {
   id: string;
@@ -57,11 +61,15 @@ Valid response shapes:
 
 Rules:
 - Keep messages short.
+- You prepare requirements; you have not built or changed the app yet. Use future tense, such as "I'll build that", never "I've set it up".
 - Ask at most ONE follow-up question per conversation turn.
 - Never repeat the same follow-up question.
 - Summary must include: goal, key entities, key actions, preferred layout hints, and data fields.
+- Preserve the user's interaction sequence and required behavior. For a coin toss, choosing a side and then pressing Flip are separate steps if that is what the user requested.
 - If user intent is mostly clear, prefer summary over more questions.
 - For missing year in month/day dates, infer the next upcoming occurrence from today's date and state that assumption in summary.
+
+${ASSISTANT_CONVERSATION_STYLE}
 `.trim();
 
 const ROUTER_SYSTEM_PROMPT = `
@@ -76,8 +84,11 @@ You must decide intent type and return STRICT JSON only:
 
 Mode rules:
 - Use "chat" for normal Q&A or clarification that does not require saving app JSON.
+- Use "chat" when the user only wants to discuss ideas, understand capabilities, or summarize requirements without starting a build.
+- Capability questions such as "can you make games?" are chat. A specific request such as "can you make a coin toss game where I pick heads or tails?" is a build request.
 - Use "intake_follow_up" on lobby only when requirements are truly missing.
-- Use "intake_summary" on lobby when intent is clear enough to build.
+- Use "intake_summary" when the user asks for a new app, game, or tool and requirements are clear enough. This mode starts a real build, including when another app is open. The user does not have to say the word "app".
+- Resolve short follow-ups such as "build it", "make that", and "go ahead" from the conversation and prepared requirements. For a new app idea, return intake_summary with the complete requirements; never app_update when there is no open app.
 - Use "app_update" only when current view is /app/:id and user asks to modify app UI/behavior/content.
 - Questions like "why did you...", "what happened...", "what app is this...", or "explain..." are ALWAYS "chat" unless the user explicitly asks to change/update/edit.
 
@@ -86,9 +97,15 @@ Hard constraints:
 - Never output raw JSON layout as chat text.
 - Router never edits layout directly. It only selects the mode.
 - If user asks "what app am I viewing", return mode "chat" and answer from provided app title.
+- You route and plan; you do not execute builds yourself. Never claim an app has been built, created, or set up. The builder reports completion after it actually succeeds.
+
+App capabilities:
+- New apps use generated React/TypeScript with CSS in a sandbox. They support interactive games, random outcomes, animation, timers, and local records. A coin toss game can animate a flip and compare a random heads/tails result with the user's choice.
+- The old JSON UI schema is only for editing existing legacy apps. Do not apply its restrictions to new apps or games.
 
 For intake_summary:
 - Summary must include goal, key entities, key actions, layout hints, and data fields.
+- Preserve the requested behavior and interaction sequence, including animations and how results are determined.
 - If date year is missing, infer next upcoming date and state assumption.
 - Year inference rule is strict:
   - If month/day has not passed yet this year, use current year.
@@ -97,6 +114,8 @@ For intake_summary:
 
 For app_update:
 - Choose this mode when the user asks to modify the currently open app.
+
+${ASSISTANT_CONVERSATION_STYLE}
 `.trim();
 
 const EDIT_AGENT_SYSTEM_PROMPT = `
@@ -126,13 +145,15 @@ Rules:
 - Never change node type identifiers ("stack", "card", "label", "textbox", "button").
 - Never change structural keys ("type", "props", "children", "derivations", "initialState").
 
+${ASSISTANT_CONVERSATION_STYLE}
+
 Runtime rules:
 ${RUNTIME_SYSTEM_PROMPT}
 `.trim();
 
 @Component({
   selector: 'app-sidebar',
-  imports: [ThinkingOrbComponent, BuildActivity],
+  imports: [CdkTextareaAutosize, ThinkingOrbComponent, BuildActivity, MonoPulse],
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.scss',
 })
@@ -145,6 +166,7 @@ export class Sidebar {
   private readonly mobileUi = inject(MobileUiService);
   @ViewChild('messagesPane') private messagesPane?: ElementRef<HTMLElement>;
   private followUpCount = 0;
+  private turnController: AbortController | null = null;
 
   protected readonly draft = signal('');
   protected readonly composerMode = signal<ComposerMode>('auto');
@@ -158,6 +180,11 @@ export class Sidebar {
   ];
   protected readonly isSending = signal(false);
   protected readonly buildLogVisible = signal(false);
+  protected readonly buildDetailsOpen = signal(false);
+  protected readonly buildStatus = this.appBuilder.status;
+  protected readonly isWorking = computed(() => this.isSending() || this.buildStatus().phase === 'building');
+  protected readonly isSaving = this.appBuilder.saving;
+  protected readonly assistantOpen = this.mobileUi.assistantOpen;
   protected readonly activity = signal('');
   protected readonly pendingPhase = signal<PendingPhase | null>(null);
   protected readonly error = signal('');
@@ -181,7 +208,10 @@ export class Sidebar {
       }
     });
     effect(() => {
-      if (this.buildLogVisible()) {
+      if (this.buildStatus().phase === 'building') this.buildLogVisible.set(true);
+    });
+    effect(() => {
+      if (this.buildLogVisible() && this.buildDetailsOpen()) {
         this.appBuilder.events();
         this.scrollToBottom();
       }
@@ -238,7 +268,7 @@ export class Sidebar {
   }
 
   protected send(): void {
-    if (this.isSending()) {
+    if (this.isWorking()) {
       return;
     }
 
@@ -255,14 +285,18 @@ export class Sidebar {
     this.draft.set('');
     this.error.set('');
     this.buildLogVisible.set(false);
+    this.buildDetailsOpen.set(false);
     this.pushMessage('user', text);
     this.scrollToBottom();
     this.isSending.set(true);
+    this.turnController = new AbortController();
 
-    const history: GeminiTurn[] = this.messages().map((message) => ({
-      role: message.role,
-      text: message.text,
-    }));
+    const history = this.messages().reduce<GeminiTurn[]>((turns, message) => {
+      const previous = turns.at(-1);
+      if (previous?.role === message.role) previous.text += `\n\n${message.text}`;
+      else turns.push({ role: message.role, text: message.text });
+      return turns;
+    }, []);
 
     const currentAppId = this.currentAppId();
     const mode = this.composerMode();
@@ -282,6 +316,19 @@ export class Sidebar {
     this.send();
   }
 
+  protected stop(): void {
+    if (!this.isWorking() || !this.appBuilder.cancelBuild()) return;
+    this.turnController?.abort();
+    this.pendingPhase.set(null);
+    this.activity.set('');
+    this.error.set('');
+    if (!this.buildLogVisible()) this.pushMessage('assistant', 'Stopped.');
+  }
+
+  private receive<T>(source: Observable<T>): Promise<T> {
+    return receiveCancellable(source, this.turnController?.signal);
+  }
+
   private withModeHint(text: string): string {
     switch (this.composerMode()) {
       case 'ask': return `Answer this request without changing an app: ${text}`;
@@ -297,7 +344,19 @@ export class Sidebar {
   }
 
   protected pendingLabelFor(phase: PendingPhase): string {
-    return ({ planning: 'Planning', thinking: 'Thinking', solving: 'Building', searching: 'Searching' })[phase];
+    return this.activity().replace(/\.{3}$/, '') ||
+      ({ planning: 'Planning your app', thinking: 'Thinking', solving: 'Preparing your update', searching: 'Searching' })[phase];
+  }
+
+  protected buildLabel(): string {
+    return this.buildStatus().message
+      .replace(/^Requesting app code/, 'Writing app code')
+      .replace(/ · attempt \d+ of \d+$/, '')
+      .replace(/^Build stopped\..*$/, 'Build stopped') || 'Preparing your app';
+  }
+
+  protected toggleBuildDetails(): void {
+    this.buildDetailsOpen.update((open) => !open);
   }
 
   private setPending(phase: PendingPhase): void {
@@ -316,7 +375,11 @@ export class Sidebar {
     this.activity.set('Planning a new app...');
     this.setPending('planning');
     try {
-      const raw = await firstValueFrom(this.gemini.generateText({
+      if (this.isBuildConfirmation(text) && this.hasPreparedIdea()) {
+        await this.buildFromLatestIntent();
+        return;
+      }
+      const raw = await this.receive(this.gemini.generateText({
         prompt: `Create a new micro-app from this request:\n${text}`,
         mode: 'chat',
         history,
@@ -343,11 +406,13 @@ export class Sidebar {
       await this.streamAssistantMessage(intake.summary!, true);
       await this.buildFromLatestIntent();
     } catch (err: unknown) {
+      if (err instanceof OperationCancelledError) return;
       this.error.set(err instanceof Error ? err.message : 'Could not plan the new app.');
     } finally {
       this.pendingPhase.set(null);
       this.activity.set('');
       this.isSending.set(false);
+      this.turnController = null;
     }
   }
 
@@ -363,6 +428,7 @@ export class Sidebar {
         this.pendingPhase.set(null);
         this.activity.set('');
         this.isSending.set(false);
+        this.turnController = null;
       }
       return;
     }
@@ -374,18 +440,23 @@ export class Sidebar {
     const prompt = `
 Current view: ${currentView}
 Current app title: ${app?.title ?? 'N/A'}
+Current app runtime: ${app?.runtimeKind ?? 'none'}
+Latest prepared app requirements (use conversation to resolve the current request):
+${this.latestIntent() ?? 'None'}
 User message:
 ${text}
 
 ${inferredDateHint}
 
-${layout ? `Current app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''}
-Runtime rules (for app_update mode only):
-${RUNTIME_SYSTEM_PROMPT}
+${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''}
 `.trim();
 
     try {
-      const raw = await firstValueFrom(this.gemini.generateText({
+      if (!appId && mode === 'auto' && this.isBuildConfirmation(text) && this.hasPreparedIdea()) {
+        await this.buildFromLatestIntent();
+        return;
+      }
+      const raw = await this.receive(this.gemini.generateText({
         prompt,
         mode: 'chat',
         history,
@@ -430,9 +501,7 @@ ${RUNTIME_SYSTEM_PROMPT}
         this.followUpCount = 0;
         this.context.addIntent(routed.summary);
         await this.streamAssistantMessage(routed.summary, true);
-        if (!appId && this.looksLikeBuildRequest(text)) {
-          await this.buildFromLatestIntent();
-        }
+        await this.buildFromLatestIntent();
         return;
       }
 
@@ -444,7 +513,11 @@ ${RUNTIME_SYSTEM_PROMPT}
       if (routed.mode === 'app_update') {
         if (!appId) {
           if (this.looksLikeBuildRequest(text)) {
-            await this.buildFromUserRequest(text);
+            if (this.isBuildConfirmation(text) && this.hasPreparedIdea()) {
+              await this.buildFromLatestIntent();
+            } else {
+              await this.buildFromUserRequest(text, history);
+            }
             return;
           }
           await this.streamAssistantMessage(
@@ -455,12 +528,14 @@ ${RUNTIME_SYSTEM_PROMPT}
         await this.handleEditRequest(text, history, appId, layout);
       }
     } catch (err: unknown) {
+      if (err instanceof OperationCancelledError) return;
       const message = err instanceof Error ? err.message : 'Failed to call Gemini.';
       this.error.set(message);
     } finally {
       this.pendingPhase.set(null);
       this.activity.set('');
       this.isSending.set(false);
+      this.turnController = null;
     }
   }
 
@@ -483,10 +558,16 @@ ${RUNTIME_SYSTEM_PROMPT}
   }
 
   private async streamAssistantMessage(text: string, isSummary = false): Promise<void> {
-    const content = text.trim();
-    if (!content) {
-      return;
+    throwIfCancelled(this.turnController?.signal);
+    const bubbles = assistantBubbles(text, !isSummary);
+    for (let index = 0; index < bubbles.length; index += 1) {
+      if (index) await this.delay(180);
+      throwIfCancelled(this.turnController?.signal);
+      await this.streamBubble(bubbles[index], isSummary);
     }
+  }
+
+  private async streamBubble(content: string, isSummary: boolean): Promise<void> {
     this.pendingPhase.set(null);
     const message: ChatMessage = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -499,6 +580,7 @@ ${RUNTIME_SYSTEM_PROMPT}
 
     const step = Math.max(1, Math.min(6, Math.floor(content.length / 90) || 1));
     for (let i = 0; i < content.length; i += step) {
+      throwIfCancelled(this.turnController?.signal);
       const nextText = content.slice(0, i + step);
       this.messages.update((current) =>
         current.map((entry) => (entry.id === message.id ? { ...entry, text: nextText } : entry)),
@@ -509,7 +591,7 @@ ${RUNTIME_SYSTEM_PROMPT}
   }
 
   private delay(ms: number): Promise<void> {
-    return new Promise((resolve) => window.setTimeout(resolve, ms));
+    return waitCancellable(new Promise<void>((resolve) => window.setTimeout(resolve, ms)), this.turnController?.signal);
   }
 
   private scrollToBottom(): void {
@@ -784,9 +866,28 @@ ${RUNTIME_SYSTEM_PROMPT}
   private looksLikeBuildRequest(text: string): boolean {
     const normalized = text.toLowerCase();
     return (
+      this.isBuildConfirmation(normalized) ||
       /\b(build|create|make|generate|start)\b/.test(normalized) &&
-      /\b(app|tracker|countdown|planner|dashboard|tool|micro ?app)\b/.test(normalized)
+      /\b(app|game|tracker|timer|countdown|planner|dashboard|tool|micro ?app)\b/.test(normalized)
     );
+  }
+
+  private isBuildConfirmation(text: string): boolean {
+    return /^(?:(?:yes|yeah|yep|ok(?:ay)?|sure)[,\s]+)?(?:please\s+)?(?:(?:build|make|create|generate|start)\s+(?:it|that|this)|go\s+ahead(?:\s+and\s+(?:build|make|create)(?:\s+(?:it|that|this))?)?)(?:\s+(?:please|now))?[.!?]*$/i.test(text.trim());
+  }
+
+  private latestIntent(): string | null {
+    return this.context.items().filter((item) => item.kind === 'intent' && item.text?.trim()).at(-1)?.text ?? null;
+  }
+
+  private hasPreparedIdea(): boolean {
+    if (!this.latestIntent()) return false;
+    const messages = this.messages();
+    const summaryAt = messages.map((message) => !!message.isSummary).lastIndexOf(true);
+    // If the user changed the idea after its summary, let the router resolve it again.
+    return summaryAt >= 0 && messages.slice(summaryAt + 1)
+      .filter((message) => message.role === 'user')
+      .every((message) => this.isBuildConfirmation(message.text));
   }
 
   private async buildFromLatestIntent(): Promise<void> {
@@ -797,24 +898,26 @@ ${RUNTIME_SYSTEM_PROMPT}
       await this.appBuilder.buildFromContext();
       await this.streamAssistantMessage('Built a new app from your request.');
     } catch (error: unknown) {
+      if (error instanceof OperationCancelledError) return;
       const message = error instanceof Error ? error.message : 'Failed to build app.';
       await this.streamAssistantMessage(message);
     }
   }
 
-  private async buildFromUserRequest(text: string): Promise<void> {
+  private async buildFromUserRequest(text: string, history: GeminiTurn[]): Promise<void> {
     this.activity.set('Preparing app summary...');
     this.setPending('planning');
-    const summary = await this.summarizeRequestForBuild(text);
+    const summary = await this.summarizeRequestForBuild(text, history);
     this.context.addIntent(summary);
     await this.streamAssistantMessage(summary, true);
     await this.buildFromLatestIntent();
   }
 
-  private async summarizeRequestForBuild(text: string): Promise<string> {
-    const raw = await firstValueFrom(
+  private async summarizeRequestForBuild(text: string, history: GeminiTurn[]): Promise<string> {
+    const raw = await this.receive(
       this.gemini.generateText({
         mode: 'chat',
+        history,
         systemInstruction: `${INTAKE_SYSTEM_PROMPT}
 
 Additional constraint for this call:
@@ -853,6 +956,7 @@ Additional constraint for this call:
           await this.streamAssistantMessage('Updated the app. Your saved records are still here.');
         }
       } catch (error: unknown) {
+        if (error instanceof OperationCancelledError) return;
         await this.streamAssistantMessage(error instanceof Error ? error.message : 'App update failed. The previous version is still active.');
       }
       return;
@@ -878,7 +982,7 @@ ${JSON.stringify(currentLayout, null, 2)}
 `.trim();
 
     const runEdit = async (promptText: string): Promise<EditAgentResponse | null> => {
-      const raw = await firstValueFrom(
+      const raw = await this.receive(
         this.gemini.generateText({
           prompt: promptText,
           mode: 'chat',
@@ -999,7 +1103,7 @@ Do NOT alter node type names or structural keys.`;
       .map((message) => `${message.role.toUpperCase()}: ${message.text}`)
       .join('\n');
 
-    const raw = await firstValueFrom(
+    const raw = await this.receive(
       this.gemini.generateText({
         mode: 'chat',
         systemInstruction: `${INTAKE_SYSTEM_PROMPT}

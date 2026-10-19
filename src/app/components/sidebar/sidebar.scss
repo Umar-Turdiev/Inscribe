@@ -18,8 +18,11 @@
   display: flex;
   flex-direction: column;
   gap: 11px;
-  padding: calc(27px + env(safe-area-inset-top)) 18px 24px;
+  margin-bottom: -32px;
+  padding: calc(27px + env(safe-area-inset-top)) 18px 40px;
   box-sizing: border-box;
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 38px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 38px), transparent 100%);
 }
 
 .msg {
@@ -50,6 +53,19 @@
   border-bottom-left-radius: 7px;
 }
 
+.msg.user + .msg.user,
+.msg.assistant + .msg.assistant {
+  margin-top: -7px;
+}
+
+.msg.user:has(+ .msg.user) {
+  border-bottom-right-radius: 20px;
+}
+
+.msg.assistant:has(+ .msg.assistant) {
+  border-bottom-left-radius: 20px;
+}
+
 .msg.summary {
   background: #252525;
   color: #f1f0f5;
@@ -68,28 +84,91 @@
   letter-spacing: 0.01em;
 }
 
+.build-progress {
+  flex: none;
+  width: 100%;
+}
+
+.build-status-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 60px;
+}
+
+.build-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  color: #cac7d2;
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.build-status app-thinking-orb { flex: none; }
+
+.build-toggle {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #bdbbc5;
+  cursor: pointer;
+}
+
+.build-toggle svg {
+  width: 20px;
+  height: 20px;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 180ms ease;
+}
+
+.build-toggle[aria-expanded='true'] svg { transform: rotate(180deg); }
+.build-toggle:active { background: rgba(255, 255, 255, .06); }
+.build-toggle:focus-visible { outline: 2px solid #dedede; outline-offset: -2px; }
+.build-progress app-build-activity { margin-top: 6px; }
+
 .composer {
   position: relative;
   z-index: 5;
   display: grid;
   gap: 5px;
-  padding: 13px 16px 16px;
+  padding: 8px 16px 4px;
   background: transparent;
 }
 
+.composer::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: -32px;
+  left: 0;
+  right: 0;
+  height: 40px;
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 65%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 65%, transparent);
+}
+
 .input-wrap {
-  /* Layered beam adapted from Libraries.dev Voice Glow (MIT). */
-  --voice-spectrum:
-    radial-gradient(ellipse 74px 46px at 50% 109%, rgba(255, 70, 120, 0.9), transparent 78%),
-    radial-gradient(ellipse 54px 40px at 39% 107%, rgba(60, 190, 255, 0.85), transparent 80%),
-    radial-gradient(ellipse 54px 40px at 61% 107%, rgba(175, 70, 255, 0.88), transparent 80%),
-    radial-gradient(ellipse 48px 32px at 29% 108%, rgba(60, 220, 130, 0.77), transparent 82%),
-    radial-gradient(ellipse 48px 32px at 71% 108%, rgba(255, 150, 40, 0.77), transparent 82%),
-    radial-gradient(ellipse 42px 26px at 19% 110%, rgba(90, 100, 255, 0.72), transparent 84%),
-    radial-gradient(ellipse 42px 26px at 81% 110%, rgba(40, 200, 190, 0.72), transparent 84%);
   position: relative;
   isolation: isolate;
-  height: 132px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 15px 12px 11px;
   border-radius: 32px;
   background: rgba(28, 28, 28, 0.2);
   box-shadow:
@@ -98,68 +177,30 @@
     inset 0 0 0 1px rgba(170, 174, 190, 0.08);
 }
 
-.voice-bloom,
-.voice-inner {
+.composer-pulse {
+  --beam-stroke-opacity: 1.25;
+  --beam-inner-opacity: 2;
+  --beam-bloom-opacity: 1.5;
   position: absolute;
-  pointer-events: none;
-  background: var(--voice-spectrum);
-  opacity: 0;
-  transition:
-    opacity 500ms ease,
-    transform 650ms ease;
-}
-
-.voice-bloom {
-  z-index: 0;
-  inset: -13px -2px -8px;
-  border-radius: 24px;
-  filter: blur(11px) saturate(1.15);
-  -webkit-mask-image: radial-gradient(ellipse 68% 65% at 50% 100%, #000 22%, transparent 100%);
-  mask-image: radial-gradient(ellipse 68% 65% at 50% 100%, #000 22%, transparent 100%);
-  animation: voice-flow 12s ease-in-out infinite alternate paused;
-}
-
-.voice-inner {
-  z-index: 0;
   inset: 0;
-  border-radius: inherit;
-  clip-path: inset(0 round 22px);
-  -webkit-mask-image: linear-gradient(to top, #000 0, transparent 72%);
-  mask-image: linear-gradient(to top, #000 0, transparent 72%);
-}
-
-.input-wrap.is-sending .voice-bloom {
-  opacity: 0.82;
-  transform: translateY(-4px) scale(1.03);
-  animation-play-state: running;
-}
-
-.input-wrap.is-sending .voice-inner {
-  opacity: 0.3;
-}
-
-@keyframes voice-flow {
-  from {
-    translate: -7px 0;
-  }
-  to {
-    translate: 7px 0;
-  }
+  z-index: 0;
+  overflow: visible;
+  filter: drop-shadow(0 0 5px rgba(255, 255, 255, .3))
+    drop-shadow(0 0 12px rgba(255, 255, 255, .16));
+  pointer-events: none;
 }
 
 .composer textarea {
-  position: absolute;
+  position: relative;
   z-index: 1;
-  left: 15px;
-  top: 15px;
   display: block;
   box-sizing: border-box;
-  width: calc(100% - 30px);
-  height: 58px;
+  width: 100%;
   resize: none;
   border: 0;
   outline: none;
-  padding: 0;
+  padding: 0 3px;
+  overflow-y: auto;
   background: transparent;
   color: #eaeaea;
   font: inherit;
@@ -176,11 +217,9 @@
 }
 
 .composer-actions {
-  position: absolute;
+  position: relative;
   z-index: 2;
-  left: 12px;
-  right: 12px;
-  bottom: 11px;
+  flex: none;
   height: 44px;
   display: flex;
   align-items: center;
@@ -327,12 +366,5 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .composer-action,
-  .voice-bloom,
-  .voice-inner {
-    transition: none;
-  }
-  .voice-bloom {
-    animation: none;
-  }
+  .composer-action, .build-toggle svg { transition: none; }
 }

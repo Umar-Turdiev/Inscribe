@@ -1,16 +1,28 @@
 import { TestBed } from '@angular/core/testing';
+import { Component, Input } from '@angular/core';
 import { App } from './app';
 import { MobileUiService } from './services/core/mobile-ui';
 import { Router, provideRouter } from '@angular/router';
 import { routes } from './app.routes';
 import { AppBuilderService } from './services/core/app-builder';
 import { CodeAppCompiler } from './services/core/code-app-compiler';
+import { Sidebar } from './components/sidebar/sidebar';
+import { ThinkingOrbComponent } from './components/thinking-orb/thinking-orb';
+import { ContextService } from './services/core/context';
+
+@Component({ selector: 'app-thinking-orb', template: '' })
+class StubThinkingOrb {
+  @Input() state: unknown;
+}
 
 describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
       providers: [provideRouter(routes)],
+    }).overrideComponent(Sidebar, {
+      remove: { imports: [ThinkingOrbComponent] },
+      add: { imports: [StubThinkingOrb] },
     }).compileComponents();
   });
 
@@ -96,5 +108,21 @@ describe('App', () => {
     expect(fixture.nativeElement.querySelector('.app-heading button')).toBeNull();
     expect(fixture.nativeElement.querySelectorAll('.bottom-bar [aria-label="Back to widgets"]')).toHaveLength(1);
     expect(fixture.nativeElement.querySelector('.workspace').hasAttribute('inert')).toBe(true);
+  });
+
+  it('prevents Sources from starting a second build while chat is building', async () => {
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    const builder = TestBed.inject(AppBuilderService);
+    const start = vi.spyOn(builder, 'buildFromContext');
+    TestBed.inject(ContextService).addIntent('Build a coin toss game');
+    builder.status.set({ phase: 'building', message: 'Writing app code' });
+    TestBed.inject(MobileUiService).openSources();
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector('.build-source') as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    button.click();
+    expect(start).not.toHaveBeenCalled();
+    expect(builder.status().message).toBe('Writing app code');
   });
 });

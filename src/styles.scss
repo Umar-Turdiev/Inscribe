@@ -1,5 +1,6 @@
 @use './styles/mixins';
 @use './styles/tokens';
+@use './app/vendor/border-beam/pulse-inner';
 
 :root {
   --bg: #080808;

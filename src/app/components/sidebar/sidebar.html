@@ -10,27 +10,44 @@
         <p>{{ message.text }}</p>
       </article>
     }
-    @if (pendingPhase(); as phase) {
+    @if (!buildLogVisible() && pendingPhase(); as phase) {
       <article class="msg assistant pending" role="status" aria-live="polite">
         <app-thinking-orb [state]="orbStateFor(phase)" />
         <span>{{ pendingLabelFor(phase) }}</span>
       </article>
     }
     @if (buildLogVisible()) {
-      <app-build-activity />
+      <section class="build-progress" aria-label="App build progress">
+        <div class="build-status-row">
+          <div class="build-status" role="status" aria-live="polite">
+            @if (buildStatus().phase === 'building') {
+              <app-thinking-orb state="solving" />
+            }
+            <span>{{ buildLabel() }}</span>
+          </div>
+          <button type="button" class="build-toggle" [attr.aria-expanded]="buildDetailsOpen()" aria-controls="chat-build-activity" [attr.aria-label]="buildDetailsOpen() ? 'Hide build activity' : 'Show build activity'" (click)="toggleBuildDetails()">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 10 4 4 4-4" /></svg>
+          </button>
+        </div>
+        @if (buildDetailsOpen()) {
+          <app-build-activity id="chat-build-activity" />
+        }
+      </section>
     }
   </section>
 
   <section class="composer">
-    <div class="input-wrap" [class.is-sending]="isSending()">
-      <span class="voice-bloom" aria-hidden="true"></span>
-      <span class="voice-inner" aria-hidden="true"></span>
+    <div class="input-wrap" [class.is-sending]="isWorking()">
+      <span class="composer-pulse" [appMonoPulse]="isWorking()" [pulseVisible]="assistantOpen()" aria-hidden="true"><span data-beam-bloom></span></span>
       <textarea
+        cdkTextareaAutosize
+        [cdkAutosizeMinRows]="2"
+        [cdkAutosizeMaxRows]="6"
         aria-label="Message Inscribe"
         [value]="draft()"
         (input)="onDraftInput($event)"
         (keydown)="onComposerKeydown($event)"
-        [disabled]="isSending()"
+        [disabled]="isWorking()"
         [placeholder]="composerPlaceholder()"
         (focus)="closeModeMenu()"
       ></textarea>
@@ -39,8 +56,12 @@
         <button type="button" class="composer-action mode-trigger" aria-label="Choose task or add files" [attr.aria-expanded]="modeMenuOpen()" (click)="toggleModeMenu()">
           <span aria-hidden="true">@</span>
         </button>
-        <button type="button" class="composer-action send-btn" aria-label="Send message" (click)="send()" [disabled]="isSending() || !draft().trim()">
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 18V6m0 0-5 5m5-5 5 5" /></svg>
+        <button type="button" class="composer-action send-btn" [class.stop-btn]="isWorking()" [attr.aria-label]="isWorking() ? 'Stop response' : 'Send message'" (click)="isWorking() ? stop() : send()" [disabled]="isWorking() ? isSaving() : !draft().trim()">
+          @if (isWorking()) {
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none" /></svg>
+          } @else {
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 18V6m0 0-5 5m5-5 5 5" /></svg>
+          }
         </button>
       </div>
       @if (modeMenuOpen()) {
