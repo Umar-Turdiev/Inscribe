@@ -56,6 +56,7 @@
         <button type="button" class="composer-action mode-trigger" aria-label="Choose task or add files" [attr.aria-expanded]="modeMenuOpen()" (click)="toggleModeMenu()">
           <span aria-hidden="true">@</span>
         </button>
+        @if (editingContextLabel(); as label) { <span class="composer-context" aria-label="Conversation context">{{ label }}</span> }
         <button type="button" class="composer-action send-btn" [class.stop-btn]="isWorking()" [attr.aria-label]="isWorking() ? 'Stop response' : 'Send message'" (click)="isWorking() ? stop() : send()" [disabled]="isWorking() ? isSaving() : !draft().trim()">
           @if (isWorking()) {
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none" /></svg>

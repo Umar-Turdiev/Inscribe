@@ -191,6 +191,7 @@ export class Shell {
     this.isGallery.set(this.router.url.split(/[?#]/)[0] === '/controls');
     const currentId = this.currentAppId();
     this.isRuntime.set(currentId !== null);
+    if (currentId) this.ui.rememberApp(currentId, 'app');
     if (currentId && this.appBuilder.status().phase === 'building' && currentId === this.appBuilder.pendingAppId()) {
       this.ui.arranging.set(false);
       this.ui.scopedAppId.set(currentId);

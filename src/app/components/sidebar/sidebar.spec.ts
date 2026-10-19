@@ -10,6 +10,7 @@ import { Sidebar } from './sidebar';
 import { BuildActivity } from '../build-activity/build-activity';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import { MonoPulse } from './mono-pulse';
+import { MobileUiService } from '../../services/core/mobile-ui';
 
 @Component({ selector: 'app-thinking-orb', template: '' })
 class StubThinkingOrb {
@@ -30,6 +31,7 @@ describe('Sidebar task modes', () => {
     debug: ReturnType<typeof signal<{ generationAttempts: number }>>;
   };
   let registry: {
+    apps: ReturnType<typeof signal<Array<{ id: string; title: string }>>>;
     getApp: ReturnType<typeof vi.fn>;
     getLayout: ReturnType<typeof vi.fn>;
     updateAppLayout: ReturnType<typeof vi.fn>;
@@ -43,6 +45,7 @@ describe('Sidebar task modes', () => {
   let router: { url: string };
 
   beforeEach(async () => {
+    sessionStorage.clear();
     gemini = { generateText: vi.fn() };
     builder = {
       buildFromContext: vi.fn().mockResolvedValue(undefined),
@@ -59,6 +62,7 @@ describe('Sidebar task modes', () => {
       getLayout: vi.fn().mockReturnValue(existingLayout),
       updateAppLayout: vi.fn(),
       updateAppTitle: vi.fn(),
+      apps: signal([{ id: 'existing', title: 'Original' }]),
     };
     context = {
       addIntent: vi.fn((text: string) => context.items.update((items) => [...items, { kind: 'intent', text }])),
@@ -96,6 +100,56 @@ describe('Sidebar task modes', () => {
     expect(builder.buildFromContext).toHaveBeenCalledOnce();
     expect(registry.updateAppLayout).not.toHaveBeenCalled();
     expect(gemini.generateText.mock.calls[0][0].prompt).not.toContain('Current app JSON');
+  });
+
+  it('continues a remembered widget edit from Home and sends the real screen location to routing', async () => {
+    router.url = '/';
+    registry.getApp.mockReturnValue({ id: 'existing', title: 'Coin Toss', runtimeKind: 'react-v1' });
+    TestBed.inject(MobileUiService).rememberApp('existing', 'widget');
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ mode: 'app_update', appId: 'existing', target: 'app', message: 'Updating it' })));
+    const fixture = TestBed.createComponent(Sidebar); fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any; vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.draft.set('Make that percentage bigger'); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(gemini.generateText.mock.calls[0][0].prompt).toContain('Current view: /');
+    expect(gemini.generateText.mock.calls[0][0].prompt).toContain('None; viewing Home');
+    expect(builder.updateCodeApp).toHaveBeenCalledWith('existing', expect.stringContaining('Update only the home widget.'), expect.any(String));
+    expect(sidebar.editingContextLabel()).toBe('Coin Toss · Widget');
+  });
+
+  it('allows Edit mode to continue the widget subject from Home', async () => {
+    router.url = '/'; registry.getApp.mockReturnValue({ id: 'existing', title: 'Coin Toss', runtimeKind: 'react-v1' });
+    TestBed.inject(MobileUiService).rememberApp('existing', 'widget');
+    const fixture = TestBed.createComponent(Sidebar); fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any; vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.composerMode.set('edit'); sidebar.draft.set('Make it bigger'); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(builder.updateCodeApp.mock.calls[0][1]).toContain('Update only the home widget.');
+    expect(gemini.generateText).not.toHaveBeenCalled();
+  });
+
+  it('switches to an explicitly named known app rather than the remembered widget', async () => {
+    router.url = '/'; TestBed.inject(MobileUiService).rememberApp('existing', 'widget');
+    registry.apps.set([{ id: 'existing', title: 'Coin Toss' }, { id: 'budget', title: 'Budget' }]);
+    registry.getApp.mockImplementation((id: string) => ({ id, title: id === 'budget' ? 'Budget' : 'Coin Toss', runtimeKind: 'react-v1' }));
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ mode: 'app_update', appId: 'budget', target: 'app', message: 'Updating Budget' })));
+    const fixture = TestBed.createComponent(Sidebar); fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any; vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.draft.set('Make the Budget app white'); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(builder.updateCodeApp.mock.calls[0][0]).toBe('budget');
+    expect(TestBed.inject(MobileUiService).editingSubject()).toMatchObject({ appId: 'budget', surface: 'app' });
+  });
+
+  it('does not apply an edit to an invented router app ID', async () => {
+    router.url = '/';
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ mode: 'app_update', appId: 'invented', target: 'widget', message: 'Updating' })));
+    const fixture = TestBed.createComponent(Sidebar); fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any; vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.draft.set('Make that bigger'); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(builder.updateCodeApp).not.toHaveBeenCalled();
+    expect(sidebar.messages().at(-1).text).toContain('Which app');
   });
 
   it('starts a coin toss game from a clear request without requiring the word app', async () => {

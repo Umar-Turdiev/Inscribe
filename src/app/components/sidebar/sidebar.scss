@@ -4,6 +4,8 @@
   min-height: 0;
 }
 
+.composer-context { flex: 1; min-width: 0; margin: 0 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #a5a6ad; font-size: 12px; }
+
 .sidebar {
   height: 100%;
   min-height: 0;

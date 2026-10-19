@@ -9,7 +9,8 @@ import { MicroAppRegistryService } from '../../services/core/micro-app-registry'
 import { UINode } from '../../models/ui-node';
 import { RUNTIME_SYSTEM_PROMPT } from '../../services/core/runtime-system-prompt';
 import { AppBuilderService } from '../../services/core/app-builder';
-import { MobileUiService } from '../../services/core/mobile-ui';
+import { EditingSurface, MobileUiService } from '../../services/core/mobile-ui';
+import { isWidgetOnlyRequest } from '../../services/core/widget-contract';
 import { ThinkingOrbComponent, ThinkingOrbState } from '../thinking-orb/thinking-orb';
 import { BuildActivity } from '../build-activity/build-activity';
 import { MonoPulse } from './mono-pulse';
@@ -32,6 +33,8 @@ interface RoutedAssistantResponse {
   mode: 'chat' | 'intake_follow_up' | 'intake_summary' | 'app_update';
   message: string;
   summary?: string;
+  appId?: string;
+  target?: 'app' | 'widget' | 'both';
 }
 
 interface EditAgentResponse {
@@ -81,6 +84,7 @@ You must decide intent type and return STRICT JSON only:
 {"mode":"intake_follow_up","message":"..."}
 {"mode":"intake_summary","message":"...","summary":"..."}
 {"mode":"app_update","message":"..."}
+For app_update include appId (an exact known app ID) and target ("app", "widget", or "both").
 
 Mode rules:
 - Use "chat" for normal Q&A or clarification that does not require saving app JSON.
@@ -89,7 +93,9 @@ Mode rules:
 - Use "intake_follow_up" on lobby only when requirements are truly missing.
 - Use "intake_summary" when the user asks for a new app, game, or tool and requirements are clear enough. This mode starts a real build, including when another app is open. The user does not have to say the word "app".
 - Resolve short follow-ups such as "build it", "make that", and "go ahead" from the conversation and prepared requirements. For a new app idea, return intake_summary with the complete requirements; never app_update when there is no open app.
-- Use "app_update" only when current view is /app/:id and user asks to modify app UI/behavior/content.
+- Use "app_update" when the user asks to modify a known app or its widget, including from Home. Resolve appId from an explicitly named known app, current app, selected widget or remembered editing subject, in that order. Never invent an ID.
+- A user can edit a widget inside its app, go Home to inspect it, and say "make the percentage bigger" or "move that under it". Continue editing that remembered widget; do not ask them to open the app again. When Home shows the recently edited widget, vague visual follow-ups target the widget. Preserve a remembered widget target while discussing that app unless the user explicitly switches to the full app.
+- Distinguish the actual screen location from the editing subject. On Home, do not claim the user is viewing the full app. Ask one concise clarification only when the subject is genuinely ambiguous. An explicitly named app overrides the remembered one.
 - Questions like "why did you...", "what happened...", "what app is this...", or "explain..." are ALWAYS "chat" unless the user explicitly asks to change/update/edit.
 
 Hard constraints:
@@ -113,7 +119,7 @@ For intake_summary:
   - Example with today 2026-02-26: "March 30" => 2026-03-30.
 
 For app_update:
-- Choose this mode when the user asks to modify the currently open app.
+- Choose this mode when the user asks to modify the resolved app/widget editing subject.
 
 ${ASSISTANT_CONVERSATION_STYLE}
 `.trim();
@@ -175,7 +181,7 @@ export class Sidebar {
     { value: 'auto', label: 'Auto', detail: 'Let Inscribe decide' },
     { value: 'ask', label: 'Ask', detail: 'Get an answer' },
     { value: 'build', label: 'Build', detail: 'Make a micro-app' },
-    { value: 'edit', label: 'Edit', detail: 'Change the open app' },
+    { value: 'edit', label: 'Edit', detail: 'Change the app or widget' },
     { value: 'task', label: 'Task', detail: 'Work through a task' },
   ];
   protected readonly isSending = signal(false);
@@ -247,6 +253,15 @@ export class Sidebar {
       case 'task': return 'What do you want to work through?';
       default: return 'Ask, make, or change something...';
     }
+  }
+
+  protected editingContextLabel(): string {
+    if (this.composerMode() === 'build') return '';
+    const id = this.currentAppId();
+    const app = id ? this.registry.getApp(id) : null;
+    if (!app) return '';
+    const subject = this.mobileUi.editingSubject();
+    return `${app.title} · ${subject?.appId === id && subject.surface === 'widget' ? 'Widget' : 'App'}`;
   }
 
   protected closeModeMenu(event?: Event): void {
@@ -333,7 +348,7 @@ export class Sidebar {
     switch (mode) {
       case 'ask': return `Answer this request without changing an app: ${text}`;
       case 'build': return `Build a micro app from this request: ${text}`;
-      case 'edit': return `Update the current app as requested: ${text}`;
+      case 'edit': return `Update the selected editing subject as requested: ${text}`;
       case 'task': return `Help me work through this task: ${text}`;
       default: return text;
     }
@@ -372,6 +387,7 @@ export class Sidebar {
   }
 
   private async handleBuildTurn(text: string, history: GeminiTurn[]): Promise<void> {
+    this.mobileUi.clearEditingSubject();
     this.activity.set('Planning a new app...');
     this.setPending('planning');
     try {
@@ -419,11 +435,13 @@ export class Sidebar {
   private async handleRoutedTurn(text: string, history: GeminiTurn[], appId: string | null, mode: ComposerMode): Promise<void> {
     const app = appId ? this.registry.getApp(appId) : null;
     const layout = appId ? this.registry.getLayout(appId) : null;
-    const currentView = appId ? `/app/${appId}` : '/';
+    const currentView = this.router.url;
+    const remembered = this.mobileUi.editingSubject();
 
     if (mode === 'edit' && app?.runtimeKind === 'react-v1') {
       try {
-        await this.handleEditRequest(text, history, appId, null);
+        await this.handleEditRequest(text, history, appId, null, isWidgetOnlyRequest(text) ? 'widget' :
+          this.router.url === '/' && remembered?.appId === appId ? remembered.surface : undefined);
       } finally {
         this.pendingPhase.set(null);
         this.activity.set('');
@@ -439,8 +457,10 @@ export class Sidebar {
     const inferredDateHint = this.buildInferredDateHint(text);
     const prompt = `
 Current view: ${currentView}
-Current app title: ${app?.title ?? 'N/A'}
-Current app runtime: ${app?.runtimeKind ?? 'none'}
+Current full app on screen: ${this.router.url.startsWith('/app/') ? app?.title ?? 'N/A' : 'None; viewing Home'}
+Resolved editing subject: ${app ? `${app.title} (${app.id}), runtime ${app.runtimeKind ?? 'legacy-ui'}` : 'None'}
+Remembered subject: ${remembered && this.registry.getApp(remembered.appId) ? JSON.stringify(remembered) : 'None'}
+Known apps (only these IDs may be selected): ${JSON.stringify(this.registry.apps().map(item => ({ id: item.id, title: item.title, runtime: item.runtimeKind ?? 'legacy-ui' })))}
 Latest prepared app requirements (use conversation to resolve the current request):
 ${this.latestIntent() ?? 'None'}
 User message:
@@ -461,6 +481,10 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
         mode: 'chat',
         history,
         systemInstruction: ROUTER_SYSTEM_PROMPT,
+        responseSchema: { type: 'OBJECT', properties: {
+          mode: { type: 'STRING', enum: ['chat', 'intake_follow_up', 'intake_summary', 'app_update'] }, message: { type: 'STRING' },
+          summary: { type: 'STRING' }, appId: { type: 'STRING' }, target: { type: 'STRING', enum: ['app', 'widget', 'both'] },
+        }, required: ['mode', 'message'] },
         temperature: 0.2,
         topP: 0.9,
         responseMimeType: 'application/json',
@@ -511,7 +535,12 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
       }
 
       if (routed.mode === 'app_update') {
-        if (!appId) {
+        const targetId = routed.appId ?? appId;
+        if (routed.appId && !this.registry.apps().some(item => item.id === routed.appId)) {
+          await this.streamAssistantMessage('Which app do you want to change? I could not match that app to your saved apps.');
+          return;
+        }
+        if (!targetId) {
           if (this.looksLikeBuildRequest(text)) {
             if (this.isBuildConfirmation(text) && this.hasPreparedIdea()) {
               await this.buildFromLatestIntent();
@@ -525,7 +554,10 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
           );
           return;
         }
-        await this.handleEditRequest(text, history, appId, layout);
+        const followWidget = this.router.url === '/' && remembered?.appId === targetId && remembered.surface === 'widget' && !/\bapp\b/i.test(text);
+        const surface = followWidget ? 'widget' : routed.target ?? (isWidgetOnlyRequest(text) ? 'widget' :
+          this.router.url === '/' && remembered?.appId === targetId ? remembered.surface : undefined);
+        await this.handleEditRequest(text, history, targetId, targetId === appId ? layout : this.registry.getLayout(targetId), surface);
       }
     } catch (err: unknown) {
       if (err instanceof OperationCancelledError) return;
@@ -693,10 +725,14 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
       if (mode === 'intake_summary' && typeof parsed['summary'] !== 'string') {
         return null;
       }
+      if (parsed['appId'] !== undefined && typeof parsed['appId'] !== 'string' ||
+          parsed['target'] !== undefined && !['app', 'widget', 'both'].includes(String(parsed['target']))) return null;
       return {
         mode,
         message,
         summary: parsed['summary'] as string | undefined,
+        appId: typeof parsed['appId'] === 'string' ? parsed['appId'] : undefined,
+        target: ['app', 'widget', 'both'].includes(String(parsed['target'])) ? parsed['target'] as 'app' | 'widget' | 'both' : undefined,
       };
     };
 
@@ -785,7 +821,8 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
 
   private currentAppId(): string | null {
     const match = this.router.url.match(/^\/app\/([^/?#]+)/);
-    return match ? decodeURIComponent(match[1]) : this.mobileUi.scopedAppId();
+    const id = match ? decodeURIComponent(match[1]) : this.mobileUi.scopedAppId() ?? this.mobileUi.editingSubject()?.appId;
+    return id && this.registry.getApp(id) ? id : null;
   }
 
   private buildInferredDateHint(text: string): string {
@@ -892,6 +929,7 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
 
   private async buildFromLatestIntent(): Promise<void> {
     try {
+      this.mobileUi.clearEditingSubject();
       this.activity.set('Building app...');
       this.setPending('solving');
       this.buildLogVisible.set(true);
@@ -942,8 +980,11 @@ Additional constraint for this call:
     history: GeminiTurn[],
     appId: string | null,
     currentLayout: UINode | null,
+    surface?: 'app' | 'widget' | 'both',
   ): Promise<void> {
     if (appId && this.registry.getApp(appId)?.runtimeKind === 'react-v1') {
+      const target: EditingSurface = surface === 'widget' || isWidgetOnlyRequest(userText) ? 'widget' : 'app';
+      this.mobileUi.rememberApp(appId, target);
       this.activity.set('Updating app code...');
       this.setPending('solving');
       try {
@@ -953,7 +994,8 @@ Additional constraint for this call:
         } else {
           this.buildLogVisible.set(true);
           const editContext = history.slice(-6).map((turn) => `${turn.role}: ${turn.text.slice(0, 800)}`).join('\n').slice(-3_200);
-          await this.appBuilder.updateCodeApp(appId, userText, editContext);
+          const editRequest = target === 'widget' && !isWidgetOnlyRequest(userText) ? `Update only the home widget. ${userText}` : userText;
+          await this.appBuilder.updateCodeApp(appId, editRequest, editContext);
           await this.streamAssistantMessage('Updated the app. Your saved records are still here.');
         }
       } catch (error: unknown) {

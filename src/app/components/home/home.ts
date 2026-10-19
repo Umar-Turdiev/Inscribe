@@ -121,6 +121,7 @@ export class Home {
       return;
     }
     const nextId = this.focusedId() === card.id ? null : card.id;
+    if (nextId && !card.example) this.ui.rememberApp(nextId, 'widget');
     this.focusedId.set(nextId);
     this.ui.scopedAppId.set(nextId && !card.example ? nextId : null);
   }
