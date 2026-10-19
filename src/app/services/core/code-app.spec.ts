@@ -62,6 +62,32 @@ describe('code app storage and bridge', () => {
     })).rejects.toThrow('Invalid record field');
   });
 
+  it('opens only the owning app through a host-bound callback, with no collection grant or arbitrary route', async () => {
+    const open = vi.fn();
+    await bridge.dispatch(appId, REFERENCE_MANIFEST, {
+      kind: 'request', id: 'open', op: 'app.open', payload: { appId: 'another-app', url: 'https://example.com' },
+    }, open);
+    expect(open).toHaveBeenCalledExactlyOnceWith();
+    await expect(bridge.dispatch(appId, REFERENCE_MANIFEST, {
+      kind: 'request', id: 'open', op: 'app.open', payload: {},
+    })).rejects.toThrow('unavailable');
+  });
+
+  it('reports record changes only after a valid persisted write and keeps other apps isolated', async () => {
+    const events: Array<{appId: string; collection: string}> = [];
+    const subscription = store.changes.subscribe(event => events.push(event));
+    try {
+      await expect(store.putRecord(appId, REFERENCE_MANIFEST, 'entries', { amount: 'bad' })).rejects.toThrow();
+      expect(events).toHaveLength(0);
+      const created = await store.putRecord(appId, REFERENCE_MANIFEST, 'entries', { label: 'Widget', amount: 3 });
+      expect(events).toEqual([{ appId, collection: 'entries' }]);
+      expect((await store.listRecords(appId, 'entries')).some(item => item.id === created.id)).toBe(true);
+      expect(await store.listRecords('isolated-widget-app', 'entries')).toEqual([]);
+      await store.removeRecord(appId, REFERENCE_MANIFEST, 'entries', created.id);
+      expect(events).toHaveLength(2);
+    } finally { subscription.unsubscribe(); }
+  });
+
   it('binds a transferred port to its frame session and ignores a forged app ID', async () => {
     class Port {
       peer!: Port;
@@ -106,6 +132,16 @@ describe('code app storage and bridge', () => {
       port.postMessage({ kind: 'frame-size', height: 99999 });
       await vi.waitFor(() => expect(resized).toHaveBeenCalledOnce());
       expect(resized).toHaveBeenCalledWith(640);
+      const notifications: unknown[] = [];
+      port.onmessage = (event) => notifications.push(event.data);
+      await store.putRecord('other-app', REFERENCE_MANIFEST, 'entries', { amount: 9 });
+      expect(notifications).toEqual([]);
+      await store.putRecord(appId, REFERENCE_MANIFEST, 'entries', { amount: 10 });
+      await vi.waitFor(() => expect(notifications).toContainEqual({ kind: 'records-changed', collection: 'entries' }));
+      close();
+      notifications.length = 0;
+      await store.putRecord(appId, REFERENCE_MANIFEST, 'entries', { amount: 11 });
+      expect(notifications).toEqual([]);
     } finally {
       close(); frame.remove(); vi.unstubAllGlobals();
     }
@@ -142,5 +178,10 @@ describe('code app storage and bridge', () => {
     expect(html).toContain('data:text/javascript;base64,');
     expect(html).toContain('inscribe:viewport');
     expect(validateManifest(candidate.manifest)).toBe(candidate.manifest);
+    const widgetHtml = codeAppDocument(candidate, '', 'widget');
+    expect(widgetHtml).toContain('data-view="widget"');
+    expect(widgetHtml).toContain('overflow:hidden!important');
+    expect(widgetHtml).toContain("connect-src 'none'");
+    expect(widgetHtml).not.toContain('allow-same-origin');
   });
 });

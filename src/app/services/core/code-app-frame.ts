@@ -1,5 +1,6 @@
 import { CodeAppArtifact } from '../../models/code-app';
 import { EXTENDED_CONTROLS_BOOTSTRAP, EXTENDED_CONTROLS_STYLE } from './code-app-controls';
+import { widgetStyles } from './widget-contract';
 
 /** Shared by the sandbox theme and its control-library swatches. */
 export const CODE_APP_ACCENTS = {
@@ -21,6 +22,8 @@ const BOOTSTRAP = `
   'use strict';
   const React = window.InscribeReactRuntime.React;
   const createRoot = window.InscribeReactRuntime.createRoot;
+  const view = document.documentElement.dataset.view === 'widget' ? 'widget' : 'app';
+  const recordListeners = new Set();
   let port = null;
   let inspect = false;
   const report = (error) => port?.postMessage({ kind: 'runtime-error', message: String(error || 'Render error').slice(0, 500) });
@@ -28,6 +31,7 @@ const BOOTSTRAP = `
   const root = createRoot(mountNode, { onUncaughtError: report });
   let lastFrameHeight = 0;
   function reportFrameSize() {
+    if (view === 'widget') return;
     const height = Math.ceil(document.body.scrollHeight);
     if (port && height >= 100 && height <= 4000 && Math.abs(height - lastFrameHeight) > 2) {
       lastFrameHeight = height;
@@ -42,13 +46,32 @@ const BOOTSTRAP = `
   const pending = new Map();
   let connect;
   const connected = new Promise((resolve) => { connect = resolve; });
+  // Native form submission is intentionally disabled by the iframe sandbox. Deliver
+  // validated submit events to React without granting form navigation permission.
+  function submitLocally(form, submitter) {
+    if (submitter?.disabled || !form.reportValidity()) return;
+    form.dispatchEvent(new SubmitEvent('submit', { bubbles: true, cancelable: true, submitter: submitter || null }));
+  }
+  document.addEventListener('click', (event) => {
+    const button = event.target.closest('button,input[type="submit"],input[type="image"]');
+    if (!button?.form || button.disabled || !['submit', 'image'].includes(button.type)) return;
+    event.preventDefault();
+    queueMicrotask(() => submitLocally(button.form, button));
+  }, true);
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' || event.isComposing || event.target.tagName !== 'INPUT' || !event.target.form) return;
+    const form = event.target.form;
+    event.preventDefault();
+    const submitter = form.querySelector('button:not([type]),button[type="submit"],input[type="submit"]');
+    queueMicrotask(() => submitLocally(form, submitter));
+  }, true);
   function summarizeUi() {
     const visible = (element) => {
       const style = getComputedStyle(element);
       const rect = element.getBoundingClientRect();
       return style.display !== 'none' && rect.width > 0 && rect.height > 0;
     };
-    const controls = [...document.querySelectorAll('button,[role="button"]')].filter(visible).slice(0, 50)
+    const controls = [...document.querySelectorAll(view === 'widget' ? 'button,[role="button"],input,textarea,select' : 'button,[role="button"]')].filter(visible).slice(0, 50)
       .map((element) => {
         const rect = element.getBoundingClientRect();
         return { label: String(element.getAttribute('aria-label') || element.textContent || '').trim().slice(0, 80),
@@ -58,7 +81,8 @@ const BOOTSTRAP = `
     const unlabeledInputs = fields.filter((element) =>
       !element.getAttribute('aria-label') && !element.getAttribute('aria-labelledby') &&
       !(element.labels && element.labels.length) && !element.closest('label')).length;
-    return { viewportWidth: innerWidth, documentWidth: document.documentElement.scrollWidth,
+    return { viewportWidth: innerWidth, documentWidth: Math.max(document.documentElement.scrollWidth, mountNode.scrollWidth),
+      viewportHeight: innerHeight, contentHeight: mountNode.scrollHeight,
       controls, unlabeledInputs,
       headings: [...document.querySelectorAll('h1,h2,h3')].filter(visible).slice(0, 20)
         .map((element) => String(element.textContent || '').trim().slice(0, 80)) };
@@ -86,6 +110,10 @@ const BOOTSTRAP = `
     port = event.ports[0];
     port.onmessage = (message) => {
       const data = message.data;
+      if (data?.kind === 'records-changed') {
+        for (const listener of recordListeners) { try { listener(); } catch (error) { report(error); } }
+        return;
+      }
       if (data?.kind !== 'response' || typeof data.id !== 'string') return;
       const item = pending.get(data.id);
       if (!item) return;
@@ -106,6 +134,9 @@ const BOOTSTRAP = `
   });
   window.React = React;
   window.sdk = Object.freeze({
+    view,
+    openApp: () => call('app.open', {}),
+    onRecordsChanged: (listener) => { recordListeners.add(listener); return () => { recordListeners.delete(listener); }; },
     list: (collection) => call('records.list', { collection }),
     put: (collection, value, id) => call('records.put', { collection, value, id }),
     remove: (collection, id) => call('records.remove', { collection, id }),
@@ -139,8 +170,15 @@ const BOOTSTRAP = `
       className: 'inscribe-input ' + (props.className || ''),
     }),
   });
-  window.Inscribe = Object.freeze({ mount: (component) => {
-    root.render(React.createElement(component));
+  window.Inscribe = Object.freeze({ mount: (component, widget) => {
+    if (view === 'widget' && typeof widget !== 'function') { report('Widget component is unavailable.'); return; }
+    root.render(React.createElement(view === 'widget' ? widget : component));
+    if (view === 'widget') {
+      document.addEventListener('click', (event) => {
+        if (event.defaultPrevented || event.target.closest('button,input,textarea,select,a,label,[role="button"],[role="slider"],[contenteditable],[data-widget-interactive]')) return;
+        void sdk.openApp().catch(report);
+      });
+    }
     connected.then(() => requestAnimationFrame(reportFrameSize));
     connected.then(() => setTimeout(() => {
       reportFrameSize();
@@ -187,16 +225,16 @@ ${EXTENDED_CONTROLS_STYLE}
 :focus-visible{outline:2px solid var(--inscribe-accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.inscribe-button:enabled:active{transform:none}}`;
 
-export function codeAppDocument(artifact: CodeAppArtifact, reactRuntime: string): string {
-  const css = base64(artifact.css);
+export function codeAppDocument(artifact: CodeAppArtifact, reactRuntime: string, view: 'app' | 'widget' = 'app'): string {
+  const css = base64(view === 'widget' ? widgetStyles(artifact.css) : artifact.css);
   const react = base64(reactRuntime);
   const app = base64(artifact.javascript);
   const tone = ['teal', 'violet', 'rose', 'orange', 'blue'].includes(artifact.manifest.widget.tone)
     ? artifact.manifest.widget.tone : 'neutral';
-  return `<!doctype html><html lang="en" data-tone="${tone}" data-css="${css}"><head><meta charset="utf-8">
+  return `<!doctype html><html lang="en" data-view="${view}" data-tone="${tone}" data-css="${css}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; navigate-to 'none'">
-<style>${FRAME_STYLE}</style><style id="app-style"></style></head><body><div id="root"></div>
+<style>${FRAME_STYLE}</style><style id="app-style"></style>${view === 'widget' ? `<style>html,body{width:100%!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important;background:transparent!important}#root{width:100%;height:100%;min-width:0;overflow:hidden}body{color:#fff;font-size:13px}button,input{min-height:44px}button{cursor:pointer}.home-widget button,.home-widget [role="button"]{border-radius:999px!important}</style>` : ''}</head><body><div id="root"></div>
 <script src="data:text/javascript;base64,${react}"></script><script>${BOOTSTRAP}</script>
 <script src="data:text/javascript;base64,${app}"></script></body></html>`;
 }

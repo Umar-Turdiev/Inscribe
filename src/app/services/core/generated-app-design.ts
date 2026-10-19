@@ -24,6 +24,8 @@ export interface DesignFinding {
 export interface RenderedUiSummary {
   viewportWidth: number;
   documentWidth: number;
+  viewportHeight?: number;
+  contentHeight?: number;
   controls: Array<{ label: string; width: number; height: number }>;
   unlabeledInputs: number;
   headings: string[];
@@ -33,6 +35,8 @@ export function isRenderedUiSummary(value: unknown): value is RenderedUiSummary 
   if (!value || typeof value !== 'object') return false;
   const item = value as Partial<RenderedUiSummary>;
   return typeof item.viewportWidth === 'number' && Number.isFinite(item.viewportWidth) &&
+    (item.viewportHeight === undefined || Number.isFinite(item.viewportHeight)) &&
+    (item.contentHeight === undefined || Number.isFinite(item.contentHeight)) &&
     typeof item.documentWidth === 'number' && Number.isFinite(item.documentWidth) &&
     typeof item.unlabeledInputs === 'number' && item.unlabeledInputs >= 0 && item.unlabeledInputs <= 100 &&
     Array.isArray(item.controls) && item.controls.length <= 50 &&

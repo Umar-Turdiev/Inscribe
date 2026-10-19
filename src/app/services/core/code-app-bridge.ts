@@ -17,13 +17,14 @@ export interface BridgeCallbacks {
   resized?(height: number): void;
   uiSummary?(summary: RenderedUiSummary): void;
   uiSummaryError?(message: string): void;
+  openApp?(): void;
 }
 
 @Injectable({ providedIn: 'root' })
 export class CodeAppBridge {
   constructor(private readonly store: CodeAppStore) {}
 
-  async dispatch(appId: string, manifest: CodeAppManifest, message: unknown): Promise<unknown> {
+  async dispatch(appId: string, manifest: CodeAppManifest, message: unknown, openApp?: () => void): Promise<unknown> {
     if (!message || typeof message !== 'object') throw new Error('Invalid app request.');
     let size = 0;
     try { size = JSON.stringify(message).length; } catch { throw new Error('Invalid app request.'); }
@@ -35,6 +36,11 @@ export class CodeAppBridge {
       throw new Error('Invalid app request.');
     }
     const payload = request.payload as Record<string, unknown>;
+    if (request.op === 'app.open') {
+      if (!openApp) throw new Error('Opening this app is unavailable in this view.');
+      openApp();
+      return null;
+    }
     const collection = payload['collection'];
     if (typeof collection !== 'string' || !manifest.collections.some((item) => item.name === collection)) {
       throw new Error('Collection is not granted to this app.');
@@ -68,10 +74,14 @@ export class CodeAppBridge {
     let readyTimer: ReturnType<typeof setTimeout> | null = null;
     let windowStart = Date.now();
     let count = 0;
+    const updates = this.store.changes.subscribe((change) => {
+      if (alive && change.appId === appId) channel.port1.postMessage({ kind: 'records-changed', collection: change.collection });
+    });
     const close = (): void => {
       if (!alive) return;
       alive = false;
       if (readyTimer) clearTimeout(readyTimer);
+      updates.unsubscribe();
       frame.removeEventListener('load', onLoad);
       channel.port1.close();
       channel.port2.close();
@@ -144,7 +154,7 @@ export class CodeAppBridge {
       }
       inflight += 1;
       try {
-        const value = await this.dispatch(appId, manifest, event.data);
+        const value = await this.dispatch(appId, manifest, event.data, callbacks.openApp);
         if (!alive) return;
         channel.port1.postMessage({ kind: 'response', id, ok: true, value });
         if (data['op'] === 'records.put' || data['op'] === 'records.remove') callbacks.changed();

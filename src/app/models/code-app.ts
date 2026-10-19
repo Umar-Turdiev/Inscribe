@@ -29,6 +29,8 @@ export interface CodeAppArtifact {
   css: string;
   javascript: string;
   digest: string;
+  /** Set by the compiler when the source declares a top-level Widget component. */
+  hasWidget?: boolean;
   diagnostics: string[];
   designReview?: Array<{ id: string; severity: 'refine' | 'note'; message: string }>;
   buildMetrics?: {

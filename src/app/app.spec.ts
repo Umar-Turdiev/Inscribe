@@ -42,7 +42,7 @@ describe('App', () => {
 
   it('opens the gallery in its own unbounded shell and restores home on exit', async () => {
     vi.spyOn(TestBed.inject(CodeAppCompiler), 'compile').mockResolvedValue({
-      javascript: 'Inscribe.mount(App);', diagnostics: [], digest: 'preview',
+      javascript: 'Inscribe.mount(App);', diagnostics: [], digest: 'preview', hasWidget: false,
     });
     vi.spyOn(TestBed.inject(CodeAppCompiler), 'getReactRuntime').mockResolvedValue('');
     const fixture = TestBed.createComponent(App);

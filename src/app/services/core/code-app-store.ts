@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import { Subject } from 'rxjs';
 import { CodeAppArtifact, CodeAppManifest, CodeAppRecord, validateRecord } from '../../models/code-app';
 
 const DB_NAME = 'inscribe-code-apps-v1';
@@ -20,6 +21,8 @@ function complete(transaction: IDBTransaction): Promise<void> {
 
 @Injectable({ providedIn: 'root' })
 export class CodeAppStore {
+  private readonly recordChanges = new Subject<{ appId: string; collection: string }>();
+  readonly changes = this.recordChanges.asObservable();
   private connection: Promise<IDBDatabase> | null = null;
 
   private async db(): Promise<IDBDatabase> {
@@ -100,6 +103,7 @@ export class CodeAppStore {
     const transaction = (await this.db()).transaction('records', 'readwrite');
     transaction.objectStore('records').put({ appId, ...record });
     await complete(transaction);
+    this.recordChanges.next({ appId, collection });
     return record;
   }
 
@@ -111,6 +115,7 @@ export class CodeAppStore {
     const transaction = (await this.db()).transaction('records', 'readwrite');
     transaction.objectStore('records').delete([appId, collection, id]);
     await complete(transaction);
+    this.recordChanges.next({ appId, collection });
   }
 
   async deleteApp(appId: string): Promise<void> {

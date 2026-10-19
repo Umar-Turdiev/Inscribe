@@ -13,7 +13,8 @@ declare namespace React {
   type SetStateAction<T> = T | ((previous: T) => T);
   type Dispatch<T> = (value: T) => void;
   type ChangeEvent<T = any> = { target: T };
-  type FormEvent<T = any> = { currentTarget: T; preventDefault(): void };
+  type FormEvent<T = any> = { currentTarget: T; preventDefault(): void; stopPropagation(): void };
+  type MouseEvent<T = any> = { currentTarget: T; preventDefault(): void; stopPropagation(): void };
   type KeyboardEvent<T = any> = { currentTarget: T; key: string; preventDefault(): void };
   type PointerEvent<T = any> = { currentTarget: T; pointerId: number; preventDefault(): void };
   namespace JSX { interface IntrinsicElements { [name: string]: any; } interface IntrinsicAttributes { key?: string | number; } interface Element {} }
@@ -32,6 +33,9 @@ type AppRecord<T = Record<string, AppValue>> = {
   id: string; collection: string; value: T; updatedAt: number
 };
 declare const sdk: {
+  readonly view: 'app' | 'widget';
+  openApp(): Promise<void>;
+  onRecordsChanged(listener: () => void): () => void;
   list<T = Record<string, AppValue>>(collection: string): Promise<AppRecord<T>[]>;
   put<T extends object = Record<string, AppValue>>(collection: string, value: T, id?: string): Promise<AppRecord<T>>;
   remove(collection: string, id: string): Promise<void>;
@@ -46,7 +50,7 @@ ${EXTENDED_CONTROLS_TYPES}
   Button: (props: { children?: any; onClick?: () => void; onPointerDown?: (event: any) => void; onPointerUp?: (event: any) => void; onPointerCancel?: (event: any) => void; onKeyDown?: (event: any) => void; disabled?: boolean; loading?: boolean; type?: 'button' | 'submit'; variant?: string; size?: string; className?: string; style?: Record<string, any>; 'aria-label'?: string; 'aria-pressed'?: boolean; 'aria-expanded'?: boolean; 'aria-controls'?: string }) => any;
   Input: (props: { id?: string; value?: string | number; onChange?: (event: any) => void; onBlur?: (event: any) => void; onFocus?: (event: any) => void; placeholder?: string; type?: string; required?: boolean; disabled?: boolean; readOnly?: boolean; className?: string; 'aria-label'?: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string }) => any;
 };
-declare const Inscribe: { mount(component: () => any): void };
+declare const Inscribe: { mount(component: () => any, widget?: () => any): void };
 `;
 
 type CompilerGlobal = Window & { InscribeTypeScript?: typeof TypeScript };
@@ -57,7 +61,22 @@ export class CodeAppCompiler {
   private librariesPromise: Promise<Record<string, string>> | null = null;
   private reactRuntimePromise: Promise<string> | null = null;
 
-  async compile(source: string): Promise<{ javascript: string; diagnostics: string[]; digest: string }> {
+  /** Replace only the top-level widget declaration; all other source is retained verbatim. */
+  async withWidget(source: string, widget: string): Promise<string> {
+    const ts = await this.loadCompiler();
+    const next = ts.createSourceFile('widget.tsx', widget, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX);
+    if (next.statements.length !== 1 || !ts.isFunctionDeclaration(next.statements[0]) ||
+        next.statements[0].name?.text !== 'Widget' || next.statements[0].modifiers?.length) {
+      throw new Error('Return only function Widget(). Keep all widget helpers inside that function.');
+    }
+    const existing = ts.createSourceFile('app.tsx', source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX);
+    const declaration = existing.statements.find((node) => ts.isFunctionDeclaration(node) && node.name?.text === 'Widget');
+    return declaration
+      ? source.slice(0, declaration.getStart(existing)) + widget + source.slice(declaration.end)
+      : source + '\n\n' + widget;
+  }
+
+  async compile(source: string): Promise<{ javascript: string; diagnostics: string[]; digest: string; hasWidget: boolean }> {
     if (typeof source !== 'string' || source.length < 40 || source.length > 32_000 ||
         /\b(?:import|export)\s*(?:[({*]|['"]|\b(?:type|default|const|function|class)\b)/.test(source) ||
         !/\bfunction\s+App\s*\(/.test(source)) {
@@ -105,10 +124,12 @@ export class CodeAppCompiler {
     const syntax = transpiled.diagnostics?.filter((item) => item.category === ts.DiagnosticCategory.Error) ?? [];
     if (syntax.length) throw new Error(`Compilation failed: ${syntax.map((item) =>
       ts.flattenDiagnosticMessageText(item.messageText, ' ')).join('; ')}`);
-    const javascript = `${transpiled.outputText}\nInscribe.mount(App);`;
+    const hasWidget = ts.createSourceFile('app.tsx', source, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TSX)
+      .statements.some((node) => ts.isFunctionDeclaration(node) && node.name?.text === 'Widget');
+    const javascript = `${transpiled.outputText}\nInscribe.mount(App${hasWidget ? ', Widget' : ''});`;
     const digest = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(javascript))))
       .map((byte) => byte.toString(16).padStart(2, '0')).join('');
-    return { javascript, diagnostics: [], digest };
+    return { javascript, diagnostics: [], digest, hasWidget };
   }
 
   async verifyJavascript(javascript: string, digest: string): Promise<boolean> {
