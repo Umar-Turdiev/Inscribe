@@ -13,7 +13,8 @@ This is Inscribe's own design direction for AI-generated micro-apps. It adapts t
 
 - Choose a specific concept for the job before composing a screen. A reading log, budget, timer, and arcade game should have different information hierarchies.
 - Use spacing and typography to group content. A surface belongs around a meaningful section; nested cards and repeated equal-weight cards are discouraged.
-- Keep app chrome calm. Use one accent with supporting neutrals. Decorative glow, glass, thick outlines, and gradients need a reason tied to the task.
+- Keep app chrome calm. Use one accent with supporting neutrals. Decorative glow, glass, and gradients need a reason tied to the task.
+- Keep UI borderless by default, including cards, sections, rows, buttons, and input surfaces. Avoid decorative outlines, separator lines, thin rings, and inset 1px shadows. Use spacing, typography, and surface contrast to separate content. Preserve accessible keyboard-focus indicators and strokes that are actual chart or game content. Decorative borders require an explicit user request.
 - Keep text readable and controls comfortable on a phone. Use visible labels, at least 44px touch targets, keyboard focus, and layouts that tolerate long text and narrow widths.
 - Motion should communicate feedback or game state. Generated app UI should work without hover.
 - Account for empty, loading, error, and recovery states. Never invent data or extra features to fill space.
@@ -25,6 +26,8 @@ The builder receives this context from `generated-app-design.ts`. The local `UI.
 `reviewGeneratedAppDesign` detects a small set of patterns in generated TSX/CSS: stacked decorative effects, repeated shadows, hover selectors, nested cards, tiny text, repeated cards, a duplicated app title, and UTC-derived date-only values. The disposable startup frame also reports basic rendered facts: visible action labels and sizes, unlabeled fields, and horizontal overflow. These are prompts for review, not a visual-quality score.
 
 When a working candidate has a high-confidence design finding, the builder can spend one remaining attempt on a polish pass. It keeps the first compiled, startup-checked candidate as a fallback. A failed polish never discards a working app. Findings and the chosen result appear in the build activity log and are saved with the artifact.
+
+The borderless rule is shared by the initial builder, targeted edits, CSS restyling, and design-polish instructions. Review feedback must not suggest adding decorative dividers as a replacement for nested cards.
 
 ## Current limits
 

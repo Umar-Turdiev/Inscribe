@@ -1,11 +1,14 @@
 import { CodeAppManifest } from '../../models/code-app';
 
+export const GENERATED_APP_BORDER_RULE = `Keep app UI borderless by default. Use border: 0 for cards, sections, rows, buttons, and input surfaces. Do not add decorative borders, outlines, separator lines, thin rings, or 1px inset box shadows as a substitute. Separate content with spacing, typography, and surface contrast. Keep accessible keyboard-focus indicators and strokes that are actual content, such as a chart or game drawing. Only add decorative borders when the user explicitly requests them.`;
+
 /** Inscribe's own design direction for apps inside its mobile shell. */
 export const GENERATED_APP_DESIGN_CONTEXT = `
 Design the interface for the user's job, inside Inscribe's near-black mobile shell. The generated app may have its own character, but its controls should feel related to the surrounding product.
 Before coding, choose one specific visual idea appropriate to the task. A reading app can be quiet and typographic; a game can have expressive art inside its playfield. Do not use the same dashboard layout for both.
 Build a clear hierarchy: the primary task and one primary action should be obvious within a glance. Group related controls with spacing and alignment. Use a distinct surface only when it marks a real section; avoid cards nested inside cards.
-Keep the chrome calm: one accent color, supporting neutrals, and restrained contrast. Gradients, glow, glass, shadows, thick borders, and decorative icons need a task-specific reason. Do not combine them as generic decoration. Game art may be lively; navigation, forms, and controls should remain legible.
+Keep the chrome calm: one accent color, supporting neutrals, and restrained contrast. Gradients, glow, glass, shadows, and decorative icons need a task-specific reason. Do not combine them as generic decoration. Game art may be lively; navigation, forms, and controls should remain legible.
+${GENERATED_APP_BORDER_RULE}
 Use a coherent type scale and comfortable spacing. Body and control text should be readable on a phone; tap targets should be at least 44px high. Keep important labels visible and write concrete, short copy. Do not repeat the host's app title inside the page without a reason.
 Keep one visible primary action for a task. If the header already offers Add, do not repeat the same Add button in the empty state. An inline form needs one way to cancel, not both Close and Cancel.
 Support narrow widths, long user text, empty data, loading, errors, and keyboard focus. Do not rely on hover for meaning or interaction. Motion should communicate an action or state change, and respect reduced-motion preferences.
@@ -71,7 +74,7 @@ export function reviewGeneratedAppDesign(
   }
   if (/<UI\.Card\b(?:(?!<\/UI\.Card>).){0,3000}<UI\.Card\b/s.test(source)) {
     findings.push({ id: 'nested-cards', severity: 'refine',
-      message: 'A card is nested inside another card. Flatten this area with spacing, type, or a quiet divider.' });
+      message: 'A card is nested inside another card. Flatten this area with spacing, type, and surface contrast. Do not replace the card with a decorative border or divider.' });
   }
   const tinySizes = [...css.matchAll(/font-size\s*:\s*(\d+(?:\.\d+)?)px/gi)]
     .map((match) => Number(match[1]));

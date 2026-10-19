@@ -1,8 +1,9 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { EMPTY, of, throwError } from 'rxjs';
+import { EMPTY, Observable, of, throwError } from 'rxjs';
 import { REFERENCE_MANIFEST, REFERENCE_SOURCE } from '../../testing/reference-code-app';
 import { AppBuilderService, PACKAGE_MARKERS, applyExactEdits, isVisualEditRequest, unpackGeneratedPackage } from './app-builder';
 import { GeminiRequestError, describeGeminiFailure } from './gemini';
+import { OperationCancelledError } from './cancellation';
 
 describe('builder activity', () => {
   function setup() {
@@ -24,6 +25,72 @@ describe('builder activity', () => {
   }
 
   const packageText = JSON.stringify({ manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: '' });
+
+  it('aborts the active model subscription without retrying or saving', async () => {
+    const { builder, gemini, registry, router } = setup();
+    const unsubscribe = vi.fn();
+    gemini.generateText.mockReturnValue(new Observable(() => unsubscribe));
+    const work = builder.buildFromContext();
+    const stopped = expect(work).rejects.toBeInstanceOf(OperationCancelledError);
+    await vi.waitFor(() => expect(gemini.generateText).toHaveBeenCalledOnce());
+
+    builder.cancelBuild();
+    await stopped;
+
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(gemini.generateText).toHaveBeenCalledOnce();
+    expect(registry.createCodeApp).not.toHaveBeenCalled();
+    expect(builder.status()).toEqual({ phase: 'idle', message: 'Build stopped' });
+    expect(builder.previewDataId()).toBeNull();
+    expect(builder.pendingAppId()).toBeNull();
+    expect(router.url).toBe('/');
+    expect(builder.events().at(-1)?.label).toBe('Build stopped');
+  });
+
+  it('ignores a late compiler result after stopping and allows another build', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    let finishCompile!: (value: any) => void;
+    const compiled = { javascript: 'Inscribe.mount(App);', digest: 'test', diagnostics: [] };
+    compiler.compile.mockReturnValueOnce(new Promise((resolve) => { finishCompile = resolve; }))
+      .mockResolvedValue(compiled);
+    gemini.generateText.mockReturnValue(of(packageText));
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+    const work = builder.buildFromContext();
+    const stopped = expect(work).rejects.toBeInstanceOf(OperationCancelledError);
+    await vi.waitFor(() => expect(compiler.compile).toHaveBeenCalledOnce());
+    builder.cancelBuild();
+    await stopped;
+    expect(registry.createCodeApp).not.toHaveBeenCalled();
+
+    await builder.buildFromContext();
+    const events = builder.events();
+    finishCompile(compiled);
+    await Promise.resolve();
+
+    expect(registry.createCodeApp).toHaveBeenCalledOnce();
+    expect(builder.events()).toBe(events);
+    expect(builder.status().phase).toBe('done');
+  });
+
+  it('cancels styling without retrying or replacing the saved app', async () => {
+    const { builder, gemini, registry } = setup();
+    registry.getCodeArtifact.mockResolvedValue({
+      appId: 'app-existing', versionId: 'old', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css: '', javascript: 'old code', diagnostics: [],
+    });
+    const unsubscribe = vi.fn();
+    gemini.generateText.mockReturnValue(new Observable(() => unsubscribe));
+    const work = builder.updateCodeApp('app-existing', 'Change the card color to blue');
+    const stopped = expect(work).rejects.toBeInstanceOf(OperationCancelledError);
+    await vi.waitFor(() => expect(gemini.generateText).toHaveBeenCalledOnce());
+    builder.cancelBuild();
+    await stopped;
+
+    expect(unsubscribe).toHaveBeenCalledOnce();
+    expect(gemini.generateText).toHaveBeenCalledOnce();
+    expect(registry.installCodeVersion).not.toHaveBeenCalled();
+    expect(builder.status().message).toBe('Build stopped');
+  });
 
   it('reads raw TSX sections without JSON-escaping the React code', () => {
     const raw = `${PACKAGE_MARKERS.manifest}\n${JSON.stringify(REFERENCE_MANIFEST)}\n` +

@@ -7,6 +7,7 @@ import { AppBuilderService } from '../../services/core/app-builder';
 import { ContextService } from '../../services/core/context';
 import { MobileUiService } from '../../services/core/mobile-ui';
 import { BuildActivity } from '../build-activity/build-activity';
+import { OperationCancelledError } from '../../services/core/cancellation';
 
 @Component({
   selector: 'app-shell',
@@ -32,7 +33,8 @@ export class Shell {
   protected readonly liquidPulse = signal<'left' | 'center' | 'right' | null>(null);
   protected readonly buildStatus = this.appBuilder.status;
   protected readonly canBuild = computed(() =>
-    this.context.items().some((item) => item.kind === 'intent') && !this.isBuilding(),
+    this.context.items().some((item) => item.kind === 'intent') && !this.isBuilding() &&
+      this.buildStatus().phase !== 'building',
   );
   protected readonly dots = Array.from({ length: 189 }, (_, index) => {
     const column = index % 21;
@@ -162,6 +164,7 @@ export class Shell {
       this.context.clear();
       this.ui.closeSources();
     } catch (error: unknown) {
+      if (error instanceof OperationCancelledError) return;
       this.appBuilder.status.set({
         phase: 'error',
         message: 'Build stopped. See the activity log for the cause.',

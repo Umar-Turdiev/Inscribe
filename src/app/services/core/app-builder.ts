@@ -1,6 +1,7 @@
 import { Injectable, signal } from '@angular/core';
 import { NavigationEnd, Router } from '@angular/router';
-import { firstValueFrom } from 'rxjs';
+import { Observable } from 'rxjs';
+import { OperationCancelledError, receiveCancellable, throwIfCancelled, waitCancellable } from './cancellation';
 import { filter } from 'rxjs/operators';
 import { CodeAppArtifact, CodeAppManifest, validateManifest } from '../../models/code-app';
 import { ContextService } from './context';
@@ -10,7 +11,7 @@ import { CodeAppCompiler } from './code-app-compiler';
 import { CodeAppBridge } from './code-app-bridge';
 import { CodeAppStore } from './code-app-store';
 import { codeAppDocument } from './code-app-frame';
-import { GENERATED_APP_DESIGN_CONTEXT, RenderedUiSummary, reviewGeneratedAppDesign } from './generated-app-design';
+import { GENERATED_APP_BORDER_RULE, GENERATED_APP_DESIGN_CONTEXT, RenderedUiSummary, reviewGeneratedAppDesign } from './generated-app-design';
 
 export interface BuildStatus {
   phase: 'idle' | 'building' | 'done' | 'error';
@@ -168,6 +169,8 @@ export class AppBuilderService {
   readonly previewDataId = signal<string | null>(null);
   readonly pendingAppId = signal<string | null>(null);
   readonly finishedAppId = signal<string | null>(null);
+  readonly saving = signal(false);
+  private runController: AbortController | null = null;
   private startedAt = 0;
   private clock: ReturnType<typeof setInterval> | null = null;
 
@@ -199,6 +202,7 @@ export class AppBuilderService {
       await this.router.navigate(['/app', appId]);
       const artifact = await this.generateAndCheck(appId, `Build this app:\n${intent}\n\nAttached file names (contents unavailable): ${files.join(', ') || 'none'}`);
       this.stage('Saving the app');
+      this.saving.set(true);
       await this.registry.createCodeApp(artifact);
       this.record('success', 'App saved', 'The working version is now shown here.');
       this.status.set({ phase: 'done', message: 'App ready.' });
@@ -206,20 +210,26 @@ export class AppBuilderService {
       this.cleanupPreviewData();
     } catch (error: unknown) {
       this.finishWithError(error);
+      if (error instanceof OperationCancelledError && this.router.url === `/app/${appId}`) {
+        await this.router.navigate(['/']);
+      }
       throw error;
     } finally {
       this.stopClock();
+      this.saving.set(false);
+      this.runController = null;
     }
   }
 
   async updateCodeApp(appId: string, request: string): Promise<void> {
-    const previous = await this.registry.getCodeArtifact(appId);
-    if (!previous) throw new Error('Current working app is unavailable.');
     this.beginRun('Updating the app', appId);
     try {
+      const previous = await waitCancellable(this.registry.getCodeArtifact(appId), this.runController?.signal);
+      if (!previous) throw new Error('Current working app is unavailable.');
       await this.copyPreviewRecords(appId, previous.manifest);
       const artifact = await this.editAndCheck(previous, request);
       this.stage('Saving the update');
+      this.saving.set(true);
       await this.registry.installCodeVersion(appId, artifact);
       this.record('success', 'Update saved', 'The previous version and its data are still available.');
       this.status.set({ phase: 'done', message: 'App updated.' });
@@ -230,10 +240,14 @@ export class AppBuilderService {
       throw error;
     } finally {
       this.stopClock();
+      this.saving.set(false);
+      this.runController = null;
     }
   }
 
   private beginRun(label: string, targetId: string | null = null): void {
+    if (this.runController) throw new Error('An app build is already running.');
+    this.runController = new AbortController();
     this.cleanupPreviewData();
     this.stopClock();
     this.startedAt = performance.now();
@@ -255,6 +269,17 @@ export class AppBuilderService {
     if (this.startedAt) this.elapsedMs.set(Math.round(performance.now() - this.startedAt));
   }
 
+  cancelBuild(): boolean {
+    // A save transaction must finish atomically; it cannot be cancelled halfway through.
+    if (this.saving()) return false;
+    this.runController?.abort();
+    return true;
+  }
+
+  private receive<T>(source: Observable<T>): Promise<T> {
+    return receiveCancellable(source, this.runController?.signal);
+  }
+
   private cleanupPreviewData(): void {
     const id = this.previewDataId();
     if (id) void this.store.deleteApp(id).catch(() => undefined);
@@ -274,9 +299,9 @@ export class AppBuilderService {
     if (!/\b(rename|title|collection|schema|data model)\b/i.test(request)) {
       try {
         this.stage('Changing only the requested parts');
-        const raw = await firstValueFrom(this.gemini.generateText({
+        const raw = await this.receive(this.gemini.generateText({
           mode: 'builder',
-          systemInstruction: `Edit an existing React TSX app with small exact replacements. Return only JSON: {"source":[{"find":"exact old text","replace":"new text"}],"css":[{"find":"exact old text","replace":"new text"}]}. Use an empty array for unchanged files. Each find must match exactly once. Do not change record schema, imports, exports, or API permissions. Keep existing behavior unless the user asks to change it. No prose or markdown.`,
+          systemInstruction: `Edit an existing React TSX app with small exact replacements. Return only JSON: {"source":[{"find":"exact old text","replace":"new text"}],"css":[{"find":"exact old text","replace":"new text"}]}. Use an empty array for unchanged files. Each find must match exactly once. Do not change record schema, imports, exports, or API permissions. Keep existing behavior unless the user asks to change it. No prose or markdown. For any new or redesigned UI: ${GENERATED_APP_BORDER_RULE}`,
           prompt: `User request: ${request}\nCurrent TSX:\n${previous.source}\nCurrent CSS:\n${previous.css}`,
           temperature: 0.1, maxOutputTokens: 4_000, responseMimeType: 'application/json',
         }));
@@ -290,7 +315,7 @@ export class AppBuilderService {
         this.record('success', 'Targeted edit received', 'Only the requested code sections were changed.');
         return await this.checkEditedArtifact(previous, source, css, request);
       } catch (error: unknown) {
-        if (error instanceof GeminiRequestError) throw error;
+        if (error instanceof OperationCancelledError || error instanceof GeminiRequestError) throw error;
         this.record('info', 'Trying a broader edit', error instanceof Error ? error.message : 'The targeted edit could not be checked.');
       }
     }
@@ -306,12 +331,14 @@ export class AppBuilderService {
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       this.debug.update((value) => ({ ...value, generationAttempts: attempt }));
       try {
-        this.stage(attempt === 1 ? 'Redesigning the app styling' : 'Refining the styling edit');
-        const raw = await firstValueFrom(this.gemini.generateText({
+        this.stage(attempt === 1
+          ? (broadRedesign ? 'Redesigning the app styling' : 'Updating the app styling')
+          : 'Refining the styling edit');
+        const raw = await this.receive(this.gemini.generateText({
           mode: 'builder',
-          systemInstruction: broadRedesign
+          systemInstruction: (broadRedesign
             ? 'You are restyling an existing mobile React app without changing its TSX or behavior. Return only a CSS override, no prose or markdown. It will be appended after the current CSS, so change existing selectors without repeating unchanged rules. Use at most 12 focused rules. Make the requested visual direction clearly visible throughout the app, including controls and empty states. Keep mobile readability and touch targets. Do not use @import, url(), external assets, or network resources. Keep the override under 7,000 characters.'
-            : 'You are fixing one visual layout issue in an existing mobile React app. Return only the smallest CSS override needed, no prose or markdown. It is appended after the current CSS. Preserve every existing color, font, effect, and visual theme. Do not rewrite unrelated selectors or app code. The host supplies --inscribe-available-height in pixels for the space above its bottom controls. Use it when fixing vertical bounds. Do not use @import, url(), external assets, or network resources. Keep the override under 3,000 characters.',
+            : 'You are fixing one visual layout issue in an existing mobile React app. Return only the smallest CSS override needed, no prose or markdown. It is appended after the current CSS. Preserve every existing color, font, effect, and visual theme. Do not rewrite unrelated selectors or app code. The host supplies --inscribe-available-height in pixels for the space above its bottom controls. Use it when fixing vertical bounds. Do not use @import, url(), external assets, or network resources. Keep the override under 3,000 characters.') + `\nFor any new or redesigned UI: ${GENERATED_APP_BORDER_RULE}`,
           prompt: `Visual request: ${request}\nExisting CSS:\n${previous.css}\nTSX for selector context:\n${previous.source.slice(0, 12_000)}${attempt === 2 ? '\nThe previous response was incomplete. Make this override shorter and finish all CSS rules.' : ''}`,
           temperature: 0.2, maxOutputTokens: 5_000, responseMimeType: 'text/plain',
         }));
@@ -325,7 +352,7 @@ export class AppBuilderService {
         this.record('success', 'Styling received', `${override.length.toLocaleString()} characters of CSS; app code and data remain intact.`);
         return await this.checkEditedArtifact(previous, previous.source, css, request);
       } catch (error: unknown) {
-        if (error instanceof GeminiRequestError) throw error;
+        if (error instanceof OperationCancelledError || error instanceof GeminiRequestError) throw error;
         lastError = error;
         this.record('error', 'Styling check failed', error instanceof Error ? error.message : 'The style update could not be checked.');
       }
@@ -340,7 +367,7 @@ export class AppBuilderService {
     this.stage('Checking the update');
     const compiled = source === previous.source
       ? { javascript: previous.javascript, digest: previous.digest, diagnostics: previous.diagnostics }
-      : await this.compiler.compile(source);
+      : await waitCancellable(this.compiler.compile(source), this.runController?.signal);
     const artifact: CodeAppArtifact = {
       ...previous, versionId: crypto.randomUUID(), createdAt: Date.now(), source, css,
       javascript: compiled.javascript, digest: compiled.digest, diagnostics: compiled.diagnostics,
@@ -359,6 +386,7 @@ export class AppBuilderService {
   }
 
   private stage(label: string, detail?: string): void {
+    throwIfCancelled(this.runController?.signal);
     this.status.set({ phase: 'building', message: label });
     this.record('info', label, detail);
   }
@@ -380,6 +408,13 @@ export class AppBuilderService {
   }
 
   private finishWithError(error: unknown): void {
+    if (error instanceof OperationCancelledError) {
+      this.record('info', 'Build stopped', 'Stopped before saving the candidate.');
+      this.status.set({ phase: 'idle', message: 'Build stopped' });
+      this.pendingAppId.set(null);
+      this.cleanupPreviewData();
+      return;
+    }
     const message = error instanceof Error ? this.safeDetail(error.message) : 'Build failed unexpectedly.';
     if (this.status().phase !== 'error') this.record('error', 'Build stopped', message);
     this.status.set({ phase: 'error', message: 'Build stopped. See the activity log for the cause.' });
@@ -397,7 +432,7 @@ export class AppBuilderService {
       if (attempt) this.record('info', `Repair attempt ${attempt + 1} of 3`, 'Using the previous error to revise the code.');
       try {
         this.stage(`Requesting app code · attempt ${attempt + 1} of 3`);
-        const raw = await firstValueFrom(this.gemini.generateText({
+        const raw = await this.receive(this.gemini.generateText({
           mode: 'builder', systemInstruction: BUILDER_PROMPT,
           prompt: attempt ? `${prompt}\n\nPrevious candidate failed. Repair these diagnostics:\n${previousError.slice(0, 4_000)}\n\nPrevious candidate to repair:\n${previousCandidate ? this.formatCandidate(previousCandidate) : 'No complete package was parsed. Regenerate a shorter package using the required markers.'}` : prompt,
           temperature: 0.15, topP: 0.8, maxOutputTokens: 16_000,
@@ -417,7 +452,7 @@ export class AppBuilderService {
         previousCandidate = unpackGeneratedPackage(raw);
         const generated = this.validatePackage(previousCandidate);
         this.stage('Checking TypeScript');
-        const result = await this.compiler.compile(generated.source);
+        const result = await waitCancellable(this.compiler.compile(generated.source), this.runController?.signal);
         this.record('success', 'TypeScript check passed');
         const artifact: CodeAppArtifact = {
           appId, versionId: crypto.randomUUID(), createdAt: Date.now(),
@@ -440,7 +475,7 @@ export class AppBuilderService {
         if (findings.some((finding) => finding.severity === 'refine') && attempt < 2 && !designRepairPending) {
           designFallback = artifact;
           designRepairPending = true;
-          previousError = `Improve the design while preserving every behavior and the exact data schema:\n${findings.map((finding) => `- ${finding.message}`).join('\n')}`;
+          previousError = `Improve the design while preserving every behavior and the exact data schema.\n${GENERATED_APP_BORDER_RULE}\n${findings.map((finding) => `- ${finding.message}`).join('\n')}`;
           this.record('info', 'Refining the design', 'The first working version is kept while one polish attempt runs.');
           continue;
         }
@@ -450,6 +485,7 @@ export class AppBuilderService {
         }
         return this.completeArtifact(artifact);
       } catch (error: unknown) {
+        if (error instanceof OperationCancelledError) throw error;
         previousError = this.safeDetail(error instanceof Error ? error.message : 'Unknown build failure.');
         const label = error instanceof GeminiRequestError ? 'Model request failed' :
           previousError.startsWith('TypeScript check failed') ? 'TypeScript check failed' :
@@ -499,7 +535,8 @@ export class AppBuilderService {
   }
 
   async inspectCandidate(artifact: CodeAppArtifact, logIssues = false): Promise<RenderedUiSummary | null> {
-    const runtime = await this.compiler.getReactRuntime();
+    const signal = this.runController?.signal;
+    const runtime = await waitCancellable(this.compiler.getReactRuntime(), signal);
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.setAttribute('aria-hidden', 'true');
@@ -508,6 +545,8 @@ export class AppBuilderService {
     let close: () => void = () => undefined;
     let summary: RenderedUiSummary | null = null;
     let summaryError = '';
+    let stopListening = () => {};
+    let readyTimeout: ReturnType<typeof setTimeout> | undefined;
     try {
       await new Promise<void>((resolve, reject) => {
         let settled = false;
@@ -515,11 +554,17 @@ export class AppBuilderService {
           if (settled) return;
           settled = true;
           clearTimeout(timeout);
+          clearTimeout(readyTimeout);
+          stopListening();
           error ? reject(error) : resolve();
         };
         const timeout = setTimeout(() => finish(new Error('App startup timed out.')), 6_000);
+        const stop = () => finish(new OperationCancelledError());
+        signal?.addEventListener('abort', stop, { once: true });
+        stopListening = () => signal?.removeEventListener('abort', stop);
+        if (signal?.aborted) { stop(); return; }
         close = this.bridge.attach(frame, testId, artifact.manifest, {
-          ready: () => setTimeout(() => finish(), 2_500),
+          ready: () => { readyTimeout = setTimeout(() => finish(), 2_500); },
           error: (message) => finish(new Error(`Runtime startup error: ${message}`)),
           changed: () => undefined,
           uiSummary: (value) => { summary = value; finish(); },
@@ -531,6 +576,8 @@ export class AppBuilderService {
       if (summaryError && logIssues) this.record('info', 'Rendered check issue', summaryError);
       return summary;
     } finally {
+      stopListening();
+      clearTimeout(readyTimeout);
       close();
       frame.remove();
       await this.store.deleteApp(testId);
