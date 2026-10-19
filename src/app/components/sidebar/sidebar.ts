@@ -13,7 +13,7 @@ import { MobileUiService } from '../../services/core/mobile-ui';
 import { ThinkingOrbComponent, ThinkingOrbState } from '../thinking-orb/thinking-orb';
 import { BuildActivity } from '../build-activity/build-activity';
 import { MonoPulse } from './mono-pulse';
-import { ASSISTANT_CONVERSATION_STYLE, assistantBubbles } from './assistant-replies';
+import { ASSISTANT_CONVERSATION_STYLE, assistantBubbles, isExplanationOnlyRequest } from './assistant-replies';
 
 interface ChatMessage {
   id: string;
@@ -277,7 +277,8 @@ export class Sidebar {
       return;
     }
 
-    if (this.composerMode() === 'edit' && !this.currentAppId()) {
+    const mode = isExplanationOnlyRequest(text) ? 'ask' : this.composerMode();
+    if (mode === 'edit' && !this.currentAppId()) {
       this.error.set('Open a micro-app before choosing Edit.');
       return;
     }
@@ -299,8 +300,7 @@ export class Sidebar {
     }, []);
 
     const currentAppId = this.currentAppId();
-    const mode = this.composerMode();
-    const routedText = this.withModeHint(text);
+    const routedText = this.withModeHint(text, mode);
     if (mode === 'build') {
       void this.handleBuildTurn(text, history);
     } else {
@@ -329,8 +329,8 @@ export class Sidebar {
     return receiveCancellable(source, this.turnController?.signal);
   }
 
-  private withModeHint(text: string): string {
-    switch (this.composerMode()) {
+  private withModeHint(text: string, mode: ComposerMode = this.composerMode()): string {
+    switch (mode) {
       case 'ask': return `Answer this request without changing an app: ${text}`;
       case 'build': return `Build a micro app from this request: ${text}`;
       case 'edit': return `Update the current app as requested: ${text}`;
@@ -952,7 +952,8 @@ Additional constraint for this call:
           await this.streamAssistantMessage('Restored the previous app version. Your saved records are still here.');
         } else {
           this.buildLogVisible.set(true);
-          await this.appBuilder.updateCodeApp(appId, userText);
+          const editContext = history.slice(-6).map((turn) => `${turn.role}: ${turn.text.slice(0, 800)}`).join('\n').slice(-3_200);
+          await this.appBuilder.updateCodeApp(appId, userText, editContext);
           await this.streamAssistantMessage('Updated the app. Your saved records are still here.');
         }
       } catch (error: unknown) {

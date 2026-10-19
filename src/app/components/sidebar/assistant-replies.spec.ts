@@ -1,6 +1,13 @@
-import { assistantBubbles } from './assistant-replies';
+import { assistantBubbles, isExplanationOnlyRequest } from './assistant-replies';
 
 describe('assistant reply bubbles', () => {
+  it('keeps explanation questions read-only while recognizing explicit repair instructions', () => {
+    expect(isExplanationOnlyRequest('why you change my app to dark mode?')).toBe(true);
+    expect(isExplanationOnlyRequest('Why did you change that?')).toBe(true);
+    expect(isExplanationOnlyRequest('Explain what happened')).toBe(true);
+    expect(isExplanationOnlyRequest('Why did it change? Please restore white mode.')).toBe(false);
+    expect(isExplanationOnlyRequest('Fix the textbox colors')).toBe(false);
+  });
   it('keeps short replies together and respects natural paragraph breaks', () => {
     expect(assistantBubbles('Hey!')).toEqual(['Hey!']);
     expect(assistantBubbles("It's a small app for one task.\n\nLike tracking books you've lent friends."))

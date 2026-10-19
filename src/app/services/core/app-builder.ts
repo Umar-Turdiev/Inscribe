@@ -57,6 +57,7 @@ Return only JSON: {"source":[{"find":"exact old text","replace":"new text"}],"cs
 Each find must match exactly once in the supplied file. Copy its whitespace exactly. Use [] for unchanged files.
 Change only the sections needed for the supplied diagnostics or request. Do not output full files, a new manifest, or markdown.
 Preserve the existing design, controls, game behavior, imports/exports, and record schema unless the request specifically requires a change.
+Preserve the current light or dark theme, colors, typography, and layout. Fixing text contrast must only adjust the affected text or control colors; never switch themes or restyle the page to fix a local issue.
 The source defines function App() with React and UI globals, sdk.list/put/remove and sdk.todayLocal(). It cannot import, fetch, use browser storage, or access the parent window.
 ${GENERATED_APP_BORDER_RULE}
 Keep the combined replacement text under 8,000 characters. If excerpts are insufficient, return {"needsContext":true} instead of guessing.`;
@@ -90,6 +91,12 @@ export function isVisualEditRequest(request: string): boolean {
   const visual = /\b(retro|vintage|nostalgic|old[ -]?school|arcade|pixel|80s|90s|redesign|restyle|retheme|theme|aesthetic|look|feel|appearance|visual|styling|style|colou?r|background|gradient|font|typography|spacing|padding|margin|border|radius|shadow|rounded|alignment|layout)\b/i.test(request);
   const functional = /\b(?:add|create|delete|remove|implement|build)\s+(?:(?:a|an|the|new|this|that|some)\s+){0,2}(?:button|screen|page|field|input|feature|flow|record|data|setting|control|gameplay)\b|\b(?:save|store|track|calculate|functionality|data schema|collection)\b/i.test(request);
   return visual && !functional;
+}
+
+export function isExplicitRedesign(request: string): boolean {
+  if (/\b(?:do not|don't|dont|never|without|no)\s+(?:(?:a|any|full|complete|whole|entire)\s+){0,2}(?:redesign|restyl\w*|rethem\w*)\b/i.test(request)) return false;
+  if (/\b(?:do not|don't|dont|never|without)\s+chang\w*\s+(?:(?:the|this|my|current|existing|app(?:'s)?)\s+){0,3}(?:theme|style|design)\b/i.test(request)) return false;
+  return /\b(?:redesign|restyle|retheme)\s+(?:(?:the|this|my|whole|entire|current|existing|complete|full|our)\s+){0,4}(?:app(?:'s)?|UI|interface|screen|page|it)\b|\b(?:change|switch|replace)\s+(?:the\s+)?(?:app(?:'s)?\s+)?theme\b|\bmake\s+(?:the\s+)?(?:app|it|this app)\s+(?:(?:look|feel)\s+)?(?:more\s+)?(?:retro|vintage|nostalgic)\b/i.test(request);
 }
 
 export function applyExactEdits(original: string, edits: ExactEdit[]): string {
@@ -255,13 +262,13 @@ export class AppBuilderService {
     }
   }
 
-  async updateCodeApp(appId: string, request: string): Promise<void> {
+  async updateCodeApp(appId: string, request: string, conversation = ''): Promise<void> {
     this.beginRun('Updating the app', appId);
     try {
       const previous = await waitCancellable(this.registry.getCodeArtifact(appId), this.runController?.signal);
       if (!previous) throw new Error('Current working app is unavailable.');
       await this.copyPreviewRecords(appId, previous.manifest);
-      const artifact = await this.editAndCheck(previous, request);
+      const artifact = await this.editAndCheck(previous, request, conversation);
       this.stage('Saving the update');
       this.saving.set(true);
       await this.registry.installCodeVersion(appId, artifact);
@@ -341,11 +348,12 @@ export class AppBuilderService {
     }));
   }
 
-  private async patchCandidate(candidate: UnpackedPackage, diagnostics: string, cssOnly: boolean, expanded: boolean): Promise<UnpackedPackage> {
+  private async patchCandidate(candidate: UnpackedPackage, diagnostics: string, cssOnly: boolean, expanded: boolean, allowMetadata = false): Promise<UnpackedPackage> {
     const context = cssOnly && !expanded && candidate.source.length > 6_000
       ? candidate.source.slice(-6_000) : patchSourceContext(candidate.source, diagnostics, expanded);
     const response = await this.requestBuilder({
-      systemInstruction: PATCH_PROMPT,
+      systemInstruction: PATCH_PROMPT + (allowMetadata
+        ? '\nFor this explicit metadata request only, you may also return metadata:{title?:string,description?:string}. Change only the requested metadata. No other manifest fields are editable.' : ''),
       prompt: `Fix these issues only:\n${diagnostics}\n${cssOnly ? 'This is styling only. source MUST be [].' : ''}\n` +
         `Manifest (read-only):\n${JSON.stringify(candidate.manifest)}\nTSX context:\n${context}\nCurrent CSS:\n${candidate.css}`,
       temperature: 0.1, maxOutputTokens: 4_000, responseMimeType: 'application/json',
@@ -355,18 +363,31 @@ export class AppBuilderService {
       const parsed = JSON.parse(response.text.trim().replace(/^```json\s*/i, '').replace(/\s*```$/i, ''));
       if (parsed?.needsContext === true) throw new PatchRejectedError('More source context is needed.');
       if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.source) || !Array.isArray(parsed.css) ||
-          Object.keys(parsed).some((key) => key !== 'source' && key !== 'css')) {
+          Object.keys(parsed).some((key) => key !== 'source' && key !== 'css' && !(allowMetadata && key === 'metadata'))) {
         throw new Error('Expected only source and css replacement arrays.');
       }
       if (cssOnly && parsed.source.length) throw new Error('Styling polish cannot change app behavior.');
+      for (const [edits, original] of [[parsed.source, candidate.source], [parsed.css, candidate.css]] as const) {
+        if (original.trim() && edits.some((edit: ExactEdit) => typeof edit?.find === 'string' && edit.find.trim() === original.trim())) {
+          throw new Error('A section edit cannot replace an entire file. Return smaller replacements.');
+        }
+      }
+      let manifest = candidate.manifest;
+      if (parsed.metadata !== undefined) {
+        if (!allowMetadata || !parsed.metadata || typeof parsed.metadata !== 'object' || Array.isArray(parsed.metadata) ||
+            Object.keys(parsed.metadata).some((key) => key !== 'title' && key !== 'description')) {
+          throw new Error('Only explicitly requested app title or description metadata can be changed.');
+        }
+        manifest = validateManifest({ ...validateManifest(candidate.manifest), ...parsed.metadata });
+      }
       const replacementSize = [...parsed.source, ...parsed.css].reduce((size, edit) =>
         size + (typeof edit?.replace === 'string' ? edit.replace.length : 0), 0);
       if (replacementSize > 8_000) throw new Error('The section edits are too large.');
       const source = applyExactEdits(candidate.source, parsed.source);
       const css = applyExactEdits(candidate.css, parsed.css);
-      if (source === candidate.source && css === candidate.css) throw new Error('The patch made no changes.');
+      if (source === candidate.source && css === candidate.css && JSON.stringify(manifest) === JSON.stringify(candidate.manifest)) throw new Error('The patch made no changes.');
       this.record('success', 'Section edits received', `${parsed.source.length} code and ${parsed.css.length} styling replacements; unchanged sections kept.`);
-      return { manifest: candidate.manifest, source, css };
+      return { manifest, source, css };
     } catch (error: unknown) {
       if (error instanceof PatchRejectedError) throw error;
       throw new PatchRejectedError(error instanceof Error ? error.message : 'The patch could not be applied.');
@@ -387,38 +408,32 @@ export class AppBuilderService {
     await this.store.copyAppRecords(appId, previewId, manifest);
   }
 
-  private async editAndCheck(previous: CodeAppArtifact, request: string): Promise<CodeAppArtifact> {
-    if (isVisualEditRequest(request)) return this.editVisualStyle(previous, request);
-    if (!/\b(rename|title|collection|schema|data model)\b/i.test(request)) {
+  private async editAndCheck(previous: CodeAppArtifact, request: string, conversation: string): Promise<CodeAppArtifact> {
+    if (isExplicitRedesign(request)) return this.editVisualStyle(previous, request, conversation);
+    const cssOnly = isVisualEditRequest(request);
+    const allowMetadata = /\b(rename|title|description|app name)\b/i.test(request);
+    let candidate: UnpackedPackage = { manifest: previous.manifest, source: previous.source, css: previous.css };
+    let errorDetail = '';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      this.stage(attempt ? 'Repairing the requested edit' : 'Changing only the requested parts');
       try {
-        this.stage('Changing only the requested parts');
-        const response = await this.requestBuilder({
-          mode: 'builder',
-          systemInstruction: `Edit an existing React TSX app with small exact replacements. Return only JSON: {"source":[{"find":"exact old text","replace":"new text"}],"css":[{"find":"exact old text","replace":"new text"}]}. Use an empty array for unchanged files. Each find must match exactly once. Do not change record schema, imports, exports, or API permissions. Keep existing behavior unless the user asks to change it. No prose or markdown. For any new or redesigned UI: ${GENERATED_APP_BORDER_RULE}`,
-          prompt: `User request: ${request}\nCurrent TSX:\n${previous.source}\nCurrent CSS:\n${previous.css}`,
-          temperature: 0.1, maxOutputTokens: 4_000, responseMimeType: 'application/json',
-        });
-        const raw = response.text;
-        if (response.finishReason === 'MAX_TOKENS') throw new Error('The small edit was incomplete.');
-        const parsed = JSON.parse(raw.replace(/^```json\s*/i, '').replace(/\s*```$/i, '')) as {
-          source?: ExactEdit[]; css?: ExactEdit[];
-        };
-        const source = applyExactEdits(previous.source, parsed.source ?? []);
-        const css = applyExactEdits(previous.css, parsed.css ?? []);
-        if (source === previous.source && css === previous.css) throw new Error('The edit made no changes.');
-        this.record('success', 'Targeted edit received', 'Only the requested code sections were changed.');
-        return await this.checkEditedArtifact(previous, source, css, request);
+        candidate = await this.patchCandidate(candidate,
+          `User request: ${request}\nPreserve all unrelated UI, styling, behavior, and data.\n` +
+          `Recent conversation (resolve references only; do not reapply earlier completed changes):\n${conversation.slice(-3_200) || 'None'}${errorDetail ? `\nPrevious edit failed: ${errorDetail}` : ''}`,
+          cssOnly, attempt > 0, allowMetadata);
+        const manifest = validateManifest(candidate.manifest);
+        return await this.checkEditedArtifact({ ...previous, manifest }, candidate.source, candidate.css, request);
       } catch (error: unknown) {
         if (error instanceof OperationCancelledError || error instanceof GeminiRequestError) throw error;
-        this.record('info', 'Trying a broader edit', error instanceof Error ? error.message : 'The targeted edit could not be checked.');
+        errorDetail = this.safeDetail(error instanceof Error ? error.message : 'The section edit could not be checked.');
+        this.record('error', 'Section edit needs repair', errorDetail);
       }
     }
-    const prompt = `Update this existing app in response to the user's request. Keep the exact existing record collections and fields.\nUser request:\n${request}\nCurrent manifest:\n${JSON.stringify(previous.manifest)}\nCurrent TSX:\n${previous.source}\nCurrent CSS:\n${previous.css}`;
-    return this.generateAndCheck(previous.appId, prompt);
+    throw new Error(`Could not apply this section edit safely. The saved app, UI, and records were kept. ${errorDetail}`);
   }
 
-  private async editVisualStyle(previous: CodeAppArtifact, request: string): Promise<CodeAppArtifact> {
-    const broadRedesign = /\b(redesign|restyle|retheme)\b|\b(?:make|look|feel|become|more)\b.{0,40}\b(?:retro|vintage|nostalgic)\b|\b(?:new|different)\s+theme\b/i.test(request);
+  private async editVisualStyle(previous: CodeAppArtifact, request: string, conversation: string): Promise<CodeAppArtifact> {
+    const broadRedesign = isExplicitRedesign(request);
     const markerAt = previous.css.indexOf(VISUAL_EDIT_START);
     const baseCss = (broadRedesign && markerAt >= 0 ? previous.css.slice(0, markerAt) : previous.css).trimEnd();
     let lastError: unknown = null;
@@ -432,7 +447,7 @@ export class AppBuilderService {
           systemInstruction: (broadRedesign
             ? 'You are restyling an existing mobile React app without changing its TSX or behavior. Return only a CSS override, no prose or markdown. It will be appended after the current CSS, so change existing selectors without repeating unchanged rules. Use at most 12 focused rules. Make the requested visual direction clearly visible throughout the app, including controls and empty states. Keep mobile readability and touch targets. Do not use @import, url(), external assets, or network resources. Keep the override under 7,000 characters.'
             : 'You are fixing one visual layout issue in an existing mobile React app. Return only the smallest CSS override needed, no prose or markdown. It is appended after the current CSS. Preserve every existing color, font, effect, and visual theme. Do not rewrite unrelated selectors or app code. The host supplies --inscribe-available-height in pixels for the space above its bottom controls. Use it when fixing vertical bounds. Do not use @import, url(), external assets, or network resources. Keep the override under 3,000 characters.') + `\nFor any new or redesigned UI: ${GENERATED_APP_BORDER_RULE}`,
-          prompt: `Visual request: ${request}\nExisting CSS:\n${previous.css}\nTSX for selector context:\n${previous.source.slice(0, 12_000)}${attempt === 2 ? '\nThe previous response was incomplete. Make this override shorter and finish all CSS rules.' : ''}`,
+          prompt: `Visual request: ${request}\nRecent conversation (resolve references only):\n${conversation.slice(-3_200) || 'None'}\nExisting CSS:\n${previous.css}\nTSX for selector context:\n${previous.source.slice(0, 12_000)}${attempt === 2 ? '\nThe previous response was incomplete. Make this override shorter and finish all CSS rules.' : ''}`,
           temperature: 0.2, maxOutputTokens: 5_000, responseMimeType: 'text/plain',
         });
         const raw = response.text;

@@ -11,6 +11,13 @@ Conversation style for the user-visible "message" field:
 - Keep any required "summary" field complete for the builder. These conversation rules do not change layout, code, bindings, or saved data.
 `.trim();
 
+export function isExplanationOnlyRequest(text: string): boolean {
+  const question = /^(?:why\b|what\s+(?:happened|did\s+you|have\s+you|changed)\b|(?:can|could)\s+you\s+explain\b|explain\b)/i.test(text.trim());
+  // A direct instruction to repair or restore still authorizes an edit.
+  const action = /\b(?:please\s+(?:fix|restore|revert|change|make)|fix\s+(?:it|this|that)|(?:restore|revert|roll\s*back)\b|change\s+(?:it|this|that)\s+back)\b/i.test(text);
+  return question && !action;
+}
+
 /** A fallback for models that still send a long paragraph instead of bubble breaks. */
 export function assistantBubbles(text: string, splitLongText = true): string[] {
   // Leave punctuation in code alone. Apply the prose preference only to assistant output.

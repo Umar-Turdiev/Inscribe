@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { EMPTY, Observable, of, throwError } from 'rxjs';
 import { REFERENCE_MANIFEST, REFERENCE_SOURCE } from '../../testing/reference-code-app';
-import { AppBuilderService, PACKAGE_MARKERS, applyExactEdits, isVisualEditRequest, unpackGeneratedPackage, patchSourceContext } from './app-builder';
+import { AppBuilderService, PACKAGE_MARKERS, applyExactEdits, isVisualEditRequest, unpackGeneratedPackage, patchSourceContext, isExplicitRedesign } from './app-builder';
 import { GeminiRequestError, describeGeminiFailure } from './gemini';
 import { OperationCancelledError } from './cancellation';
 
@@ -224,8 +224,8 @@ describe('builder activity', () => {
       source: REFERENCE_SOURCE, css: '.card{color:red}', javascript: 'old', digest: 'old', diagnostics: [] });
     gemini.generateText.mockImplementationOnce((request: any) => {
       request.onResponse({ usage: { promptTokenCount: 200, candidatesTokenCount: 10, thoughtsTokenCount: 5 }, finishReason: 'STOP' });
-      return of('.card{color:blue}');
-    }).mockReturnValueOnce(of('.card{color:green}'));
+      return of(JSON.stringify({ source: [], css: [{ find: 'color:red', replace: 'color:blue' }] }));
+    }).mockReturnValueOnce(of(JSON.stringify({ source: [], css: [{ find: 'color:red', replace: 'color:green' }] })));
     vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
 
     await builder.updateCodeApp('app-existing', 'Change the color to blue');
@@ -273,6 +273,94 @@ describe('builder activity', () => {
     expect(isVisualEditRequest("redesign this app's UI so it looks more retro")).toBe(true);
     expect(isVisualEditRequest('Make the buttons larger and more rounded')).toBe(true);
     expect(isVisualEditRequest('Add a new button that saves scores')).toBe(false);
+    expect(isExplicitRedesign("Redesign this app's UI so it looks more retro")).toBe(true);
+    expect(isExplicitRedesign('Fix text contrast in white mode')).toBe(false);
+    expect(isExplicitRedesign("Don't redesign the app, just fix the text color")).toBe(false);
+    expect(isExplicitRedesign('Do not change the theme, fix the grey buttons')).toBe(false);
+    expect(isExplicitRedesign('Redesign the button')).toBe(false);
+  });
+
+  it('keeps white mode and all unrelated CSS when fixing text contrast', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    const css = ':root{--bg:#fff;--text:#111}.page{padding:20px;font-family:serif}.input{background:#ddd;color:#777}';
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'existing', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css, javascript: 'original', digest: 'original', diagnostics: [] });
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ source: [], css: [{ find: 'color:#777', replace: 'color:#111' }] })));
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+
+    await builder.updateCodeApp('existing', 'Some textbox text is hard to read on grey backgrounds. Fix that in white mode.');
+
+    const saved = registry.installCodeVersion.mock.calls[0][1];
+    expect(saved.css).toBe(css.replace('color:#777', 'color:#111'));
+    expect(saved.source).toBe(REFERENCE_SOURCE);
+    expect(saved.javascript).toBe('original');
+    expect(compiler.compile).not.toHaveBeenCalled();
+    expect(gemini.generateText.mock.calls.every((call) => call[0].responseMimeType === 'application/json')).toBe(true);
+  });
+
+  it('does not regenerate or save an existing app after repeated rejected edits', async () => {
+    const { builder, gemini, registry } = setup();
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'existing', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css: '.page{background:white}', javascript: 'original', diagnostics: [] });
+    gemini.generateText.mockReturnValue(of(packageText));
+
+    await expect(builder.updateCodeApp('existing', 'Add a reset button')).rejects.toThrow('saved app, UI, and records were kept');
+
+    expect(gemini.generateText).toHaveBeenCalledTimes(3);
+    expect(gemini.generateText.mock.calls.every((call) => call[0].responseMimeType === 'application/json')).toBe(true);
+    expect(registry.installCodeVersion).not.toHaveBeenCalled();
+    expect(builder.events().some((event) => event.label === 'Full generation fallback')).toBe(false);
+    expect(builder.previewCandidate()).toBeNull();
+  });
+
+  it('renames app metadata without replacing source or styling', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    const css = '.page{background:white;color:black}';
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'existing', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css, javascript: 'original', digest: 'original', diagnostics: [] });
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ source: [], css: [], metadata: { title: 'My Budget' } })));
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+
+    await builder.updateCodeApp('existing', 'Rename this app to My Budget');
+
+    const saved = registry.installCodeVersion.mock.calls[0][1];
+    expect(saved.manifest.title).toBe('My Budget');
+    expect(saved.manifest.collections).toEqual(REFERENCE_MANIFEST.collections);
+    expect(saved.source).toBe(REFERENCE_SOURCE);
+    expect(saved.css).toBe(css);
+    expect(compiler.compile).not.toHaveBeenCalled();
+    expect(gemini.generateText).toHaveBeenCalledOnce();
+  });
+
+  it('rejects entire-file replacements for a narrow existing-app edit', async () => {
+    const { builder, gemini, registry } = setup();
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'existing', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css: '.page{background:white}', javascript: 'original', diagnostics: [] });
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ source: [{ find: REFERENCE_SOURCE, replace: 'function App(){return <p>New UI</p>}' }], css: [] })));
+
+    await expect(builder.updateCodeApp('existing', 'Change the Records heading to Entries')).rejects.toThrow('entire file');
+    expect(registry.installCodeVersion).not.toHaveBeenCalled();
+    expect(gemini.generateText).toHaveBeenCalledTimes(3);
+  });
+
+  it('repairs a failed existing-app patch without falling back to regeneration', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    const css = '.page{background:white;color:black}';
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'existing', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css, javascript: 'original', diagnostics: [] });
+    gemini.generateText.mockReturnValueOnce(of(JSON.stringify({ source: [{ find: 'title="Records"', replace: 'title="Broken"' }], css: [] })))
+      .mockReturnValueOnce(of(JSON.stringify({ source: [{ find: 'title="Broken"', replace: 'title="Entries"' }], css: [] })));
+    compiler.compile.mockRejectedValueOnce(new Error('TypeScript check failed:\napp.tsx:8 Bad property.'))
+      .mockResolvedValue({ javascript: 'fixed', digest: 'fixed', diagnostics: [] });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+
+    await builder.updateCodeApp('existing', 'Change the Records heading to Entries');
+
+    const saved = registry.installCodeVersion.mock.calls[0][1];
+    expect(saved.source).toBe(REFERENCE_SOURCE.replace('title="Records"', 'title="Entries"'));
+    expect(saved.css).toBe(css);
+    expect(gemini.generateText).toHaveBeenCalledTimes(2);
+    expect(gemini.generateText.mock.calls.every((call) => call[0].responseMimeType === 'application/json')).toBe(true);
   });
 
   it('uses a small styling edit without regenerating TSX or navigating away', async () => {
@@ -283,7 +371,7 @@ describe('builder activity', () => {
       javascript: 'Inscribe.mount(App);', digest: 'digest', diagnostics: [],
     };
     registry.getCodeArtifact.mockResolvedValue(previous);
-    gemini.generateText.mockReturnValue(of('.card{color:blue}'));
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ source: [], css: [{ find: 'color:red', replace: 'color:blue' }] })));
     vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
     router.url = '/app/app-existing';
 
@@ -295,8 +383,7 @@ describe('builder activity', () => {
     expect(saved.source).toBe(REFERENCE_SOURCE);
     expect(saved.manifest).toBe(REFERENCE_MANIFEST);
     expect(saved.javascript).toBe(previous.javascript);
-    expect(saved.css).toContain('.card{color:red}');
-    expect(saved.css).toContain('/* INSCRIBE VISUAL EDIT START */\n.card{color:blue}');
+    expect(saved.css).toBe('.card{color:blue}');
   });
 
   it('retries incomplete retro CSS once without regenerating the app', async () => {
@@ -327,13 +414,13 @@ describe('builder activity', () => {
       manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: retro,
       javascript: 'old code', digest: 'old digest', diagnostics: [],
     });
-    gemini.generateText.mockReturnValue(of('.si-app{height:var(--inscribe-available-height)}'));
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ source: [], css: [{ find: '.si-app{background:#12101b}', replace: '.si-app{background:#12101b;height:var(--inscribe-available-height)}' }] })));
     vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
 
     await builder.updateCodeApp('app-existing', 'Fix the vertical layout overflow and preserve the current colors');
     const saved = registry.installCodeVersion.mock.calls[0][1];
-    expect(saved.css).toContain('.si-app{background:#12101b}');
-    expect(saved.css).toContain('.si-app{height:var(--inscribe-available-height)}');
+    expect(saved.css).toContain('background:#12101b');
+    expect(saved.css).toContain('height:var(--inscribe-available-height)');
   });
 
   it('uses a targeted code replacement for a small behavior edit', async () => {

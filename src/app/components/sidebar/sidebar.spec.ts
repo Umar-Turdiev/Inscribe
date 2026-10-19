@@ -21,6 +21,7 @@ describe('Sidebar task modes', () => {
   let gemini: { generateText: ReturnType<typeof vi.fn> };
   let builder: {
     buildFromContext: ReturnType<typeof vi.fn>;
+    updateCodeApp: ReturnType<typeof vi.fn>;
     cancelBuild: ReturnType<typeof vi.fn>;
     saving: ReturnType<typeof signal<boolean>>;
     status: ReturnType<typeof signal<{ phase: 'idle' | 'building' | 'done' | 'error'; message: string }>>;
@@ -45,6 +46,7 @@ describe('Sidebar task modes', () => {
     gemini = { generateText: vi.fn() };
     builder = {
       buildFromContext: vi.fn().mockResolvedValue(undefined),
+      updateCodeApp: vi.fn().mockResolvedValue(undefined),
       cancelBuild: vi.fn().mockReturnValue(true),
       saving: signal(false),
       status: signal({ phase: 'idle' as const, message: '' }),
@@ -224,6 +226,49 @@ describe('Sidebar task modes', () => {
     expect(builder.buildFromContext).not.toHaveBeenCalled();
     expect(context.addIntent).not.toHaveBeenCalled();
     expect(sidebar.messages().at(-1)?.text).toContain('Ask mode only answers questions');
+  });
+
+  it('does not edit a React app when asked why it changed, even in Edit mode', async () => {
+    registry.getApp.mockReturnValue({ id: 'existing', title: 'Budget', runtimeKind: 'react-v1' });
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ mode: 'app_update', message: 'Changing the UI' })));
+    const fixture = TestBed.createComponent(Sidebar);
+    fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any;
+    vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.composerMode.set('edit');
+    sidebar.draft.set('why you change my app to dark mode?');
+    sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+
+    expect(gemini.generateText).toHaveBeenCalledOnce();
+    expect(gemini.generateText.mock.calls[0][0].prompt).toContain('Answer this request without changing an app');
+    expect(registry.updateAppLayout).not.toHaveBeenCalled();
+    expect(builder.buildFromContext).not.toHaveBeenCalled();
+    expect(sidebar.buildLogVisible()).toBe(false);
+    expect(builder.updateCodeApp).not.toHaveBeenCalled();
+    expect(sidebar.composerMode()).toBe('edit');
+  });
+
+  it('passes recent theme and contrast context to a follow-up edit', async () => {
+    registry.getApp.mockReturnValue({ id: 'existing', title: 'Budget', runtimeKind: 'react-v1' });
+    const fixture = TestBed.createComponent(Sidebar);
+    fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any;
+    vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.composerMode.set('edit');
+    sidebar.messages.set([
+      { id: 'theme', role: 'user', text: 'Change the budget app to white mode.' },
+      { id: 'done', role: 'assistant', text: 'Updated the app.' },
+      { id: 'contrast', role: 'user', text: 'Some textbox labels are black on grey backgrounds.' },
+    ]);
+    sidebar.draft.set('Fix those please');
+    sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+
+    expect(builder.updateCodeApp).toHaveBeenCalledOnce();
+    expect(builder.updateCodeApp.mock.calls[0][2]).toContain('white mode');
+    expect(builder.updateCodeApp.mock.calls[0][2]).toContain('black on grey');
+    expect(gemini.generateText).not.toHaveBeenCalled();
   });
 
   it('renders conversational paragraphs as separate bubbles and keeps one assistant history turn', async () => {
