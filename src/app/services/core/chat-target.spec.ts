@@ -27,6 +27,12 @@ describe('current-message editing targets', () => {
     expect(explicitChatSurface('Edit the app, not the widget')).toBe('app');
     expect(explicitChatSurface('Edit the widget, not the app')).toBe('widget');
     expect(explicitChatSurface('Make the app look like the other widget')).toBe('app');
+    expect(explicitChatSurface('Change the app, no widget changes')).toBe('app');
+    expect(explicitChatSurface('Change only the leaderboard. No CSS, design, gameplay, schema or widget changes.')).toBeUndefined();
+    expect(explicitChatSurface('Change the app, keep the widget unchanged')).toBe('app');
+    expect(explicitChatSurface('No, I meant Budget widget')).toBe('widget');
+    expect(explicitChatSurface('Redesign this app UI. Preserve the leaderboard, all game mechanics, and the home widget.')).toBe('app');
+    expect(namedChatTarget('Edit Budget. Preserve the records and Water Tally widget.', apps)?.appId).toBe('budget');
     expect(isTargetSelectionRequest('Switch to Budget')).toBe(true);
     expect(isTargetSelectionRequest('Switch to Budget and make it white')).toBe(false);
   });

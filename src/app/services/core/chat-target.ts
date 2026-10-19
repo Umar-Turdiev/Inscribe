@@ -10,8 +10,9 @@ const generic = new Set(['app', 'apps', 'widget', 'widgets', 'weekly', 'monthly'
 
 /** Exclude preservation and comparison clauses: "make Budget look like Coin Toss" targets Budget. */
 function primaryRequest(text: string): string {
-  let request = text.split(/[.;]|\b(?:and|but|while)\b/i)
-    .filter(clause => !/^\s*(?:keep|preserve|retain|leave|do not|don't|dont|without)\b/i.test(clause)).join('. ');
+  let request = text.split(/[.;]|\b(?:and|but|while)\b(?=\s+(?:keep|preserve|retain|leave|do not|don't|dont|without|no|make|edit|update|change|switch|open|select|choose|rename|show|add|remove|set|move)\b)|,(?=\s*(?:no|keep|preserve|retain|leave|do not|don't|dont|without)\b)/i)
+    .filter(clause => !/^\s*(?:keep|preserve|retain|leave|do not|don't|dont|without)\b/i.test(clause) &&
+      !/^\s*no\b.*\b(?:changes?|edits?|modifications?)\b/i.test(clause)).join('. ');
   request = request.replace(/\b(?:like|similar to|inspired by|same as|same (?:style|look) as|instead of)\b[^,;.!?]*/gi, '')
     .replace(/\bnot\s+(?:the\s+)?[^,;.!?]*/gi, '');
   if (/\b(?:rename|name|title|call it)\b/i.test(request)) request = request.split(/\bto\b/i)[0];
