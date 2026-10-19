@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { EMPTY, Observable, of, throwError } from 'rxjs';
 import { REFERENCE_MANIFEST, REFERENCE_SOURCE } from '../../testing/reference-code-app';
-import { AppBuilderService, PACKAGE_MARKERS, applyExactEdits, isVisualEditRequest, unpackGeneratedPackage, patchSourceContext, isExplicitRedesign } from './app-builder';
+import { AppBuilderService, PACKAGE_MARKERS, applyExactEdits, isVisualEditRequest, unpackGeneratedPackage, patchSourceContext, isExplicitRedesign, isThemeModeRequest, validateThemeColors } from './app-builder';
 import { GeminiRequestError, describeGeminiFailure } from './gemini';
 import { OperationCancelledError } from './cancellation';
 
@@ -278,6 +278,62 @@ describe('builder activity', () => {
     expect(isExplicitRedesign("Don't redesign the app, just fix the text color")).toBe(false);
     expect(isExplicitRedesign('Do not change the theme, fix the grey buttons')).toBe(false);
     expect(isExplicitRedesign('Redesign the button')).toBe(false);
+    expect(isThemeModeRequest('turn this app into white mode')).toBe(true);
+    expect(isThemeModeRequest('Switch to dark mode')).toBe(true);
+    expect(isThemeModeRequest('Fix text contrast in white mode')).toBe(false);
+    expect(isThemeModeRequest("Don't change it to dark mode")).toBe(false);
+  });
+
+  it('uses low-thinking color-only CSS for a white-mode switch and rejects layout changes', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    const css = '.page{padding:20px;font-family:serif;background:#111;color:white}';
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'existing', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css, javascript: 'original', digest: 'original', diagnostics: [] });
+    gemini.generateText.mockReturnValueOnce(of('.page{background:white;color:#111;padding:30px}'))
+      .mockReturnValueOnce(of('.page{background:white;color:#111}.input{color:#111;background:#eee}'));
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+
+    await builder.updateCodeApp('existing', 'turn this app into white mode');
+
+    expect(gemini.generateText).toHaveBeenCalledTimes(2);
+    expect(gemini.generateText.mock.calls[0][0]).toMatchObject({ thinkingLevel: 'LOW', maxOutputTokens: 8192, responseMimeType: 'text/plain' });
+    expect(gemini.generateText.mock.calls[1][0].prompt).toContain('cannot change padding');
+    const saved = registry.installCodeVersion.mock.calls[0][1];
+    expect(saved.source).toBe(REFERENCE_SOURCE);
+    expect(saved.javascript).toBe('original');
+    expect(saved.css).toContain(css);
+    expect(saved.css).not.toContain('padding:30px');
+    expect(compiler.compile).not.toHaveBeenCalled();
+  });
+
+  it('validates theme declarations inside media queries without allowing typography or layout edits', () => {
+    expect(() => validateThemeColors(':root{--bg:#fff;--text:rgb(20,20,20)}@media(max-width:400px){.field{color:#111;background-color:#eee}}')).not.toThrow();
+    expect(() => validateThemeColors('.page{color:#111;font-family:serif}')).toThrow('font-family');
+    expect(() => validateThemeColors('.page{transform:scale(.9)}')).toThrow('transform');
+    expect(() => validateThemeColors(':root{--spacing:20px}')).toThrow('--spacing');
+    expect(() => validateThemeColors(':root{--font:serif}')).toThrow('--font');
+  });
+
+  it('gives truncated patches more completion space instead of repeating the same small cap', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'existing', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css: '.page{background:white}', javascript: 'original', diagnostics: [] });
+    gemini.generateText.mockImplementationOnce((request: any) => {
+      request.onResponse({ usage: { promptTokenCount: 500, candidatesTokenCount: 100, thoughtsTokenCount: 3900 }, finishReason: 'MAX_TOKENS' });
+      return of('{"source":[');
+    }).mockImplementationOnce((request: any) => {
+      request.onResponse({ usage: { promptTokenCount: 500, candidatesTokenCount: 100, thoughtsTokenCount: 100 }, finishReason: 'STOP' });
+      return of(JSON.stringify({ source: [{ find: 'title="Records"', replace: 'title="Entries"' }], css: [] }));
+    });
+    compiler.compile.mockResolvedValue({ javascript: 'fixed', digest: 'fixed', diagnostics: [] });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+
+    await builder.updateCodeApp('existing', 'Change the Records heading to Entries');
+
+    expect(gemini.generateText.mock.calls[0][0]).toMatchObject({ thinkingLevel: 'LOW', maxOutputTokens: 8192 });
+    expect(gemini.generateText.mock.calls[1][0]).toMatchObject({ thinkingLevel: 'LOW', maxOutputTokens: 12288 });
+    expect(registry.installCodeVersion).toHaveBeenCalledOnce();
+    expect(builder.debug()).toMatchObject({ promptTokens: 1000, outputTokens: 4200, thinkingTokens: 4000 });
   });
 
   it('keeps white mode and all unrelated CSS when fixing text contrast', async () => {

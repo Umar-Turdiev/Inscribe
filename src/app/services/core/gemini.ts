@@ -46,6 +46,7 @@ export interface GeminiTextRequest {
   temperature?: number;
   topP?: number;
   maxOutputTokens?: number;
+  thinkingLevel?: 'LOW' | 'MEDIUM' | 'HIGH';
   responseMimeType?: string;
   responseSchema?: unknown;
   onResponse?: (metadata: { usage: GeminiUsage | null; finishReason: string | null }) => void;
@@ -61,6 +62,7 @@ export interface GeminiUsage {
 
 interface GeminiPart {
   text?: string;
+  thought?: boolean;
 }
 
 interface GeminiContent {
@@ -122,6 +124,7 @@ export class GeminiService {
         temperature: request.temperature ?? 0.35,
         topP: request.topP ?? 0.9,
         maxOutputTokens: request.maxOutputTokens ?? 20000,
+        ...(request.thinkingLevel ? { thinkingConfig: { thinkingLevel: request.thinkingLevel } } : {}),
         responseMimeType: request.responseMimeType ?? 'text/plain',
         ...(request.responseSchema ? { responseSchema: request.responseSchema } : {}),
       },
@@ -143,6 +146,7 @@ export class GeminiService {
           finishReason: response.candidates?.[0]?.finishReason ?? null });
         const text =
           response.candidates?.[0]?.content?.parts
+            ?.filter((part) => !part.thought)
             ?.map((part) => part.text ?? '')
             .join('')
             .trim() ?? '';

@@ -88,7 +88,7 @@ const VISUAL_EDIT_START = '/* INSCRIBE VISUAL EDIT START */';
 const VISUAL_EDIT_END = '/* INSCRIBE VISUAL EDIT END */';
 
 export function isVisualEditRequest(request: string): boolean {
-  const visual = /\b(retro|vintage|nostalgic|old[ -]?school|arcade|pixel|80s|90s|redesign|restyle|retheme|theme|aesthetic|look|feel|appearance|visual|styling|style|colou?r|background|gradient|font|typography|spacing|padding|margin|border|radius|shadow|rounded|alignment|layout)\b/i.test(request);
+  const visual = /\b(retro|vintage|nostalgic|old[ -]?school|arcade|pixel|80s|90s|redesign|restyle|retheme|theme|aesthetic|look|feel|appearance|visual|styling|style|colou?r|contrast|mode|background|gradient|font|typography|spacing|padding|margin|border|radius|shadow|rounded|alignment|layout)\b/i.test(request);
   const functional = /\b(?:add|create|delete|remove|implement|build)\s+(?:(?:a|an|the|new|this|that|some)\s+){0,2}(?:button|screen|page|field|input|feature|flow|record|data|setting|control|gameplay)\b|\b(?:save|store|track|calculate|functionality|data schema|collection)\b/i.test(request);
   return visual && !functional;
 }
@@ -97,6 +97,45 @@ export function isExplicitRedesign(request: string): boolean {
   if (/\b(?:do not|don't|dont|never|without|no)\s+(?:(?:a|any|full|complete|whole|entire)\s+){0,2}(?:redesign|restyl\w*|rethem\w*)\b/i.test(request)) return false;
   if (/\b(?:do not|don't|dont|never|without)\s+chang\w*\s+(?:(?:the|this|my|current|existing|app(?:'s)?)\s+){0,3}(?:theme|style|design)\b/i.test(request)) return false;
   return /\b(?:redesign|restyle|retheme)\s+(?:(?:the|this|my|whole|entire|current|existing|complete|full|our)\s+){0,4}(?:app(?:'s)?|UI|interface|screen|page|it)\b|\b(?:change|switch|replace)\s+(?:the\s+)?(?:app(?:'s)?\s+)?theme\b|\bmake\s+(?:the\s+)?(?:app|it|this app)\s+(?:(?:look|feel)\s+)?(?:more\s+)?(?:retro|vintage|nostalgic)\b/i.test(request);
+}
+
+export function isThemeModeRequest(request: string): boolean {
+  if (/\b(?:do not|don't|dont|never|without)\s+(?:turn\w*|switch\w*|chang\w*|convert\w*|mak\w*)/i.test(request)) return false;
+  return /\b(?:turn|switch|convert|change|make|set|use)\s+(?:(?:the|this|my|current|whole|entire)\s+){0,3}(?:(?:app|it|interface|UI)\s+)?(?:(?:into|to)\s+)?(?:(?:a|the)\s+)?(?:white|light|dark|black)\s+(?:mode|theme)\b/i.test(request);
+}
+
+/** Theme switches may recolor the app, but cannot move, resize or restyle its controls. */
+export function validateThemeColors(css: string): void {
+  const sheet = new CSSStyleSheet();
+  sheet.insertRule(`@media all { ${css} }`, 0);
+  let declarations = 0;
+  const colorValue = (value: string) =>
+    /^(?:#[0-9a-f]{3,8}|[a-z]+|(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|var)\([\s\S]+\)|\d{1,3}(?:[ ,]+\d{1,3}){2})$/i.test(value.trim());
+  const visit = (rules: CSSRuleList) => {
+    for (const rule of Array.from(rules)) {
+      const style = (rule as CSSStyleRule).style;
+      if (style) {
+        const backgroundValue = style.getPropertyValue('background').trim();
+        const safeBackground = backgroundValue && (colorValue(backgroundValue) || /^(?:linear|radial|conic)-gradient\([\s\S]*\)$/i.test(backgroundValue));
+        for (let at = 0; at < style.length; at++) {
+          const property = style[at];
+          const value = style.getPropertyValue(property).trim();
+          const color = /^(?:color|background-color|(?:border(?:-(?:top|right|bottom|left))?|outline|caret|accent|text-decoration)-color|fill|stroke|color-scheme)$/.test(property);
+          // CSSOM can expand a safe shorthand into default longhands, including background-image.
+          const background = property.startsWith('background') && !!safeBackground ||
+            property === 'background-image' && (value === 'none' || /^(?:linear|radial|conic)-gradient\([\s\S]*\)$/i.test(value));
+          const variable = property.startsWith('--') && colorValue(value) &&
+            !/(?:font|radius|size|width|height|space|spacing|gap|weight|duration|scale|transform)/i.test(property);
+          if (!color && !background && !variable) throw new Error(`A theme-only edit cannot change ${property}. Keep layout, typography, and control shapes unchanged.`);
+          declarations++;
+        }
+      }
+      const nested = (rule as CSSGroupingRule).cssRules;
+      if (nested) visit(nested);
+    }
+  };
+  visit(sheet.cssRules);
+  if (!declarations) throw new Error('The theme response contained no usable color rules.');
 }
 
 export function applyExactEdits(original: string, edits: ExactEdit[]): string {
@@ -348,7 +387,7 @@ export class AppBuilderService {
     }));
   }
 
-  private async patchCandidate(candidate: UnpackedPackage, diagnostics: string, cssOnly: boolean, expanded: boolean, allowMetadata = false): Promise<UnpackedPackage> {
+  private async patchCandidate(candidate: UnpackedPackage, diagnostics: string, cssOnly: boolean, expanded: boolean, allowMetadata = false, outputBudget = 8_192): Promise<UnpackedPackage> {
     const context = cssOnly && !expanded && candidate.source.length > 6_000
       ? candidate.source.slice(-6_000) : patchSourceContext(candidate.source, diagnostics, expanded);
     const response = await this.requestBuilder({
@@ -356,9 +395,9 @@ export class AppBuilderService {
         ? '\nFor this explicit metadata request only, you may also return metadata:{title?:string,description?:string}. Change only the requested metadata. No other manifest fields are editable.' : ''),
       prompt: `Fix these issues only:\n${diagnostics}\n${cssOnly ? 'This is styling only. source MUST be [].' : ''}\n` +
         `Manifest (read-only):\n${JSON.stringify(candidate.manifest)}\nTSX context:\n${context}\nCurrent CSS:\n${candidate.css}`,
-      temperature: 0.1, maxOutputTokens: 4_000, responseMimeType: 'application/json',
+      temperature: 0.1, thinkingLevel: 'LOW', maxOutputTokens: outputBudget, responseMimeType: 'application/json',
     });
-    if (response.finishReason === 'MAX_TOKENS') throw new PatchRejectedError('The patch response was incomplete.');
+    if (response.finishReason === 'MAX_TOKENS') throw new PatchRejectedError('The patch response was incomplete: its output budget was exhausted before the edits finished.');
     try {
       const parsed = JSON.parse(response.text.trim().replace(/^```json\s*/i, '').replace(/\s*```$/i, ''));
       if (parsed?.needsContext === true) throw new PatchRejectedError('More source context is needed.');
@@ -409,7 +448,7 @@ export class AppBuilderService {
   }
 
   private async editAndCheck(previous: CodeAppArtifact, request: string, conversation: string): Promise<CodeAppArtifact> {
-    if (isExplicitRedesign(request)) return this.editVisualStyle(previous, request, conversation);
+    if (isExplicitRedesign(request) || isThemeModeRequest(request)) return this.editVisualStyle(previous, request, conversation);
     const cssOnly = isVisualEditRequest(request);
     const allowMetadata = /\b(rename|title|description|app name)\b/i.test(request);
     let candidate: UnpackedPackage = { manifest: previous.manifest, source: previous.source, css: previous.css };
@@ -420,7 +459,7 @@ export class AppBuilderService {
         candidate = await this.patchCandidate(candidate,
           `User request: ${request}\nPreserve all unrelated UI, styling, behavior, and data.\n` +
           `Recent conversation (resolve references only; do not reapply earlier completed changes):\n${conversation.slice(-3_200) || 'None'}${errorDetail ? `\nPrevious edit failed: ${errorDetail}` : ''}`,
-          cssOnly, attempt > 0, allowMetadata);
+          cssOnly, attempt > 0 && !errorDetail.includes('output budget'), allowMetadata, attempt ? 12_288 : 8_192);
         const manifest = validateManifest(candidate.manifest);
         return await this.checkEditedArtifact({ ...previous, manifest }, candidate.source, candidate.css, request);
       } catch (error: unknown) {
@@ -434,29 +473,31 @@ export class AppBuilderService {
 
   private async editVisualStyle(previous: CodeAppArtifact, request: string, conversation: string): Promise<CodeAppArtifact> {
     const broadRedesign = isExplicitRedesign(request);
+    const themeOnly = isThemeModeRequest(request) && !broadRedesign;
     const markerAt = previous.css.indexOf(VISUAL_EDIT_START);
     const baseCss = (broadRedesign && markerAt >= 0 ? previous.css.slice(0, markerAt) : previous.css).trimEnd();
     let lastError: unknown = null;
     for (let attempt = 1; attempt <= 2; attempt += 1) {
       try {
         this.stage(attempt === 1
-          ? (broadRedesign ? 'Redesigning the app styling' : 'Updating the app styling')
+          ? (broadRedesign ? 'Redesigning the app styling' : 'Updating app theme colors')
           : 'Refining the styling edit');
         const response = await this.requestBuilder({
           mode: 'builder',
           systemInstruction: (broadRedesign
             ? 'You are restyling an existing mobile React app without changing its TSX or behavior. Return only a CSS override, no prose or markdown. It will be appended after the current CSS, so change existing selectors without repeating unchanged rules. Use at most 12 focused rules. Make the requested visual direction clearly visible throughout the app, including controls and empty states. Keep mobile readability and touch targets. Do not use @import, url(), external assets, or network resources. Keep the override under 7,000 characters.'
-            : 'You are fixing one visual layout issue in an existing mobile React app. Return only the smallest CSS override needed, no prose or markdown. It is appended after the current CSS. Preserve every existing color, font, effect, and visual theme. Do not rewrite unrelated selectors or app code. The host supplies --inscribe-available-height in pixels for the space above its bottom controls. Use it when fixing vertical bounds. Do not use @import, url(), external assets, or network resources. Keep the override under 3,000 characters.') + `\nFor any new or redesigned UI: ${GENERATED_APP_BORDER_RULE}`,
-          prompt: `Visual request: ${request}\nRecent conversation (resolve references only):\n${conversation.slice(-3_200) || 'None'}\nExisting CSS:\n${previous.css}\nTSX for selector context:\n${previous.source.slice(0, 12_000)}${attempt === 2 ? '\nThe previous response was incomplete. Make this override shorter and finish all CSS rules.' : ''}`,
-          temperature: 0.2, maxOutputTokens: 5_000, responseMimeType: 'text/plain',
+            : 'You are changing only the color theme of an existing mobile React app. Return the smallest CSS override, no prose or markdown. It is appended after the existing CSS. Preserve the exact layout, spacing, typography, sizes, shapes, animation, controls, and behavior. Only change color-related properties and theme variables. Include legible text on all surfaces, buttons, textboxes, selects, placeholders, and focus/disabled states. Use the existing selectors and theme variables. Do not add a global reset or universal selector. Do not use @import, url(), external assets, or network resources. Keep the override under 3,000 characters.') + `\nFor any new or redesigned UI: ${GENERATED_APP_BORDER_RULE}`,
+          prompt: `Visual request: ${request}\nRecent conversation (resolve references only):\n${conversation.slice(-3_200) || 'None'}\nExisting CSS:\n${previous.css}\nTSX for selector context:\n${previous.source.slice(0, 12_000)}${attempt === 2 ? `\nThe previous response failed: ${lastError instanceof Error ? lastError.message : 'incomplete CSS'}. Return a shorter, complete override that fixes this issue.` : ''}`,
+          temperature: 0.2, thinkingLevel: 'LOW', maxOutputTokens: attempt === 1 ? 8_192 : 12_288, responseMimeType: 'text/plain',
         });
         const raw = response.text;
         const override = raw.trim().replace(/^```css\s*/i, '').replace(/\s*```$/i, '');
         const finishReason = response.finishReason;
-        if (!override.includes('{') || !override.trimEnd().endsWith('}') || override.length > 7_000 ||
+        if (!override.includes('{') || !override.trimEnd().endsWith('}') || override.length > (themeOnly ? 3_000 : 7_000) ||
             /@import\b|url\s*\(/i.test(override) || finishReason === 'MAX_TOKENS') {
-          throw new Error(`The styling response was incomplete or too large (${override.length.toLocaleString()}/7,000 characters; model stop: ${finishReason ?? 'unknown'}).`);
+          throw new Error(`The styling response was incomplete or too large (${override.length.toLocaleString()}/${themeOnly ? '3,000' : '7,000'} characters; model stop: ${finishReason ?? 'unknown'}).`);
         }
+        if (themeOnly) validateThemeColors(override);
         const css = `${baseCss}\n${VISUAL_EDIT_START}\n${override}\n${VISUAL_EDIT_END}`;
         this.record('success', 'Styling received', `${override.length.toLocaleString()} characters of CSS; app code and data remain intact.`);
         return await this.checkEditedArtifact(previous, previous.source, css, request);
