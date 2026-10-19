@@ -242,7 +242,26 @@ describe('Sidebar task modes', () => {
     expect(builder.updateCodeApp.mock.calls[0][0]).toBe('water');
     sidebar.draft.set('Make Budget look like the Coin Toss widget'); sidebar.send();
     await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
-    expect(builder.updateCodeApp.mock.calls[1]).toEqual(['budget', 'Make Budget look like the Coin Toss widget', expect.any(String), 'app']);
+    expect(builder.updateCodeApp.mock.calls[1]).toEqual(['budget', 'Make Budget look like the Coin Toss widget', expect.any(String), 'app', { appId: 'existing', view: 'widget' }]);
+  });
+
+  it('drops the previous app’s styling history and keeps the current app’s widget as a reference', async () => {
+    const { sidebar, ui } = targetFixture(); router.url = '/app/budget'; ui.rememberApp('budget', 'app');
+    sidebar.messages.set([
+      { id: 'old-request', role: 'user', text: 'Make Coin Toss phosphor green', appId: 'existing', surface: 'widget' },
+      { id: 'old-done', role: 'assistant', text: 'The phosphor widget is ready', appId: 'existing', surface: 'widget' },
+      { id: 'theme', role: 'user', text: 'Make Budget dark with toxic lime', appId: 'budget', surface: 'app' },
+    ]);
+    gemini.generateText.mockReturnValue(of(JSON.stringify({ mode: 'app_update', appId: 'existing', target: 'widget', message: 'Updating' })));
+    const request = 'it doesnt match the style of the widget, i want it like the widget';
+    sidebar.draft.set(request); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    const routed = gemini.generateText.mock.calls[0][0];
+    expect(JSON.stringify(routed.history)).not.toContain('phosphor');
+    expect(routed.prompt).not.toContain('phosphor');
+    expect(routed.prompt).toContain('belongs to Weekly Budget');
+    expect(builder.updateCodeApp).toHaveBeenCalledWith('budget', request, expect.not.stringContaining('phosphor'), 'app', { appId: 'budget', view: 'widget' });
+    expect(ui.editingSubject()).toMatchObject({ appId: 'budget', surface: 'app' });
   });
 
   it('starts a coin toss game from a clear request without requiring the word app', async () => {

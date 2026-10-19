@@ -11,7 +11,8 @@ import { RUNTIME_SYSTEM_PROMPT } from '../../services/core/runtime-system-prompt
 import { AppBuilderService } from '../../services/core/app-builder';
 import { EditingSurface, MobileUiService } from '../../services/core/mobile-ui';
 import { isWidgetOnlyRequest } from '../../services/core/widget-contract';
-import { ChatSurface, explicitChatSurface, groundedTargetReference, namedChatTarget, isTargetSelectionRequest } from '../../services/core/chat-target';
+import { ChatSurface, chatStyleReference, explicitChatSurface, groundedTargetReference, namedChatTarget, isTargetSelectionRequest } from '../../services/core/chat-target';
+import { VisualReference } from '../../services/core/visual-feedback';
 import { ThinkingOrbComponent, ThinkingOrbState } from '../thinking-orb/thinking-orb';
 import { BuildActivity } from '../build-activity/build-activity';
 import { MonoPulse } from './mono-pulse';
@@ -103,6 +104,8 @@ Mode rules:
 - An explicit app or widget mention in the current request supersedes an older menu selection, screen location and conversation. "Make Budget white" targets Budget even if Coin Toss is selected or open. "Edit the app, not its widget" switches to app. Names in comparisons ("make Budget look like Coin Toss") are references, not edit targets. A new-app request still creates a new app, never edits an existing one merely because a name matches.
 - Renaming an app to a known title does not select the existing app with that title. Resolve the source app before the word "to", or use the selected target for "rename this app". For viewing questions use the actual screen; for editing-target questions use the selected subject.
 - Recent discussion entries identify which app each prior turn belonged to. Do not apply another app's old requirements to the current target. Ask one short clarification when multiple existing apps genuinely match a reference.
+- Editing target and style reference are different. "Make this app like the widget" edits the APP and uses THAT SAME APP'S widget as a read-only reference. "The widget", "its widget" and "like the widget" refer to the selected app's own widget unless the user explicitly names another app in the current message. Never borrow the previous app's widget, theme or styling after the user navigates to a different app. Likewise "make this widget like the app" edits the widget using its own app as reference.
+- For questions about past edits, describe only confirmed changes in this app's conversation. A request is not evidence that it was implemented. Do not invent a different app reference or tell the user to refresh as a substitute for explaining an unknown result.
 - Vague follow-ups keep the selected app AND surface, even when a different app is on screen. To switch by a semantic reference such as "the finance app" or "the previous app", include reference containing those exact identifying words from the CURRENT user message. Do not quote old history or use vague phrases such as "it", "this app" or "that widget" as a reason to switch apps. For a named-app discussion, include appId and target so the next follow-up continues that subject.
 - A user can edit a widget inside its app, go Home to inspect it, and say "make the percentage bigger" or "move that under it". Continue editing that remembered widget; do not ask them to open the app again. When Home shows the recently edited widget, vague visual follow-ups target the widget. Preserve a remembered widget target while discussing that app unless the user explicitly switches to the full app.
 - Distinguish the actual screen location from the editing subject. On Home, do not claim the user is viewing the full app. Ask one concise clarification only when the subject is genuinely ambiguous. An explicitly named app overrides the remembered one.
@@ -450,6 +453,14 @@ export class Sidebar {
     const screenId = this.screenAppId();
     const screenApp = screenId ? this.registry.getApp(screenId) : null;
     const named = namedChatTarget(text, this.registry.apps());
+    const discussionId = named?.appId ?? appId;
+    const routeHistory = discussionId ? this.messages().filter(item => !item.appId || item.appId === discussionId)
+      .reduce<GeminiTurn[]>((turns, item) => {
+        const previous = turns.at(-1);
+        if (previous?.role === item.role) previous.text += `\n\n${item.text}`;
+        else turns.push({ role: item.role, text: item.text });
+        return turns;
+      }, []) : history;
 
     this.activity.set(appId ? 'Thinking about current app...' : 'Analyzing intent...');
     this.setPending(this.initialPendingPhase(text, mode));
@@ -461,10 +472,11 @@ Current full app on screen: ${screenApp ? `${screenApp.title} (${screenApp.id})`
 Selected editing target (default only, current-message targets override it): ${app ? `${app.title} (${app.id}), runtime ${app.runtimeKind ?? 'legacy-ui'}` : 'None'}
 Explicit current-message app reference: ${named ? JSON.stringify(named) : 'None uniquely matched; resolve from user language and discussion'}
 Remembered subject: ${remembered && this.registry.getApp(remembered.appId) ? JSON.stringify(remembered) : 'None'}
+Paired visual reference: Unqualified "the widget" belongs to ${this.registry.getApp(discussionId ?? '')?.title ?? 'the resolved editing app'}, not a previously discussed app. A comparison does not switch the editing surface.
 Known apps (only these IDs may be selected): ${JSON.stringify(this.registry.apps().map(item => ({ id: item.id, title: item.title, runtime: item.runtimeKind ?? 'legacy-ui' })))}
-Recent discussion subjects: ${JSON.stringify(this.messages().filter(item => item.appId).slice(-8).map(item => ({ appId: item.appId, target: item.surface, role: item.role, text: item.text.slice(0, 350) })))}
+Recent discussion subjects (identities only; other apps' styling instructions do not apply): ${JSON.stringify(this.messages().filter(item => item.appId).slice(-8).map(item => ({ appId: item.appId, title: this.registry.getApp(item.appId!)?.title, target: item.surface })))}
 Latest prepared app requirements (use conversation to resolve the current request):
-${this.latestIntent() ?? 'None'}
+${app ? 'None; editing an existing app. Use only its scoped conversation.' : this.latestIntent() ?? 'None'}
 User message:
 ${text}
 
@@ -481,7 +493,7 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
       const raw = await this.receive(this.gemini.generateText({
         prompt,
         mode: 'chat',
-        history,
+        history: routeHistory,
         systemInstruction: ROUTER_SYSTEM_PROMPT,
         responseSchema: { type: 'OBJECT', properties: {
           mode: { type: 'STRING', enum: ['chat', 'intake_follow_up', 'intake_summary', 'app_update', 'context_switch'] }, message: { type: 'STRING' },
@@ -583,7 +595,8 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
           await this.streamAssistantMessage(`Now targeting ${this.registry.getApp(targetId)?.title} ${surface === 'both' ? 'app and widget' : surface}. What would you like to change?`);
           return;
         }
-        await this.handleEditRequest(text, history, targetId, targetId === appId ? layout : this.registry.getLayout(targetId), surface);
+        await this.handleEditRequest(text, history, targetId, targetId === appId ? layout : this.registry.getLayout(targetId), surface,
+          chatStyleReference(text, targetId, this.registry.apps()) ?? undefined);
       }
     } catch (err: unknown) {
       if (err instanceof OperationCancelledError) return;
@@ -1025,6 +1038,7 @@ Additional constraint for this call:
     appId: string | null,
     currentLayout: UINode | null,
     surface?: 'app' | 'widget' | 'both',
+    styleReference?: VisualReference,
   ): Promise<void> {
     if (appId && this.registry.getApp(appId)?.runtimeKind === 'react-v1') {
       const target: ChatSurface = surface ?? (isWidgetOnlyRequest(userText) ? 'widget' : 'app');
@@ -1040,7 +1054,8 @@ Additional constraint for this call:
           this.buildLogVisible.set(true);
           const turns = this.messages().filter(item => !item.appId || item.appId === appId).slice(-6);
           const editContext = turns.map(turn => `${turn.role}: ${turn.text.slice(0, 800)}`).join('\n').slice(-3_200);
-          await this.appBuilder.updateCodeApp(appId, userText, editContext, target);
+          if (styleReference) await this.appBuilder.updateCodeApp(appId, userText, editContext, target, styleReference);
+          else await this.appBuilder.updateCodeApp(appId, userText, editContext, target);
           await this.streamAssistantMessage('Updated the app. Your saved records are still here.');
         }
       } catch (error: unknown) {
