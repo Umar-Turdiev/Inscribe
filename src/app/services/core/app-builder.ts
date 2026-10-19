@@ -5,7 +5,7 @@ import { OperationCancelledError, receiveCancellable, throwIfCancelled, waitCanc
 import { filter } from 'rxjs/operators';
 import { CodeAppArtifact, CodeAppManifest, validateManifest } from '../../models/code-app';
 import { ContextService } from './context';
-import { GeminiRequestError, GeminiService } from './gemini';
+import { GeminiRequestError, GeminiService, GeminiTextRequest, GeminiUsage } from './gemini';
 import { MicroAppRegistryService } from './micro-app-registry';
 import { CodeAppCompiler } from './code-app-compiler';
 import { CodeAppBridge } from './code-app-bridge';
@@ -25,6 +25,9 @@ export interface BuildDebug {
   elapsedMs: number;
   promptTokens: number | null;
   outputTokens: number | null;
+  thinkingTokens: number | null;
+  cachedTokens: number | null;
+  usageRequests: number;
 }
 
 export interface BuildEvent {
@@ -49,6 +52,37 @@ interface GeneratedPackage {
 
 interface ExactEdit { find: string; replace: string }
 
+const PATCH_PROMPT = `You repair an existing Inscribe React/TypeScript micro-app using small exact replacements.
+Return only JSON: {"source":[{"find":"exact old text","replace":"new text"}],"css":[{"find":"exact old text","replace":"new text"}]}.
+Each find must match exactly once in the supplied file. Copy its whitespace exactly. Use [] for unchanged files.
+Change only the sections needed for the supplied diagnostics or request. Do not output full files, a new manifest, or markdown.
+Preserve the existing design, controls, game behavior, imports/exports, and record schema unless the request specifically requires a change.
+The source defines function App() with React and UI globals, sdk.list/put/remove and sdk.todayLocal(). It cannot import, fetch, use browser storage, or access the parent window.
+${GENERATED_APP_BORDER_RULE}
+Keep the combined replacement text under 8,000 characters. If excerpts are insufficient, return {"needsContext":true} instead of guessing.`;
+
+class PatchRejectedError extends Error {}
+
+/** Exact raw excerpts around compiler diagnostics; no generated line numbers enter replacements. */
+export function patchSourceContext(source: string, diagnostics: string, expanded = false): string {
+  if (expanded || source.length <= 6_000) return source;
+  const lines = source.split('\n');
+  const locations = [...diagnostics.matchAll(/app\.tsx:(\d+)/g)].map((match) => Number(match[1]) - 1);
+  if (!locations.length) return source;
+  const selected = new Set<number>();
+  for (const line of locations.slice(0, 6)) {
+    for (let at = Math.max(0, line - 10); at <= Math.min(lines.length - 1, line + 10); at++) selected.add(at);
+  }
+  const excerpts: string[] = [];
+  let last = -2;
+  for (const at of [...selected].sort((a, b) => a - b)) {
+    if (at !== last + 1) excerpts.push(`\n[Excerpt starting at original line ${at + 1}]`);
+    excerpts.push(lines[at]);
+    last = at;
+  }
+  return excerpts.join('\n');
+}
+
 const VISUAL_EDIT_START = '/* INSCRIBE VISUAL EDIT START */';
 const VISUAL_EDIT_END = '/* INSCRIBE VISUAL EDIT END */';
 
@@ -67,7 +101,7 @@ export function applyExactEdits(original: string, edits: ExactEdit[]): string {
       throw new Error('An edit has an invalid replacement.');
     }
     const position = result.indexOf(edit.find);
-    if (position < 0 || result.indexOf(edit.find, position + edit.find.length) >= 0) {
+    if (position < 0 || result.indexOf(edit.find, position + 1) >= 0) {
       throw new Error('An edit did not match exactly one place in the current app.');
     }
     result = result.slice(0, position) + edit.replace + result.slice(position + edit.find.length);
@@ -162,7 +196,7 @@ Keep source under 20,000 characters and CSS under 4,000 characters. Prefer compa
 @Injectable({ providedIn: 'root' })
 export class AppBuilderService {
   readonly status = signal<BuildStatus>({ phase: 'idle', message: '' });
-  readonly debug = signal<BuildDebug>({ validationError: null, diagnostics: [], generationAttempts: 0, elapsedMs: 0, promptTokens: null, outputTokens: null });
+  readonly debug = signal<BuildDebug>({ validationError: null, diagnostics: [], generationAttempts: 0, elapsedMs: 0, promptTokens: null, outputTokens: null, thinkingTokens: null, cachedTokens: null, usageRequests: 0 });
   readonly events = signal<BuildEvent[]>([]);
   readonly elapsedMs = signal(0);
   readonly previewCandidate = signal<CodeAppArtifact | null>(null);
@@ -257,7 +291,7 @@ export class AppBuilderService {
     this.finishedAppId.set(null);
     this.elapsedMs.set(0);
     this.events.set([]);
-    this.debug.set({ validationError: null, diagnostics: [], generationAttempts: 0, elapsedMs: 0, promptTokens: null, outputTokens: null });
+    this.debug.set({ validationError: null, diagnostics: [], generationAttempts: 0, elapsedMs: 0, promptTokens: null, outputTokens: null, thinkingTokens: null, cachedTokens: null, usageRequests: 0 });
     this.status.set({ phase: 'building', message: label });
     this.record('info', label);
     this.clock = setInterval(() => this.elapsedMs.set(Math.round(performance.now() - this.startedAt)), 1000);
@@ -280,6 +314,65 @@ export class AppBuilderService {
     return receiveCancellable(source, this.runController?.signal);
   }
 
+  private async requestBuilder(request: GeminiTextRequest): Promise<{ text: string; finishReason: string | null }> {
+    throwIfCancelled(this.runController?.signal);
+    this.debug.update((value) => ({ ...value, generationAttempts: value.generationAttempts + 1 }));
+    let finishReason: string | null | undefined;
+    const text = await this.receive(this.gemini.generateText({ ...request, mode: 'builder',
+      onResponse: (metadata) => {
+        finishReason = metadata.finishReason;
+        this.addUsage(metadata.usage);
+      },
+    }));
+    return { text, finishReason: finishReason === undefined ? this.gemini.lastFinishReason() : finishReason };
+  }
+
+  private addUsage(usage: GeminiUsage | null): void {
+    const valid = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0;
+    if (!usage) return;
+    this.debug.update((value) => ({ ...value,
+      promptTokens: valid(usage.promptTokenCount) ? (value.promptTokens ?? 0) + usage.promptTokenCount : value.promptTokens,
+      // Output includes reasoning tokens because the provider bills them as output.
+      outputTokens: valid(usage.candidatesTokenCount)
+        ? (value.outputTokens ?? 0) + usage.candidatesTokenCount + (valid(usage.thoughtsTokenCount) ? usage.thoughtsTokenCount : 0) : value.outputTokens,
+      thinkingTokens: valid(usage.thoughtsTokenCount) ? (value.thinkingTokens ?? 0) + usage.thoughtsTokenCount : value.thinkingTokens,
+      cachedTokens: valid(usage.cachedContentTokenCount) ? (value.cachedTokens ?? 0) + usage.cachedContentTokenCount : value.cachedTokens,
+      usageRequests: value.usageRequests + (valid(usage.promptTokenCount) && valid(usage.candidatesTokenCount) ? 1 : 0),
+    }));
+  }
+
+  private async patchCandidate(candidate: UnpackedPackage, diagnostics: string, cssOnly: boolean, expanded: boolean): Promise<UnpackedPackage> {
+    const context = cssOnly && !expanded && candidate.source.length > 6_000
+      ? candidate.source.slice(-6_000) : patchSourceContext(candidate.source, diagnostics, expanded);
+    const response = await this.requestBuilder({
+      systemInstruction: PATCH_PROMPT,
+      prompt: `Fix these issues only:\n${diagnostics}\n${cssOnly ? 'This is styling only. source MUST be [].' : ''}\n` +
+        `Manifest (read-only):\n${JSON.stringify(candidate.manifest)}\nTSX context:\n${context}\nCurrent CSS:\n${candidate.css}`,
+      temperature: 0.1, maxOutputTokens: 4_000, responseMimeType: 'application/json',
+    });
+    if (response.finishReason === 'MAX_TOKENS') throw new PatchRejectedError('The patch response was incomplete.');
+    try {
+      const parsed = JSON.parse(response.text.trim().replace(/^```json\s*/i, '').replace(/\s*```$/i, ''));
+      if (parsed?.needsContext === true) throw new PatchRejectedError('More source context is needed.');
+      if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.source) || !Array.isArray(parsed.css) ||
+          Object.keys(parsed).some((key) => key !== 'source' && key !== 'css')) {
+        throw new Error('Expected only source and css replacement arrays.');
+      }
+      if (cssOnly && parsed.source.length) throw new Error('Styling polish cannot change app behavior.');
+      const replacementSize = [...parsed.source, ...parsed.css].reduce((size, edit) =>
+        size + (typeof edit?.replace === 'string' ? edit.replace.length : 0), 0);
+      if (replacementSize > 8_000) throw new Error('The section edits are too large.');
+      const source = applyExactEdits(candidate.source, parsed.source);
+      const css = applyExactEdits(candidate.css, parsed.css);
+      if (source === candidate.source && css === candidate.css) throw new Error('The patch made no changes.');
+      this.record('success', 'Section edits received', `${parsed.source.length} code and ${parsed.css.length} styling replacements; unchanged sections kept.`);
+      return { manifest: candidate.manifest, source, css };
+    } catch (error: unknown) {
+      if (error instanceof PatchRejectedError) throw error;
+      throw new PatchRejectedError(error instanceof Error ? error.message : 'The patch could not be applied.');
+    }
+  }
+
   private cleanupPreviewData(): void {
     const id = this.previewDataId();
     if (id) void this.store.deleteApp(id).catch(() => undefined);
@@ -299,13 +392,14 @@ export class AppBuilderService {
     if (!/\b(rename|title|collection|schema|data model)\b/i.test(request)) {
       try {
         this.stage('Changing only the requested parts');
-        const raw = await this.receive(this.gemini.generateText({
+        const response = await this.requestBuilder({
           mode: 'builder',
           systemInstruction: `Edit an existing React TSX app with small exact replacements. Return only JSON: {"source":[{"find":"exact old text","replace":"new text"}],"css":[{"find":"exact old text","replace":"new text"}]}. Use an empty array for unchanged files. Each find must match exactly once. Do not change record schema, imports, exports, or API permissions. Keep existing behavior unless the user asks to change it. No prose or markdown. For any new or redesigned UI: ${GENERATED_APP_BORDER_RULE}`,
           prompt: `User request: ${request}\nCurrent TSX:\n${previous.source}\nCurrent CSS:\n${previous.css}`,
           temperature: 0.1, maxOutputTokens: 4_000, responseMimeType: 'application/json',
-        }));
-        if (this.gemini.lastFinishReason() === 'MAX_TOKENS') throw new Error('The small edit was incomplete.');
+        });
+        const raw = response.text;
+        if (response.finishReason === 'MAX_TOKENS') throw new Error('The small edit was incomplete.');
         const parsed = JSON.parse(raw.replace(/^```json\s*/i, '').replace(/\s*```$/i, '')) as {
           source?: ExactEdit[]; css?: ExactEdit[];
         };
@@ -329,21 +423,21 @@ export class AppBuilderService {
     const baseCss = (broadRedesign && markerAt >= 0 ? previous.css.slice(0, markerAt) : previous.css).trimEnd();
     let lastError: unknown = null;
     for (let attempt = 1; attempt <= 2; attempt += 1) {
-      this.debug.update((value) => ({ ...value, generationAttempts: attempt }));
       try {
         this.stage(attempt === 1
           ? (broadRedesign ? 'Redesigning the app styling' : 'Updating the app styling')
           : 'Refining the styling edit');
-        const raw = await this.receive(this.gemini.generateText({
+        const response = await this.requestBuilder({
           mode: 'builder',
           systemInstruction: (broadRedesign
             ? 'You are restyling an existing mobile React app without changing its TSX or behavior. Return only a CSS override, no prose or markdown. It will be appended after the current CSS, so change existing selectors without repeating unchanged rules. Use at most 12 focused rules. Make the requested visual direction clearly visible throughout the app, including controls and empty states. Keep mobile readability and touch targets. Do not use @import, url(), external assets, or network resources. Keep the override under 7,000 characters.'
             : 'You are fixing one visual layout issue in an existing mobile React app. Return only the smallest CSS override needed, no prose or markdown. It is appended after the current CSS. Preserve every existing color, font, effect, and visual theme. Do not rewrite unrelated selectors or app code. The host supplies --inscribe-available-height in pixels for the space above its bottom controls. Use it when fixing vertical bounds. Do not use @import, url(), external assets, or network resources. Keep the override under 3,000 characters.') + `\nFor any new or redesigned UI: ${GENERATED_APP_BORDER_RULE}`,
           prompt: `Visual request: ${request}\nExisting CSS:\n${previous.css}\nTSX for selector context:\n${previous.source.slice(0, 12_000)}${attempt === 2 ? '\nThe previous response was incomplete. Make this override shorter and finish all CSS rules.' : ''}`,
           temperature: 0.2, maxOutputTokens: 5_000, responseMimeType: 'text/plain',
-        }));
+        });
+        const raw = response.text;
         const override = raw.trim().replace(/^```css\s*/i, '').replace(/\s*```$/i, '');
-        const finishReason = this.gemini.lastFinishReason();
+        const finishReason = response.finishReason;
         if (!override.includes('{') || !override.trimEnd().endsWith('}') || override.length > 7_000 ||
             /@import\b|url\s*\(/i.test(override) || finishReason === 'MAX_TOKENS') {
           throw new Error(`The styling response was incomplete or too large (${override.length.toLocaleString()}/7,000 characters; model stop: ${finishReason ?? 'unknown'}).`);
@@ -427,32 +521,39 @@ export class AppBuilderService {
     let serviceError: GeminiRequestError | null = null;
     let designFallback: CodeAppArtifact | null = null;
     let designRepairPending = false;
-    for (let attempt = 0; attempt < 3; attempt += 1) {
-      this.debug.update((value) => ({ ...value, generationAttempts: attempt + 1 }));
-      if (attempt) this.record('info', `Repair attempt ${attempt + 1} of 3`, 'Using the previous error to revise the code.');
+    let cssOnly = false;
+    let expandedContext = false;
+    let regenerate = false;
+    const remaining = 3 - this.debug().generationAttempts;
+    for (let attempt = 0; attempt < remaining; attempt += 1) {
+      const number = this.debug().generationAttempts + 1;
+      if (attempt) this.record('info', `Repair attempt ${number} of 3`, 'Applying the previous diagnostics to the affected sections.');
       try {
-        this.stage(`Requesting app code · attempt ${attempt + 1} of 3`);
-        const raw = await this.receive(this.gemini.generateText({
-          mode: 'builder', systemInstruction: BUILDER_PROMPT,
-          prompt: attempt ? `${prompt}\n\nPrevious candidate failed. Repair these diagnostics:\n${previousError.slice(0, 4_000)}\n\nPrevious candidate to repair:\n${previousCandidate ? this.formatCandidate(previousCandidate) : 'No complete package was parsed. Regenerate a shorter package using the required markers.'}` : prompt,
-          temperature: 0.15, topP: 0.8, maxOutputTokens: 16_000,
-          responseMimeType: 'text/plain',
-        }));
-        const usage = this.gemini.lastUsage();
-        this.debug.update((value) => ({ ...value,
-          promptTokens: usage?.promptTokenCount === undefined ? value.promptTokens : (value.promptTokens ?? 0) + usage.promptTokenCount,
-          outputTokens: usage?.candidatesTokenCount === undefined ? value.outputTokens : (value.outputTokens ?? 0) + usage.candidatesTokenCount,
-        }));
-        const finishReason = this.gemini.lastFinishReason();
-        this.record('success', 'Code received', `${raw.length.toLocaleString()} characters returned by the model${finishReason === 'MAX_TOKENS' ? ' (output limit reached)' : ''}.`);
-        if (finishReason === 'MAX_TOKENS') {
-          throw new Error('The model reached its output limit before finishing the package. Generate shorter code.');
+        if (previousCandidate?.source && !regenerate) {
+          this.stage(`${designRepairPending ? 'Polishing affected sections' : 'Repairing affected sections'} · attempt ${number} of 3`);
+          previousCandidate = await this.patchCandidate(previousCandidate, previousError, cssOnly, expandedContext);
+        } else {
+          if (attempt) this.record('info', 'Full generation fallback', 'No usable package or safe patch was available.');
+          this.stage(`Requesting app code · attempt ${number} of 3`);
+          const response = await this.requestBuilder({
+            systemInstruction: BUILDER_PROMPT,
+            prompt: attempt ? `${prompt}\n\nPrevious attempt failed. Repair these diagnostics:\n${previousError.slice(0, 4_000)}\n\nPrevious candidate:\n${previousCandidate ? this.formatCandidate(previousCandidate) : 'No complete package was parsed. Regenerate a shorter package using the required markers.'}` : prompt,
+            temperature: 0.15, topP: 0.8, maxOutputTokens: 16_000, responseMimeType: 'text/plain',
+          });
+          this.record('success', 'Code received', `${response.text.length.toLocaleString()} characters returned by the model${response.finishReason === 'MAX_TOKENS' ? ' (output limit reached)' : ''}.`);
+          if (response.finishReason === 'MAX_TOKENS') throw new Error('The model reached its output limit before finishing the package. Generate shorter code.');
+          this.stage('Checking app format');
+          const candidate = unpackGeneratedPackage(response.text);
+          // Patches cannot alter the manifest. A malformed manifest requires a new package.
+          validateManifest(candidate.manifest);
+          previousCandidate = candidate;
+          regenerate = false;
         }
-        this.stage('Checking app format');
-        previousCandidate = unpackGeneratedPackage(raw);
-        const generated = this.validatePackage(previousCandidate);
+        const generated = this.validatePackage(previousCandidate!);
         this.stage('Checking TypeScript');
-        const result = await waitCancellable(this.compiler.compile(generated.source), this.runController?.signal);
+        const result = designFallback && generated.source === designFallback.source
+          ? { javascript: designFallback.javascript, digest: designFallback.digest, diagnostics: designFallback.diagnostics }
+          : await waitCancellable(this.compiler.compile(generated.source), this.runController?.signal);
         this.record('success', 'TypeScript check passed');
         const artifact: CodeAppArtifact = {
           appId, versionId: crypto.randomUUID(), createdAt: Date.now(),
@@ -467,40 +568,39 @@ export class AppBuilderService {
         if (!rendered) this.record('info', 'Rendered check unavailable', 'Only source and CSS patterns could be checked.');
         const findings = reviewGeneratedAppDesign(generated.manifest, generated.source, generated.css, prompt, rendered);
         artifact.designReview = findings;
-        if (findings.length) {
-          this.record('info', 'Design review found issues', findings.map((finding) => finding.message).join(' '));
-        } else {
-          this.record('success', 'Design checks passed', 'No supported design pattern warnings were found.');
-        }
-        if (findings.some((finding) => finding.severity === 'refine') && attempt < 2 && !designRepairPending) {
+        if (findings.length) this.record('info', 'Design review found issues', findings.map((finding) => finding.message).join(' '));
+        else this.record('success', 'Design checks passed', 'No supported design pattern warnings were found.');
+        if (findings.some((finding) => finding.severity === 'refine') && this.debug().generationAttempts < 3 && !designRepairPending) {
           designFallback = artifact;
           designRepairPending = true;
-          previousError = `Improve the design while preserving every behavior and the exact data schema.\n${GENERATED_APP_BORDER_RULE}\n${findings.map((finding) => `- ${finding.message}`).join('\n')}`;
-          this.record('info', 'Refining the design', 'The first working version is kept while one polish attempt runs.');
+          const refinements = findings.filter((finding) => finding.severity === 'refine');
+          const styleIssues = new Set(['decorative-effects', 'shadow-overuse', 'hover-dependence', 'tiny-type', 'horizontal-overflow', 'small-touch-targets']);
+          cssOnly = refinements.every((finding) => styleIssues.has(finding.id));
+          previousError = `Improve only these issues while preserving every behavior and the exact data schema.\n${GENERATED_APP_BORDER_RULE}\n${refinements.map((finding) => `- ${finding.message}`).join('\n')}`;
+          this.record('info', 'Refining the design', 'Requesting a small patch; the first working version is kept.');
           continue;
         }
         if (designFallback && findings.length >= (designFallback.designReview?.length ?? 0)) {
-          this.record('info', 'Keeping the first working design', 'The polish candidate did not improve the supported checks.');
+          this.record('info', 'Keeping the first working design', 'The polish patch did not improve the supported checks.');
           return this.completeArtifact(designFallback);
         }
         return this.completeArtifact(artifact);
       } catch (error: unknown) {
         if (error instanceof OperationCancelledError) throw error;
         previousError = this.safeDetail(error instanceof Error ? error.message : 'Unknown build failure.');
-        const label = error instanceof GeminiRequestError ? 'Model request failed' :
-          previousError.startsWith('TypeScript check failed') ? 'TypeScript check failed' :
-          previousError.startsWith('Runtime startup error') || previousError.includes('startup timed out') ? 'Startup check failed' :
-          'Build check failed';
-        this.record('error', label, previousError);
+        this.record('error', error instanceof GeminiRequestError ? 'Model request failed' :
+          error instanceof PatchRejectedError ? 'Section edit rejected' :
+          previousError.startsWith('TypeScript check failed') ? 'TypeScript check failed' : 'Build check failed', previousError);
         this.debug.update((value) => ({ ...value, validationError: previousError,
           diagnostics: [...value.diagnostics, previousError], elapsedMs: Math.round(performance.now() - this.startedAt) }));
         if (designFallback && designRepairPending) {
-          this.record('info', 'Keeping the working app', 'The optional design polish failed; the checked version is still available.');
+          this.record('info', 'Keeping the working app', 'The optional polish patch failed; the checked version is kept.');
           return this.completeArtifact(designFallback);
         }
-        if (error instanceof GeminiRequestError) {
-          serviceError = error;
-          break;
+        if (error instanceof GeminiRequestError) { serviceError = error; break; }
+        if (error instanceof PatchRejectedError) {
+          if (previousError.includes('More source context')) expandedContext = true;
+          else regenerate = true;
         }
       }
     }
@@ -518,12 +618,15 @@ export class AppBuilderService {
       elapsedMs: metrics.elapsedMs,
       promptTokens: metrics.promptTokens,
       outputTokens: metrics.outputTokens,
+      thinkingTokens: metrics.thinkingTokens,
+      cachedTokens: metrics.cachedTokens,
+      usageComplete: metrics.usageRequests === metrics.generationAttempts,
     };
     return artifact;
   }
 
   private formatCandidate(candidate: UnpackedPackage): string {
-    return `${PACKAGE_MARKERS.manifest}\n${JSON.stringify(candidate.manifest)}\n${PACKAGE_MARKERS.source}\n${candidate.source.slice(0, 20_000)}\n${PACKAGE_MARKERS.css}\n${candidate.css.slice(0, 4_000)}\n${PACKAGE_MARKERS.end}`;
+    return `${PACKAGE_MARKERS.manifest}\n${JSON.stringify(candidate.manifest)}\n${PACKAGE_MARKERS.source}\n${candidate.source}\n${PACKAGE_MARKERS.css}\n${candidate.css}\n${PACKAGE_MARKERS.end}`;
   }
 
   private validatePackage(value: UnpackedPackage): GeneratedPackage {

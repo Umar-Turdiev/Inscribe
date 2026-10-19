@@ -48,6 +48,15 @@ export interface GeminiTextRequest {
   maxOutputTokens?: number;
   responseMimeType?: string;
   responseSchema?: unknown;
+  onResponse?: (metadata: { usage: GeminiUsage | null; finishReason: string | null }) => void;
+}
+
+export interface GeminiUsage {
+  promptTokenCount?: number;
+  candidatesTokenCount?: number;
+  thoughtsTokenCount?: number;
+  cachedContentTokenCount?: number;
+  totalTokenCount?: number;
 }
 
 interface GeminiPart {
@@ -66,11 +75,7 @@ interface GeminiCandidate {
 
 interface GeminiGenerateResponse {
   candidates?: GeminiCandidate[];
-  usageMetadata?: {
-    promptTokenCount?: number;
-    candidatesTokenCount?: number;
-    totalTokenCount?: number;
-  };
+  usageMetadata?: GeminiUsage;
 }
 
 @Injectable({
@@ -134,6 +139,8 @@ export class GeminiService {
       map((response) => {
         this.lastUsage.set(response.usageMetadata ?? null);
         this.lastFinishReason.set(response.candidates?.[0]?.finishReason ?? null);
+        request.onResponse?.({ usage: response.usageMetadata ?? null,
+          finishReason: response.candidates?.[0]?.finishReason ?? null });
         const text =
           response.candidates?.[0]?.content?.parts
             ?.map((part) => part.text ?? '')

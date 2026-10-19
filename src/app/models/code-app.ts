@@ -36,6 +36,9 @@ export interface CodeAppArtifact {
     elapsedMs: number;
     promptTokens: number | null;
     outputTokens: number | null;
+    thinkingTokens?: number | null;
+    cachedTokens?: number | null;
+    usageComplete?: boolean;
   };
 }
 

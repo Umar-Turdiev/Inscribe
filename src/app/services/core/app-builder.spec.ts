@@ -1,7 +1,7 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { EMPTY, Observable, of, throwError } from 'rxjs';
 import { REFERENCE_MANIFEST, REFERENCE_SOURCE } from '../../testing/reference-code-app';
-import { AppBuilderService, PACKAGE_MARKERS, applyExactEdits, isVisualEditRequest, unpackGeneratedPackage } from './app-builder';
+import { AppBuilderService, PACKAGE_MARKERS, applyExactEdits, isVisualEditRequest, unpackGeneratedPackage, patchSourceContext } from './app-builder';
 import { GeminiRequestError, describeGeminiFailure } from './gemini';
 import { OperationCancelledError } from './cancellation';
 
@@ -104,7 +104,9 @@ describe('builder activity', () => {
 
   it('records each failed check and never installs a failed candidate', async () => {
     const { builder, gemini, registry, compiler } = setup();
-    gemini.generateText.mockReturnValue(of(packageText));
+    gemini.generateText.mockReturnValueOnce(of(packageText))
+      .mockReturnValueOnce(of(JSON.stringify({ source: [{ find: 'title="Records"', replace: 'title="Entries"' }], css: [] })))
+      .mockReturnValueOnce(of(JSON.stringify({ source: [{ find: 'title="Entries"', replace: 'title="New entries"' }], css: [] })));
     compiler.compile.mockRejectedValue(new Error('TypeScript check failed:\napp.tsx:4 Bad property.'));
 
     await expect(builder.buildFromContext()).rejects.toThrow('See the activity log');
@@ -113,6 +115,123 @@ describe('builder activity', () => {
     expect(builder.status().phase).toBe('error');
     expect(builder.events().filter((event) => event.label === 'TypeScript check failed')).toHaveLength(3);
     expect(builder.events().some((event) => event.label === 'Repair attempt 2 of 3')).toBe(true);
+  });
+
+  it('repairs a compiler failure with section edits instead of returning another whole app', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    gemini.generateText.mockReturnValueOnce(of(packageText))
+      .mockReturnValueOnce(of(JSON.stringify({ source: [{ find: 'title="Records"', replace: 'title="Entries"' }], css: [] })));
+    compiler.compile.mockRejectedValueOnce(new Error('TypeScript check failed:\napp.tsx:4 Bad property.'))
+      .mockResolvedValue({ javascript: 'checked code', digest: 'new digest', diagnostics: [] });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+
+    await builder.buildFromContext();
+
+    expect(gemini.generateText).toHaveBeenCalledTimes(2);
+    expect(gemini.generateText.mock.calls[1][0].responseMimeType).toBe('application/json');
+    expect(gemini.generateText.mock.calls[1][0].systemInstruction).not.toContain(PACKAGE_MARKERS.source);
+    expect(gemini.generateText.mock.calls[1][0].prompt).toContain('Bad property');
+    const saved = registry.createCodeApp.mock.calls[0][0];
+    expect(saved.source).toContain('title="Entries"');
+    expect(saved.manifest).toEqual(REFERENCE_MANIFEST);
+    expect(saved.css).toBe('');
+    expect(saved.buildMetrics.attempts).toBe(2);
+  });
+
+  it('uses a CSS-only polish patch and totals usage across both model responses', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    const original = JSON.stringify({ manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: '.button:hover{opacity:.8}' });
+    gemini.generateText.mockImplementationOnce((request: any) => {
+      request.onResponse({ usage: { promptTokenCount: 100, candidatesTokenCount: 200, thoughtsTokenCount: 20, cachedContentTokenCount: 80 }, finishReason: 'STOP' });
+      return of(original);
+    }).mockImplementationOnce((request: any) => {
+      request.onResponse({ usage: { promptTokenCount: 50, candidatesTokenCount: 30, thoughtsTokenCount: 0 }, finishReason: 'STOP' });
+      return of(JSON.stringify({ source: [], css: [{ find: ':hover', replace: ':active' }] }));
+    });
+    compiler.compile.mockResolvedValue({ javascript: 'original checked code', digest: 'digest', diagnostics: [] });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+
+    await builder.buildFromContext();
+
+    expect(compiler.compile).toHaveBeenCalledOnce();
+    const saved = registry.createCodeApp.mock.calls[0][0];
+    expect(saved.source).toBe(REFERENCE_SOURCE);
+    expect(saved.css).toBe('.button:active{opacity:.8}');
+    expect(saved.javascript).toBe('original checked code');
+    expect(saved.buildMetrics).toMatchObject({ attempts: 2, promptTokens: 150, outputTokens: 250,
+      thinkingTokens: 20, cachedTokens: 80, usageComplete: true });
+    expect(builder.debug().usageRequests).toBe(2);
+    expect(gemini.generateText.mock.calls[1][0].prompt).toContain('source MUST be []');
+  });
+
+  it('keeps the working app when a style-only polish tries to change its code or manifest', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    gemini.generateText.mockReturnValueOnce(of(JSON.stringify({ manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: '.button:hover{opacity:.8}' })))
+      .mockReturnValueOnce(of(JSON.stringify({ source: [{ find: 'title="Records"', replace: 'title="Changed"' }], css: [], manifest: { title: 'Changed' } })));
+    compiler.compile.mockResolvedValue({ javascript: 'original', digest: 'digest', diagnostics: [] });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+
+    await builder.buildFromContext();
+
+    expect(gemini.generateText).toHaveBeenCalledTimes(2);
+    expect(compiler.compile).toHaveBeenCalledOnce();
+    expect(registry.createCodeApp.mock.calls[0][0].source).toBe(REFERENCE_SOURCE);
+    expect(registry.createCodeApp.mock.calls[0][0].manifest).toEqual(REFERENCE_MANIFEST);
+    expect(builder.events().some((event) => event.label === 'Keeping the working app')).toBe(true);
+  });
+
+  it('falls back explicitly after an unsafe patch without partially applying it', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    gemini.generateText.mockReturnValueOnce(of(packageText))
+      .mockReturnValueOnce(of(JSON.stringify({ source: [{ find: 'title="Records"', replace: 'title="Changed"' }], css: [{ find: 'missing selector', replace: 'x' }] })))
+      .mockReturnValueOnce(of(packageText));
+    compiler.compile.mockRejectedValueOnce(new Error('TypeScript check failed:\napp.tsx:4 Bad property.'))
+      .mockResolvedValue({ javascript: 'fixed', digest: 'digest', diagnostics: [] });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+
+    await builder.buildFromContext();
+
+    expect(gemini.generateText).toHaveBeenCalledTimes(3);
+    expect(gemini.generateText.mock.calls[2][0].responseMimeType).toBe('text/plain');
+    expect(gemini.generateText.mock.calls[2][0].prompt).not.toContain('title="Changed"');
+    expect(registry.createCodeApp.mock.calls[0][0].source).toBe(REFERENCE_SOURCE);
+    expect(builder.events().some((event) => event.label === 'Full generation fallback')).toBe(true);
+  });
+
+  it('expands diagnostic context on request while keeping the repair as a patch', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    const source = Array.from({ length: 120 }, (_, i) => `// line ${i + 1}: ${'context '.repeat(9)}`).join('\n') + '\n' + REFERENCE_SOURCE;
+    expect(patchSourceContext(source, 'app.tsx:60 Bad property.')).not.toContain('function App');
+    gemini.generateText.mockReturnValueOnce(of(JSON.stringify({ manifest: REFERENCE_MANIFEST, source, css: '' })))
+      .mockReturnValueOnce(of('{"needsContext":true}'))
+      .mockReturnValueOnce(of(JSON.stringify({ source: [{ find: 'title="Records"', replace: 'title="Entries"' }], css: [] })));
+    compiler.compile.mockRejectedValueOnce(new Error('TypeScript check failed:\napp.tsx:60 Bad property.'))
+      .mockResolvedValue({ javascript: 'fixed', digest: 'digest', diagnostics: [] });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+
+    await builder.buildFromContext();
+
+    expect(gemini.generateText.mock.calls[1][0].prompt).toContain('Excerpt starting at original line');
+    expect(gemini.generateText.mock.calls[2][0].prompt).toContain('function App');
+    expect(gemini.generateText.mock.calls[2][0].responseMimeType).toBe('application/json');
+    expect(registry.createCodeApp.mock.calls[0][0].source).toContain('title="Entries"');
+    expect(builder.events().some((event) => event.label === 'Full generation fallback')).toBe(false);
+  });
+
+  it('counts usage for a style edit and resets unknown usage on the next run', async () => {
+    const { builder, gemini, registry } = setup();
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'app-existing', manifest: REFERENCE_MANIFEST,
+      source: REFERENCE_SOURCE, css: '.card{color:red}', javascript: 'old', digest: 'old', diagnostics: [] });
+    gemini.generateText.mockImplementationOnce((request: any) => {
+      request.onResponse({ usage: { promptTokenCount: 200, candidatesTokenCount: 10, thoughtsTokenCount: 5 }, finishReason: 'STOP' });
+      return of('.card{color:blue}');
+    }).mockReturnValueOnce(of('.card{color:green}'));
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+
+    await builder.updateCodeApp('app-existing', 'Change the color to blue');
+    expect(builder.debug()).toMatchObject({ generationAttempts: 1, promptTokens: 200, outputTokens: 15, usageRequests: 1 });
+    await builder.updateCodeApp('app-existing', 'Change the color to green');
+    expect(builder.debug()).toMatchObject({ generationAttempts: 1, promptTokens: null, outputTokens: null, usageRequests: 0 });
   });
 
   it('stops immediately on a model service failure and shows a safe cause', async () => {
@@ -147,6 +266,7 @@ describe('builder activity', () => {
   it('applies only unique exact replacements', () => {
     expect(applyExactEdits('one two three', [{ find: 'two', replace: 'four' }])).toBe('one four three');
     expect(() => applyExactEdits('one one', [{ find: 'one', replace: 'two' }])).toThrow('exactly one');
+    expect(() => applyExactEdits('aaaa', [{ find: 'aaa', replace: 'b' }])).toThrow('exactly one');
   });
 
   it('recognizes a retro redesign as styling and a new control as behavior', () => {
