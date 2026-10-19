@@ -1,4 +1,4 @@
-import { explicitChatSurface, groundedTargetReference, isTargetSelectionRequest, namedChatTarget } from './chat-target';
+import { chatStyleReference, explicitChatSurface, groundedTargetReference, isTargetSelectionRequest, namedChatTarget } from './chat-target';
 
 describe('current-message editing targets', () => {
   const apps = [{ id: 'water', title: 'Water Tally' }, { id: 'budget', title: 'Weekly Budget' },
@@ -42,5 +42,19 @@ describe('current-message editing targets', () => {
     expect(groundedTargetReference('this app', 'Make this app white')).toBe(false);
     expect(groundedTargetReference('the finance app', 'Make that white')).toBe(false);
     expect(groundedTargetReference('Water Tally widget', 'Make it like Water Tally widget')).toBe(false);
+  });
+  it('binds an unqualified comparison to this app’s paired widget without switching surfaces', () => {
+    const request = 'it doesnt match the style of the widget, i want it like the widget';
+    expect(explicitChatSurface(request)).toBeUndefined();
+    expect(chatStyleReference(request, 'budget', apps)).toEqual({ appId: 'budget', view: 'widget' });
+    expect(explicitChatSurface('Make this app match its widget')).toBe('app');
+    expect(explicitChatSurface('Use the widget style in the app')).toBe('app');
+    expect(explicitChatSurface('Match the widget to the app')).toBe('widget');
+    expect(chatStyleReference('Match the widget to the app', 'budget', apps)).toEqual({ appId: 'budget', view: 'app' });
+  });
+  it('uses another app as a style reference only when named in the current comparison', () => {
+    expect(namedChatTarget('Make Budget look like Coin Toss widget', apps)?.appId).toBe('budget');
+    expect(chatStyleReference('Make Budget look like Coin Toss widget', 'budget', apps)).toEqual({ appId: 'coin', view: 'widget' });
+    expect(chatStyleReference('Make Budget dark', 'budget', apps)).toBeNull();
   });
 });

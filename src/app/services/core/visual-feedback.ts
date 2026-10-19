@@ -2,10 +2,11 @@ import { RenderedUiSummary } from './generated-app-design';
 import { widgetStyles } from './widget-contract';
 
 export type AppSurface = 'app' | 'widget';
-export interface VisualFrame { view: AppSurface; summary: RenderedUiSummary }
+export interface VisualReference { appId: string; view: AppSurface }
+export interface VisualFrame { view: AppSurface; summary: RenderedUiSummary; purpose?: 'edit-target' | 'style-reference'; appId?: string; title?: string }
 
 export function visualReport(frames: VisualFrame[]): string {
-  return JSON.stringify(frames.map(({ view, summary }) => ({ view,
+  return JSON.stringify(frames.map(({ view, summary, purpose, appId, title }) => ({ view, purpose, appId, title,
     viewport: { width: summary.viewportWidth, height: summary.viewportHeight },
     content: { width: summary.documentWidth, height: summary.contentHeight },
     controls: summary.controls, headings: summary.headings, text: summary.text ?? [],

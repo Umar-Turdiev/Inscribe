@@ -176,11 +176,36 @@ describe('builder activity', () => {
     const source = REFERENCE_SOURCE + '\nfunction Widget(){return <span>46%</span>}';
     const css = '.app{color:white}\n/* INSCRIBE WIDGET STYLE START */\n.home-widget{color:lime}\n/* INSCRIBE WIDGET STYLE END */';
     registry.getCodeArtifact.mockResolvedValue({ appId: 'coin', manifest: REFERENCE_MANIFEST, source, css, javascript: 'saved', diagnostics: [], hasWidget: true });
-    gemini.generateText.mockReturnValue(of(JSON.stringify({ source: [], css: [{ find: '.app{color:white}', replace: '.app{color:lime}' }] })));
+    gemini.generateText.mockReturnValue(of('.app{color:lime}'));
     vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
     await builder.updateCodeApp('coin', 'Make the app text green like the widget', '', 'app');
-    expect(registry.installCodeVersion.mock.calls[0][1].css).toBe(css.replace('.app{color:white}', '.app{color:lime}'));
+    expect(registry.installCodeVersion.mock.calls[0][1].css).toContain('.app{color:lime}');
+    expect(registry.installCodeVersion.mock.calls[0][1].css).toContain('.home-widget{color:lime}');
     expect(gemini.generateText.mock.calls[0][0].prompt).toContain('Edit the full app only');
+  });
+
+  it('sends the same app’s widget screenshot and palette as a labeled style reference', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    const source = REFERENCE_SOURCE + '\nfunction Widget(){return <span>$177</span>}';
+    const css = '.app{color:white}\n/* INSCRIBE VISUAL EDIT START */\n.app{color:green}\n/* INSCRIBE VISUAL EDIT END */\n/* INSCRIBE WIDGET STYLE START */\n.home-widget{--widget-background:#dfff80;--widget-foreground:#172019}\n/* INSCRIBE WIDGET STYLE END */';
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'budget', versionId: 'old', manifest: { ...REFERENCE_MANIFEST, title: 'Weekly Budget' }, source, css, javascript: 'saved', diagnostics: [], hasWidget: true });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(rendered(32));
+    gemini.generateText.mockReturnValueOnce(of('.app{color:#dfff80;background:#111315;border-radius:24px}'))
+      .mockReturnValueOnce(of('{"status":"pass","reason":"The app now uses the widget accent and clean dark surfaces.","css":[]}'));
+    await builder.updateCodeApp('budget', 'Make this app dark and match the style of its widget. Preserve the full app functionality, layout and saved records.', '', 'app', { appId: 'budget', view: 'widget' });
+    const request = gemini.generateText.mock.calls[0][0];
+    expect(request.images).toHaveLength(2);
+    expect(request.prompt).toContain('READ-ONLY STYLE REFERENCE: Weekly Budget (budget), widget');
+    expect(request.prompt).toContain('"purpose":"style-reference"');
+    expect(request.prompt).toContain('--widget-background:#dfff80');
+    expect(request.systemInstruction).toContain('restyling an existing');
+    expect(gemini.generateText.mock.calls[1][0].images).toHaveLength(3);
+    expect(gemini.generateText.mock.calls[1][0].systemInstruction).not.toContain('This request is colors only');
+    expect(registry.installCodeVersion.mock.calls[0][1].source).toBe(source);
+    expect(registry.installCodeVersion.mock.calls[0][1].css).toContain('.home-widget{--widget-background:#dfff80;--widget-foreground:#172019}');
+    expect(registry.installCodeVersion.mock.calls[0][1].css).not.toContain('.app{color:green}');
+    expect(compiler.compile).not.toHaveBeenCalled();
+    expect(registry.getCodeArtifact).toHaveBeenCalledExactlyOnceWith('budget');
   });
 
   it('rejects widget styling changes during an app-only edit before saving', async () => {

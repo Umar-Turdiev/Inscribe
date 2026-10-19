@@ -1,5 +1,6 @@
 import { MicroAppRecord } from '../../models/micro-app';
 import { EditingSurface } from './mobile-ui';
+import { VisualReference } from './visual-feedback';
 
 export type ChatSurface = EditingSurface | 'both';
 export interface NamedChatTarget { appId: string; surface?: ChatSurface }
@@ -8,11 +9,33 @@ const normalize = (text: string) => text.normalize('NFKD').replace(/\p{M}/gu, ''
   .replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' ');
 const generic = new Set(['app', 'apps', 'widget', 'widgets', 'weekly', 'monthly', 'daily', 'tracker', 'tracking', 'log', 'manager', 'tally', 'arcade', 'game', 'tool', 'counter', 'space', 'timer']);
 
+/** Keep the source of a visual comparison separate from the surface being edited. */
+export function styleReferenceMention(text: string): { clause: string; phrase: string } | null {
+  const matchTo = text.match(/\bmatch\s+(?:(?:the|this|its)\s+)?(?:app|widget)\s+(to\s+([^,;.!?\n]+))/i);
+  if (matchTo) return { clause: matchTo[1], phrase: matchTo[2] };
+  const useStyle = text.match(/\b(?:use|copy|adopt|apply)\s+((?:[^,;.!?\n]{0,65}?\b(?:widget|app))(?:'s)?\s+(?:style|look|design|palette|colou?rs?|aesthetic))\b/i);
+  if (useStyle) return { clause: useStyle[0], phrase: useStyle[1] };
+  const comparison = text.match(/\b(?:like|similar to|inspired by|same (?:style|look|design|palette|colou?rs?) as|match(?:es|ing)?|(?:style|look|design|palette|colou?rs?|aesthetic) of)\s+([^,;.!?\n]+)/i);
+  return comparison ? { clause: comparison[0], phrase: comparison[1] } : null;
+}
+
+export function chatStyleReference(text: string, targetId: string, apps: ReadonlyArray<Pick<MicroAppRecord, 'id' | 'title'>>): VisualReference | null {
+  const mention = styleReferenceMention(text);
+  if (!mention) return null;
+  const named = namedChatTarget(mention.phrase, apps);
+  const view = /\bwidget\b/i.test(mention.phrase) ? 'widget' : /\bapp\b/i.test(mention.phrase) || named ? 'app' : null;
+  if (!view) return null;
+  // An unqualified paired surface belongs to the app being discussed, never the last app in history.
+  return { appId: named?.appId ?? targetId, view };
+}
+
 /** Exclude preservation and comparison clauses: "make Budget look like Coin Toss" targets Budget. */
 function primaryRequest(text: string): string {
   let request = text.split(/[.;]|\b(?:and|but|while)\b(?=\s+(?:keep|preserve|retain|leave|do not|don't|dont|without|no|make|edit|update|change|switch|open|select|choose|rename|show|add|remove|set|move)\b)|,(?=\s*(?:no|keep|preserve|retain|leave|do not|don't|dont|without)\b)/i)
     .filter(clause => !/^\s*(?:keep|preserve|retain|leave|do not|don't|dont|without)\b/i.test(clause) &&
       !/^\s*no\b.*\b(?:changes?|edits?|modifications?)\b/i.test(clause)).join('. ');
+  const reference = styleReferenceMention(request);
+  if (reference) request = request.replace(reference.clause, '');
   request = request.replace(/\b(?:like|similar to|inspired by|same as|same (?:style|look) as|instead of)\b[^,;.!?]*/gi, '')
     .replace(/\bnot\s+(?:the\s+)?[^,;.!?]*/gi, '');
   if (/\b(?:rename|name|title|call it)\b/i.test(request)) request = request.split(/\bto\b/i)[0];
@@ -22,8 +45,7 @@ function primaryRequest(text: string): string {
 
 export function explicitChatSurface(text: string): ChatSurface | undefined {
   const request = primaryRequest(text);
-  if (/\bboth\b.*\b(?:app|widget)\b|\bapp\s+and\s+(?:the\s+)?widget\b|\bwidget\s+and\s+(?:the\s+)?app\b/i.test(text) &&
-      !/\b(?:keep|preserve|leave)\b.*\b(?:app|widget)\b/i.test(text)) return 'both';
+  if (/\bboth\b.*\b(?:app|widget)\b|\bapp\s+and\s+(?:the\s+)?widget\b|\bwidget\s+and\s+(?:the\s+)?app\b/i.test(request)) return 'both';
   if (/\b(?:switch|change|move|go)\b.*\bto\s+(?:the\s+)?(?:full\s+)?app\b|\b(?:full|main)\s+app\b/i.test(request)) return 'app';
   if (/\bwidget\b/i.test(request)) return 'widget';
   if (/\bapp\b/i.test(request)) return 'app';
