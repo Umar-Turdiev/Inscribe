@@ -11,7 +11,7 @@ Most software asks people to adapt their work to a pre-built product. Inscribe r
 The long-term vision has four principles:
 
 - **Intent first.** Conversation is the entry point. The assistant identifies the user’s goal, entities, actions, fields, and useful presentation before a UI is created.
-- **Apps are generated but bounded.** The model creates a declarative UI specification rather than arbitrary code. A trusted runtime decides what can render and what can be mutated.
+- **Apps are generated but bounded.** New apps use React and TypeScript inside a sandboxed frame. Inscribe owns storage and validates every SDK request. Existing JSON apps still use the legacy runtime.
 - **Personal context is useful only when it is controlled.** A user’s files, preferences, history, and connected sources should inform answers and generated apps only when they are relevant, permitted, and inspectable.
 - **Everything remains editable.** A user can ask to revise an app in plain language. The model updates the app specification while preserving the parts that already work.
 
@@ -21,12 +21,13 @@ Inscribe is therefore both an application builder and a personal context layer. 
 
 The repository contains the client-side MVP of that system:
 
-- An Angular 21 single-page application with a lobby, chat sidebar, app dock, and micro-app routes.
+- An Angular 21 single-page application with a mobile-first home, assistant, and micro-app routes.
 - Gemini intake user intents and asks at most one essential follow-up question, produces a structured intent summary, and can trigger a build.
-- A constrained UI runtime that renders JSON layouts using `stack`, `card`, `label`, `textbox`, and `button` primitives.
-- A small state/action/derivation model for interactive generated apps, including dynamic lists, computed KPIs, and time-driven values.
-- Natural-language updates to an open micro-app: the edit agent receives the current layout and returns a complete revised layout when the requested change is supported.
-- Browser-local persistence for the app index, each generated layout, and each app’s mutable state.
+- A React/TypeScript code builder with manifest validation, local type checking, startup checks, bounded repairs, and versioned artifacts.
+- Build activity and checked previews on the app's normal route; the build continues while chat is closed and the browser page stays loaded.
+- A sandboxed `srcdoc` runtime with a per-instance SDK bridge and app-scoped IndexedDB records.
+- Natural-language updates for new code apps, retaining the previous working version if an update fails.
+- The previous JSON runtime and its state/action/derivation model remain available for existing apps.
 
 The current attachment flow accepts files and presents them as context in the interface. At present, the builder receives file names and detected file types—not extracted file contents, semantic search results, or a persistent knowledge base. The RAG design below describes the intended next layer, not a capability that is already implemented.
 
@@ -40,9 +41,11 @@ flowchart TD
   intake --> edit["App-edit request"]
   summary --> builder["App builder / edit agent"]
   edit --> builder
-  builder --> layout["Validated declarative UINode JSON"]
-  layout --> runtime["UI runtime + action/event loop"]
-  runtime --> storage["Local app layouts and mutable app state"]
+  builder --> artifact["Validated manifest + React/TypeScript artifact"]
+  artifact --> frame["Sandboxed local app frame"]
+  frame --> bridge["Validated Inscribe SDK bridge"]
+  bridge --> storage["Host-owned, app-scoped IndexedDB records"]
+  edit --> legacy["Legacy UINode editor for older apps"]
 ```
 
 ### Application shell
@@ -51,9 +54,12 @@ flowchart TD
 
 - `/` is the intent/lobby experience.
 - `/app/:id` hosts a saved micro-app.
-- `/runtime-lab` is a runtime test surface.
+- `/controls` opens a full-width gallery of the sixteen shared React components. Open it from Controls in the home heading. It has its own desktop layout, independent of the mobile shell bounds.
+- `/runtime-lab` tests the legacy runtime. `/code-runtime-lab` is available in development for code-app checks.
 
-The dock reads the app registry, opens an app, supports ordering, and removes apps. A micro-app record is intentionally lightweight—ID, title, and creation time—while the full layout is stored separately.
+The gallery renders through `codeAppDocument` using the actual `UI.*` components and shared styles in `src/app/services/core/code-app-frame.ts` and `code-app-controls.ts`. Refine those implementations to update both the gallery and generated apps. Showcase content and layout live in `src/app/components/controls-gallery/gallery-content.ts`. Gallery interactions are temporary and have no access to saved app records. The toolbar changes accent and preview width or resets the examples; each component's Code button reveals its usage snippet. The gallery includes buttons, inputs, textareas, dropdowns, pill sliders, checkboxes, radios, switches, tabs, progress bars, single-goal progress rings, bar/line/donut charts, and the four layout components. Controls expose keyboard, disabled, and validation states where applicable. Bar, line, and donut charts each have a visible preview and a direct navigation link, with no chart-type tabs. Charts resize with their container and provide keyboard inspection and a data table. Interface text is unselectable; form text, usage snippets, and data tables remain selectable. The vertical navigation on the left stores the selected component in the page URL, such as `/controls#slider`, and restores it after refresh. Clicks and browser history changes jump instantly without recreating the preview sandbox. The sticky toolbar uses a light backdrop blur with an opaque fallback. Controls use restrained color feedback and clear focus outlines, with reduced-motion support.
+
+The home reads the app registry, opens apps, supports ordering, and removes apps. Each record declares its runtime kind. Legacy layouts and new code artifacts are stored separately.
 
 ### Conversation and orchestration
 
@@ -64,13 +70,13 @@ The dock reads the app registry, opens an app, supports ordering, and removes ap
 3. a structured intent summary; or
 4. an update to the current app.
 
-The intake summary becomes a `ContextService` intent item. `AppBuilderService` uses the latest summary and available attachment metadata to prompt the builder model. It requests JSON only, strips accidental code fences, parses the result, validates every node against the runtime allowlist, normalizes bindings, and retries once on invalid output. It then creates a title, saves the layout, and navigates to the generated app.
+The intake summary becomes a `ContextService` intent item. `AppBuilderService` uses the latest summary and attachment names to request a structured code package. It validates the manifest, type-checks and compiles TSX locally, starts the app in a disposable sandbox, and may repair a failed candidate twice using diagnostics. Only a checked candidate becomes the active version. Attachment contents are not yet read.
 
-This separation matters: the conversational model helps understand the request; the builder model emits an executable—but tightly constrained—artifact; the runtime remains responsible for execution.
+The generated frame has no direct access to the parent DOM or host storage. Records flow through Inscribe's validated bridge. Startup checks do not yet automatically exercise every generated control; the builder is an early vertical slice, not a full self-testing platform.
 
-### Declarative UI runtime
+### Legacy declarative UI runtime
 
-Generated apps are `UINode` trees, not generated Angular or JavaScript source. The root may also declare `initialState` and ordered `derivations`.
+Earlier apps are `UINode` trees. New builds use the code runtime described above. A legacy root may also declare `initialState` and ordered `derivations`.
 
 ```text
 layout (read-only app definition) --> renderer
@@ -84,17 +90,20 @@ vars   (derived values)           --> bindings only
 
 Textbox events write to `state`. Button actions run a small command DSL (`set`, `append`, `removeAt`, `delete`, and `derive`); commands can be piped left-to-right. The runtime recomputes derivations after state changes and once per second so countdowns and other time-based values stay current. See [the runtime specification](/Users/ut/Repo/GitHub/Inscribe/docs/ui-runtime.md) for the complete contract and [the builder prompt](/Users/ut/Repo/GitHub/Inscribe/docs/ui-runtime-llm-prompt.md) for the generation constraints.
 
-The important safety property is that a model cannot invent a new widget, execute arbitrary JavaScript, add arbitrary CSS, or access data through the UI JSON. Unsupported output is rejected rather than interpreted.
+The legacy JSON runtime rejects unsupported nodes. New generated code runs in an opaque-origin sandbox with host-owned SDK checks; the iframe is not a guaranteed CPU quota or a complete security boundary for sensitive data.
 
 ### Persistence
 
-The MVP uses `localStorage` through `UiRuntimeStorageService`:
+Legacy apps use `localStorage` through `UiRuntimeStorageService`:
 
 - `Inscribe.micro-apps.index` stores the app registry.
 - `Inscribe.ui-runtime.<runtimeId>.layout` stores each layout.
 - `Inscribe.ui-runtime.<runtimeId>.state` stores each app’s mutable data.
 
-This makes the prototype simple and private to one browser profile, but it is not multi-device sync, a durable server-side store, or a knowledge base. Production persistence should replace this port without changing the runtime’s public model.
+New code apps keep versioned artifacts and app-scoped records in IndexedDB. The lightweight app index remains in `localStorage`. Neither storage path provides multi-device sync or a durable server-side backup yet.
+
+See [the micro-app platform plan](docs/micro-app-platform-plan.md) for the implemented slice, open security questions, and phased roadmap.
+See [generated-app design rules](docs/generated-app-design.md) for the builder's visual direction, shared UI kit, and limited design checks.
 
 ## Personal context and knowledge base
 
@@ -139,18 +148,25 @@ The current runtime’s `fetch` action is intentionally a placeholder. A product
 
 ## Development
 
-Install dependencies and run the development server:
+Install dependencies and run the development server. For a fresh checkout,
+copy `src/environments/environment.example.ts` to
+`src/environments/environment.ts` and set your own Gemini API key and models.
+The local `environment.ts` file is ignored by Git.
 
 ```bash
 npm install
 npm start
 ```
 
-Open `http://localhost:4200/`. Other useful commands:
+Open `http://localhost:4201/`. Other useful commands:
 
 ```bash
 npm run build
 npm test
 ```
+
+`npm start` and `npm run build` generate the pinned React runtime and browser TypeScript compiler in ignored `public/micro-app-toolchain/`. The compiler loads only during new code-app builds. New app records stay in this browser's IndexedDB; use `/code-runtime-lab` in development to install a disposable reference app for manual create/edit/delete checks.
+
+Build progress and checked previews appear in the app's normal `/app/:id` screen. Closing the chat does not stop a build as long as the browser page stays open. During an update, the saved version remains available until a checked candidate is ready; preview interactions use temporary copies of the app's records. After a successful save, the screen switches to the installed version and its real data. Visual redesign requests use bounded CSS overrides and preserve the app code and records; other edits try exact code replacements before a full regeneration. Reloading or closing the browser page still interrupts an in-progress build.
 
 Gemini configuration is read from `src/environments/environment.ts`. Keep API keys out of committed source for any shared or production deployment; use a backend proxy or secure environment configuration instead.

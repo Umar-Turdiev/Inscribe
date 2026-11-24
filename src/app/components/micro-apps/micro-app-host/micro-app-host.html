@@ -1,9 +1,39 @@
 <section class="host">
-  @if (layout()) {
-    <p class="title">{{ appTitle() }}</p>
-    <app-ui-runtime-shell [layout]="layout()!" [runtimeId]="runtimeId()" />
+  <header class="app-heading pinned-top-fade">
+    <h1>{{ layout() || runtimeKind() === 'react-v1' ? appTitle() : 'App not found' }}</h1>
+  </header>
+
+  @if (runtimeKind() === 'react-v1') {
+    @if (isPending()) {
+      <div class="live-status" role="status" aria-live="polite">
+        <span class="live-pulse" aria-hidden="true"></span>
+        <span>{{ builder.status().phase === 'error' ? 'Update stopped' : previewing() ? 'Live update' : 'Building in your app' }}</span>
+        <small>{{ builder.status().message }}</small>
+      </div>
+    }
+    @if (showFrame()) {
+      @if (previewing()) { <p class="preview-note">Checked update · changes you make here are temporary until it finishes</p> }
+      <div class="code-app-content" #frameMount></div>
+      @if (frameStatus() === 'loading') { <p class="frame-message">Opening app...</p> }
+    } @else if (isPending()) {
+      <div class="waiting-app">
+        @if (builder.status().phase === 'error') {
+          <p>The app could not be finished. Open Inscribe for the activity log.</p>
+        } @else {
+          <span class="waiting-orbit" aria-hidden="true"></span>
+          <p>Your app will appear here as soon as the first version passes its checks.</p>
+        }
+      </div>
+    }
+    @if (frameStatus() === 'error') { <p class="frame-message" role="alert">{{ frameError() }}</p> }
+  } @else if (layout()) {
+    <div class="app-content">
+      <app-ui-runtime-shell [layout]="layout()!" [runtimeId]="runtimeId()" />
+    </div>
   } @else {
-    <p class="title">App Not Found</p>
-    <p class="body">This app has no saved layout yet. Build one from the lobby.</p>
+    <div class="missing-app">
+      <p>This app has no saved layout yet.</p>
+      <button type="button" (click)="goHome()">Back to widgets</button>
+    </div>
   }
 </section>

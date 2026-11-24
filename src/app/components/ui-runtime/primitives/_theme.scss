@@ -12,7 +12,7 @@
     --tone-300: var(--ui-orange-300);
     --tone-500: var(--ui-orange-500);
     --tone-700: var(--ui-orange-700);
-    --tone-900: #5e3006;
+    --tone-900: #fff1eb;
   }
 
   .tone-blue {
@@ -20,7 +20,7 @@
     --tone-300: var(--ui-blue-300);
     --tone-500: var(--ui-blue-500);
     --tone-700: var(--ui-blue-700);
-    --tone-900: #173766;
+    --tone-900: #edf3ff;
   }
 
   .tone-teal {
@@ -28,7 +28,7 @@
     --tone-300: var(--ui-teal-300);
     --tone-500: var(--ui-teal-500);
     --tone-700: var(--ui-teal-700);
-    --tone-900: #134e46;
+    --tone-900: #e8fbfa;
   }
 
   .tone-violet {
@@ -36,7 +36,7 @@
     --tone-300: var(--ui-violet-300);
     --tone-500: var(--ui-violet-500);
     --tone-700: var(--ui-violet-700);
-    --tone-900: #372a70;
+    --tone-900: #f2ecff;
   }
 
   .tone-rose {
@@ -44,17 +44,17 @@
     --tone-300: var(--ui-rose-300);
     --tone-500: var(--ui-rose-500);
     --tone-700: var(--ui-rose-700);
-    --tone-900: #6c1f42;
+    --tone-900: #fff0f6;
   }
 }
 
 @mixin card-fill-classes {
   .fill-solid {
-    --fill-bg: color-mix(in srgb, var(--tone-100) 60%, white);
+    --fill-bg: color-mix(in srgb, var(--tone-100) 75%, #191a22);
   }
 
   .fill-soft {
-    --fill-bg: color-mix(in srgb, var(--tone-100) 35%, white);
+    --fill-bg: color-mix(in srgb, var(--tone-100) 38%, #191a22);
   }
 }
 
@@ -64,16 +64,16 @@
   }
 
   .fill-soft {
-    --fill-bg: color-mix(in srgb, var(--tone-500) 16%, white);
+    --fill-bg: color-mix(in srgb, var(--tone-500) 18%, #242530);
   }
 }
 
 @mixin input-fill-classes {
   .fill-solid {
-    --fill-bg: #fff;
+    --fill-bg: #292b35;
   }
 
   .fill-soft {
-    --fill-bg: color-mix(in srgb, var(--tone-300) 10%, white);
+    --fill-bg: color-mix(in srgb, var(--tone-300) 13%, #242630);
   }
 }

@@ -10,28 +10,81 @@
         <p>{{ message.text }}</p>
       </article>
     }
+    @if (!buildLogVisible() && pendingPhase(); as phase) {
+      <article class="msg assistant pending" role="status" aria-live="polite">
+        <app-thinking-orb [state]="orbStateFor(phase)" />
+        <span>{{ pendingLabelFor(phase) }}</span>
+      </article>
+    }
+    @if (buildLogVisible()) {
+      <section class="build-progress" aria-label="App build progress">
+        <div class="build-status-row">
+          <div class="build-status" role="status" aria-live="polite">
+            @if (buildStatus().phase === 'building') {
+              <app-thinking-orb state="solving" />
+            }
+            <span>{{ buildLabel() }}</span>
+          </div>
+          <button type="button" class="build-toggle" [attr.aria-expanded]="buildDetailsOpen()" aria-controls="chat-build-activity" [attr.aria-label]="buildDetailsOpen() ? 'Hide build activity' : 'Show build activity'" (click)="toggleBuildDetails()">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 10 4 4 4-4" /></svg>
+          </button>
+        </div>
+        @if (buildDetailsOpen()) {
+          <app-build-activity id="chat-build-activity" />
+        }
+      </section>
+    }
   </section>
 
   <section class="composer">
-    <div class="input-wrap">
+    <div class="input-wrap" [class.is-sending]="isWorking()">
+      <span class="composer-pulse" [appMonoPulse]="isWorking()" [pulseVisible]="assistantOpen()" aria-hidden="true"><span data-beam-bloom></span></span>
       <textarea
+        #composerInput
+        cdkTextareaAutosize
+        [cdkAutosizeMinRows]="2"
+        [cdkAutosizeMaxRows]="6"
+        aria-label="Message Inscribe"
         [value]="draft()"
         (input)="onDraftInput($event)"
         (keydown)="onComposerKeydown($event)"
-        [disabled]="isSending()"
-        placeholder="Describe what you want to build..."
+        [disabled]="isWorking()"
+        [placeholder]="composerPlaceholder()"
+        (focus)="closeModeMenu()"
       ></textarea>
-      <button type="button" class="send-btn" (click)="send()" [disabled]="isSending()">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path
-            d="M3.4 11.2L19.6 4.1c.9-.4 1.8.5 1.4 1.4l-7.1 16.2c-.4 1-1.8.9-2.1-.1l-1.6-5-5-1.6c-1.1-.3-1.1-1.8 0-2.2l5-1.6 1.6-5c.3-1 1.7-1.1 2.1-.1l1.2 2.8-9.5 4.1z"
-          />
-        </svg>
-      </button>
+      <div class="composer-actions">
+        <input #attachmentInput type="file" multiple (change)="onFilePicked($event)" />
+        <button type="button" class="composer-action mode-trigger" aria-label="Choose app or add file" [attr.aria-expanded]="modeMenuOpen()" [disabled]="isWorking()" (click)="toggleModeMenu()">
+          <span aria-hidden="true">@</span>
+        </button>
+        @if (editingContextLabel(); as label) { <button type="button" class="composer-context" [attr.aria-label]="'Change editing target: ' + label" [attr.aria-expanded]="modeMenuOpen()" [disabled]="isWorking()" (click)="toggleModeMenu()">{{ label }}</button> }
+        <button type="button" class="composer-action send-btn" [class.stop-btn]="isWorking()" [attr.aria-label]="isWorking() ? 'Stop response' : 'Send message'" (click)="isWorking() ? stop() : send()" [disabled]="isWorking() ? isSaving() : !draft().trim()">
+          @if (isWorking()) {
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none" /></svg>
+          } @else {
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 18V6m0 0-5 5m5-5 5 5" /></svg>
+          }
+        </button>
+      </div>
+      @if (modeMenuOpen()) {
+        <div class="mode-menu" role="group" aria-label="Choose app or add file" (keydown.escape)="closeModeMenu($event)">
+          <button type="button" class="file-option" (click)="chooseFiles(attachmentInput)" [disabled]="isWorking()">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 12 5-5a3 3 0 0 1 4 4l-7 7a5 5 0 0 1-7-7l8-8" /></svg>
+            <strong>Add file</strong>
+          </button>
+          @for (app of targetApps(); track app.id) {
+            <div class="app-option" [attr.aria-label]="app.title + ' editing target'">
+              <button type="button" class="app-target" [class.selected]="targetIsSelected(app.id, 'app')" [attr.aria-pressed]="targetIsSelected(app.id, 'app')" [attr.aria-label]="'Edit ' + app.title + ' app'" [disabled]="isWorking()" (click)="selectAppTarget(app.id, 'app')">
+                <strong>{{ app.title }}</strong><small>App</small>
+              </button>
+              <button type="button" class="widget-target" [class.selected]="targetIsSelected(app.id, 'widget')" [attr.aria-pressed]="targetIsSelected(app.id, 'widget')" [attr.aria-label]="'Edit ' + app.title + ' widget'" [disabled]="isWorking() || app.runtimeKind !== 'react-v1'" (click)="selectAppTarget(app.id, 'widget')">Widget</button>
+            </div>
+          } @empty {
+            <p class="no-apps">Your apps will appear here.</p>
+          }
+        </div>
+      }
     </div>
-    @if (isSending()) {
-      <p class="activity">{{ activity() || 'Thinking...' }}</p>
-    }
     @if (error()) {
       <p class="error">{{ error() }}</p>
     }

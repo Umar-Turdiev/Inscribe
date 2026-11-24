@@ -32,21 +32,14 @@ export class Orb {
   protected readonly buildDebugText = computed(() => {
     const debug = this.buildDebug();
     const chunks: string[] = [];
-    if (debug.rawResponse) {
-      chunks.push(`RAW RESPONSE:\n${debug.rawResponse}`);
-    }
-    if (debug.cleanedJson) {
-      chunks.push(`CLEANED JSON:\n${debug.cleanedJson}`);
-    }
-    if (debug.parsedLayout !== null) {
-      chunks.push(`PARSED LAYOUT:\n${JSON.stringify(debug.parsedLayout, null, 2)}`);
-    }
+    if (debug.generationAttempts) chunks.push(`Generation attempts: ${debug.generationAttempts}`);
+    if (debug.elapsedMs) chunks.push(`Elapsed: ${debug.elapsedMs} ms`);
+    if (debug.promptTokens !== null) chunks.push(`Prompt tokens: ${debug.promptTokens}`);
+    if (debug.outputTokens !== null) chunks.push(`Output tokens: ${debug.outputTokens}`);
     if (debug.validationError) {
       chunks.push(`VALIDATION ERROR:\n${debug.validationError}`);
     }
-    if (debug.invalidNode) {
-      chunks.push(`INVALID NODE:\n${JSON.stringify(debug.invalidNode, null, 2)}`);
-    }
+    if (debug.diagnostics.length) chunks.push(`DIAGNOSTICS:\n${debug.diagnostics.join('\n')}`);
     return chunks.join('\n\n');
   });
   protected readonly bubbles = computed<OrbBubble[]>(() => {

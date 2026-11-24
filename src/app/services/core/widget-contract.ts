@@ -1,0 +1,101 @@
+import { RenderedUiSummary } from './generated-app-design';
+
+export function isWidgetOnlyRequest(request: string): boolean {
+  if (/\bboth\b|\bapp\s+and\s+(?:its\s+|the\s+)?widget\b|\bwidget\s+and\s+(?:the\s+|its\s+)?app\b/i.test(request)) return false;
+  const targets = request.split(/[.;]|\b(?:and|but|while)\b/i).flatMap((clause) => {
+    if (/^\s*(?:keep|preserve|retain|leave|do not|don't|dont|without)\b/i.test(clause)) return [];
+    const action = clause.match(/\b(?:add|create|build|design|redesign|restyle|fix|edit|update|change|improve|make|turn)\b([\s\S]*)/i);
+    const target = action?.[1].match(/\b(widgets?|app)\b/i)?.[1].toLowerCase();
+    return target ? [target] : [];
+  });
+  return targets.some((target) => target.startsWith('widget')) && !targets.includes('app');
+}
+
+/** A size/color/position edit can retain the widget's component and record calculations. */
+export function isWidgetStyleRequest(request: string): boolean {
+  const active = request.split(/[.;]|\b(?:and|but|while)\b/i)
+    .filter((clause) => !/^\s*(?:keep|preserve|retain|leave|do not|don't|dont|without)\b/i.test(clause)).join('. ');
+  if (/\b(?:calculate|formula|schema|collection|save|store|track|implement)\b|\b(?:show|use|change|switch|display)\b[^.;]{0,45}\b(?:longest|current|best)[ -]+streak\b|\b(?:add|remove|create)\s+(?:(?:a|the|new)\s+)?(?:button|field|input|metric|feature|interaction)\b/i.test(active)) return false;
+  return /\b(?:bigger|larger|smaller|font|typography|colou?r|background|contrast|spacing|padding|margin|alignment|position|move|reposition|resize|rounded|radius|uppercase|lowercase)\b|\b\d+(?:\.\d+)?(?:px|rem|em)\b|\b(?:sentence|title)\s+case\b/i.test(active);
+}
+
+/** Full-app global selectors and theme overrides must not leak into the home card. */
+export function widgetStyles(css: string): string {
+  const sheet = new CSSStyleSheet();
+  try { sheet.insertRule(`@media all { ${css} }`, 0); } catch { return ''; }
+  const collect = (rules: CSSRuleList): string => Array.from(rules).map((rule) => {
+    if (rule.type === 1) {
+      const style = rule as CSSStyleRule;
+      return style.selectorText.split(',').every((selector) => /^\s*\.home-widget(?=$|[\s.#[:>])/.test(selector) && !/[+~]/.test(selector)) ? rule.cssText : '';
+    }
+    if (rule.type === 7) return (rule as CSSKeyframesRule).name.startsWith('widget-') ? rule.cssText : '';
+    if ('cssRules' in rule) {
+      const nested = collect((rule as CSSGroupingRule).cssRules);
+      return nested ? rule.cssText.slice(0, rule.cssText.indexOf('{')) + '{' + nested + '}' : '';
+    }
+    return '';
+  }).filter(Boolean).join('\n');
+  return collect(sheet.cssRules);
+}
+
+export function widgetAppearance(css: string): { background: string; foreground: string } {
+  const appearance = { background: '#1c1e20', foreground: '#f6f6f4' };
+  const sheet = new CSSStyleSheet();
+  try { sheet.insertRule(`@media all { ${widgetStyles(css)} }`, 0); } catch { return appearance; }
+  const visit = (rules: CSSRuleList): void => {
+    for (const rule of Array.from(rules)) {
+      if (rule.type === 1 && (rule as CSSStyleRule).selectorText.trim() === '.home-widget') {
+        const style = (rule as CSSStyleRule).style;
+        for (const [key, variable] of [['background', '--widget-background'], ['foreground', '--widget-foreground']] as const) {
+          const value = style.getPropertyValue(variable).trim();
+          if (/^(?:#[\da-f]{3,8}|(?:rgb|hsl)a?\([\d\s.,%/]+\)|black|white)$/i.test(value)) appearance[key] = value;
+        }
+      } else if ('cssRules' in rule && rule.type !== 7) visit((rule as CSSGroupingRule).cssRules);
+    }
+  };
+  visit(sheet.cssRules);
+  return appearance;
+}
+
+export function validateWidgetCss(css: string): void {
+  if (!css.trim()) return;
+  if (css.length > 4_000 || /@import\b|url\s*\(/i.test(css)) throw new Error('Keep widget CSS under 4,000 characters without external assets.');
+  const sheet = new CSSStyleSheet();
+  sheet.insertRule(`@media all { ${css} }`, 0);
+  const visit = (rules: CSSRuleList): void => {
+    for (const rule of Array.from(rules)) {
+      if (rule.type === 1) {
+        if (!(rule as CSSStyleRule).selectorText.split(',').every((selector) => /^\s*\.home-widget(?=$|[\s.#[:>])/.test(selector) && !/[+~]/.test(selector))) {
+          throw new Error(`Widget CSS selector "${(rule as CSSStyleRule).selectorText.slice(0, 160)}" is outside .home-widget. Prefix every selector, including each comma-separated selector, with .home-widget; do not include full-app selectors, :root, html or body.`);
+        }
+      } else if (rule.type === 7) {
+        if (!(rule as CSSKeyframesRule).name.startsWith('widget-')) throw new Error('Prefix widget keyframe names with widget-.');
+      } else if ('cssRules' in rule) visit((rule as CSSGroupingRule).cssRules);
+      else throw new Error('Unsupported widget CSS rule.');
+    }
+  };
+  visit(sheet.cssRules);
+}
+
+export function validateWidgetSummary(summary: RenderedUiSummary): void {
+  if (summary.documentWidth > summary.viewportWidth + 2 ||
+      (summary.contentHeight ?? 0) > (summary.viewportHeight ?? Infinity) + 2) {
+    throw new Error('The home widget overflows its safe area. Simplify Widget content and scoped CSS to fit 128px wide by 150px high without scrolling; preserve the full app.');
+  }
+  if (summary.controls.some((control) => control.height < 44 || control.width < 44)) {
+    throw new Error('Widget controls need at least 44px touch targets. Adjust only Widget and its scoped CSS.');
+  }
+}
+
+/** Shared by initial generation and targeted edits; the same source owns both views. */
+export const WIDGET_CONTRACT = `Home widgets:
+Define an additional top-level function Widget() in the same TSX file. The host mounts it separately from App().
+The host renders a compact title and a plain open chevron. Your widget content has about 128–190px width and 150–190px height inside a clipped safe area. Design responsively for the smallest size. Do not set a fixed page width/height, use viewport positioning, or make the widget scroll. Keep summaries compact and controls at least 44px tall. Do not duplicate the app title or add nested cards, decorative borders, fake data or record counts as the main summary.
+Widget has the same React, UI, and SDK globals and exactly the same saved records as App. sdk.view is 'widget' or 'app'; sdk.openApp() opens only this app. No network, browser storage, parent access or additional permissions.
+Load the actual app collections with sdk.list. Show a useful current metric, progress or next action; calculate periods and defaults exactly as the app does. Subscribe with React.useEffect(() => sdk.onRecordsChanged(reload), []) to refresh after changes. Handle loading, empty states and storage failures. Clean up subscriptions. Share pure helpers when useful, but never mount App inside Widget.
+Preserve meaningful precision: money must retain cents when present, never silently Math.round() expense or remaining totals. Fit longer values responsively. Show storage failures visibly and retain entered values on failure; never silently swallow SDK errors or invent a zero total when loading fails.
+Include one quick action only when it genuinely helps (log water, toggle a task, start a timer). Use the same record IDs, field semantics and validation as the app, disable repeat writes while busy, and reload after saving. Keep forms short; open the full app for longer flows. If there is no useful quick action, provide a read-only summary. Tapping its background automatically opens the full app. Buttons/fields stay interactive without navigating; use sdk.openApp() for explicit open actions. Mark any custom interactive region data-widget-interactive.
+Buttons follow Inscribe's shared shape language: text actions are fully rounded pills (border-radius:999px); icon-only actions are circles with equal width and height, at least 44px. Prefer UI.Button. Keep press, focus, busy and disabled feedback. Do not generate rectangular or slightly rounded action buttons.
+Scope widget CSS under .home-widget (put className="home-widget" on its root). Prefix EVERY comma-separated selector, e.g. .home-widget .rank, .home-widget .score. Never include :root, html, body or full-app selectors in widget CSS. Only .home-widget CSS and widget- prefixed keyframes are loaded in widget mode; full-app styles and light-theme overrides are excluded. Set --widget-background and --widget-foreground to hex colors on the exact .home-widget rule; the host uses these for the whole card and title. Set color:var(--widget-foreground) on the widget root. Pick any legible palette appropriate to the task; you are not limited to the manifest tone. Do not paint another nested card background inside the safe area.
+Art direction, based on the user's widget references: bold editorial numbers, calm rounded silhouettes, flat intentional surfaces, precise compact labels and one genuinely useful data graphic. Use charcoal, warm white, acid lime, pale pink or ice blue when they fit; choose contrast deliberately. Avoid dusty purple/teal fills, generic gradient dashboards, washed-out secondary text, tiny all-caps labels, repeated stock progress bars, thick arrows inside circles and rows of equally loud buttons. Give the main metric visual weight, units quieter, and the action its own clean 44px target. There is no fixed internal template or font-size ceiling. The user's explicit layout, font and size instructions take priority over these defaults. If asked to make a metric much bigger, visibly increase its rendered size, update any clamp()/media rules that were limiting it, and rebalance surrounding space instead of shrinking it back to the old size. Check the actual narrow iframe width; vw is relative to the widget frame, not the phone. A water widget can use eight purposeful cup segments or a small ring; a budget can show a large remaining amount and a compact proportional spending graphic. Charts must use actual data, never decoration posing as data. Start with the app's job and compose the widget around it; do not squeeze a miniature full app into a card.
+When adding or editing only a widget, preserve App(), its helpers, existing CSS, record schema and all saved data. Insert Widget near an existing unique source anchor. Use exact section replacements; never regenerate the full app.`;

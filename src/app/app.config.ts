@@ -8,6 +8,12 @@ export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
     provideHttpClient(),
-    provideRouter(routes, withViewTransitions()),
+    provideRouter(routes, withViewTransitions({
+      onViewTransitionCreated: ({ transition, from, to }) => {
+        if (from.firstChild?.routeConfig?.path === 'controls' && to.firstChild?.routeConfig?.path === 'controls') {
+          transition.skipTransition();
+        }
+      },
+    })),
   ],
 };

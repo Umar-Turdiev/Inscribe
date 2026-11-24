@@ -1,0 +1,247 @@
+/* Libraries.dev Border Beam (MIT): exact pulse-inner / mono / dark preset. See README.md. */
+
+@property --bw1-inscribe-composer {
+  syntax: "<number>";
+  initial-value: 1;
+  inherits: true;
+}
+
+@property --bh1-inscribe-composer {
+  syntax: "<number>";
+  initial-value: 1;
+  inherits: true;
+}
+
+@property --bw2-inscribe-composer {
+  syntax: "<number>";
+  initial-value: 1;
+  inherits: true;
+}
+
+@property --bh2-inscribe-composer {
+  syntax: "<number>";
+  initial-value: 1;
+  inherits: true;
+}
+
+@property --bw3-inscribe-composer {
+  syntax: "<number>";
+  initial-value: 1;
+  inherits: true;
+}
+
+@property --bh3-inscribe-composer {
+  syntax: "<number>";
+  initial-value: 1;
+  inherits: true;
+}
+
+@property --bgh-inscribe-composer {
+  syntax: "<number>";
+  initial-value: 1;
+  inherits: true;
+}
+
+@property --bop-tl-inscribe-composer {
+  syntax: "<number>";
+  initial-value: 1;
+  inherits: true;
+}
+
+@property --bop-tr-inscribe-composer {
+  syntax: "<number>";
+  initial-value: 1;
+  inherits: true;
+}
+
+@property --bop-bl-inscribe-composer {
+  syntax: "<number>";
+  initial-value: 1;
+  inherits: true;
+}
+
+@property --bop-br-inscribe-composer {
+  syntax: "<number>";
+  initial-value: 1;
+  inherits: true;
+}
+
+@property --bx1-inscribe-composer {
+  syntax: "<length>";
+  initial-value: 0px;
+  inherits: true;
+}
+
+@property --by1-inscribe-composer {
+  syntax: "<length>";
+  initial-value: 0px;
+  inherits: true;
+}
+
+@property --bx2-inscribe-composer {
+  syntax: "<length>";
+  initial-value: 0px;
+  inherits: true;
+}
+
+@property --by2-inscribe-composer {
+  syntax: "<length>";
+  initial-value: 0px;
+  inherits: true;
+}
+
+@property --bx3-inscribe-composer {
+  syntax: "<length>";
+  initial-value: 0px;
+  inherits: true;
+}
+
+@property --by3-inscribe-composer {
+  syntax: "<length>";
+  initial-value: 0px;
+  inherits: true;
+}
+
+@property --beam-opacity-inscribe-composer {
+  syntax: "<number>";
+  initial-value: 0;
+  inherits: true;
+}
+
+@property --beam-hue-inscribe-composer {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: true;
+}
+
+[data-beam="inscribe-composer"] {
+  position: relative;
+  border-radius: 32px;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+[data-beam="inscribe-composer"][data-active] {
+  animation: beam-fade-in-inscribe-composer 0.6s ease forwards;
+}
+
+[data-beam="inscribe-composer"][data-fading] {
+  animation: beam-fade-out-inscribe-composer 0.5s ease forwards;
+}
+
+[data-beam="inscribe-composer"][data-active]::after,
+[data-beam="inscribe-composer"][data-fading]::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 32px;
+  padding: 1px;
+  clip-path: inset(0 round 32px);
+  background: radial-gradient(ellipse calc(70px * var(--bw1-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(40px * var(--bh1-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(33% + var(--bx1-inscribe-composer)) calc(-7.4% + var(--by1-inscribe-composer)), rgba(180, 180, 180, var(--bop-tl-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(60px * var(--bw2-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(35px * var(--bh2-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(12% + var(--bx2-inscribe-composer)) calc(-5% + var(--by2-inscribe-composer)), rgba(140, 140, 140, var(--bop-tl-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(40px * var(--bw3-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(70px * var(--bh3-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(2.1% + var(--bx3-inscribe-composer)) calc(68.3% + var(--by3-inscribe-composer)), rgba(160, 160, 160, var(--bop-bl-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(20px * var(--bw1-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(35px * var(--bh1-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(2.1% + var(--bx1-inscribe-composer)) calc(68.3% + var(--by1-inscribe-composer)), rgba(130, 130, 130, var(--bop-bl-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(180px * var(--bw2-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(32px * var(--bh2-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(74.4% + var(--bx2-inscribe-composer)) calc(100% + var(--by2-inscribe-composer)), rgba(170, 170, 170, var(--bop-br-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(85px * var(--bw3-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(26px * var(--bh3-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(55% + var(--bx3-inscribe-composer)) calc(100% + var(--by3-inscribe-composer)), rgba(150, 150, 150, var(--bop-br-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(74px * var(--bw1-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(32px * var(--bh1-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(93.9% + var(--bx1-inscribe-composer)) calc(0% + var(--by1-inscribe-composer)), rgba(190, 190, 190, var(--bop-tr-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(26px * var(--bw2-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(42px * var(--bh2-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(100% + var(--bx2-inscribe-composer)) calc(27.1% + var(--by2-inscribe-composer)), rgba(145, 145, 145, var(--bop-tr-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(52px * var(--bw3-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(48px * var(--bh3-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(100% + var(--bx3-inscribe-composer)) calc(27.1% + var(--by3-inscribe-composer)), rgba(165, 165, 165, var(--bop-tr-inscribe-composer)), transparent);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  pointer-events: none;
+  z-index: 2;
+  will-change: opacity, filter;
+  opacity: calc(var(--beam-opacity-inscribe-composer) * 0.77 * var(--beam-stroke-opacity, 1) * var(--beam-strength, 1));
+  filter: brightness(0.75) saturate(1.20);
+}
+
+[data-beam="inscribe-composer"][data-active]::before,
+[data-beam="inscribe-composer"][data-fading]::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 32px;
+  clip-path: inset(0 round 32px);
+  background: radial-gradient(ellipse calc(65px * var(--bw1-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(35px * var(--bh1-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(33% + var(--bx1-inscribe-composer)) calc(-7.4% + var(--by1-inscribe-composer)), rgba(180, 180, 180, var(--bop-tl-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(55px * var(--bw2-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(30px * var(--bh2-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(12% + var(--bx2-inscribe-composer)) calc(-5% + var(--by2-inscribe-composer)), rgba(140, 140, 140, var(--bop-tl-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(35px * var(--bw3-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(65px * var(--bh3-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(2.1% + var(--bx3-inscribe-composer)) calc(68.3% + var(--by3-inscribe-composer)), rgba(160, 160, 160, var(--bop-bl-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(15px * var(--bw1-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(30px * var(--bh1-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(2.1% + var(--bx1-inscribe-composer)) calc(68.3% + var(--by1-inscribe-composer)), rgba(130, 130, 130, var(--bop-bl-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(173px * var(--bw2-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(28px * var(--bh2-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(74.4% + var(--bx2-inscribe-composer)) calc(100% + var(--by2-inscribe-composer)), rgba(170, 170, 170, var(--bop-br-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(80px * var(--bw3-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(22px * var(--bh3-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(55% + var(--bx3-inscribe-composer)) calc(100% + var(--by3-inscribe-composer)), rgba(150, 150, 150, var(--bop-br-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(69px * var(--bw1-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(28px * var(--bh1-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(93.9% + var(--bx1-inscribe-composer)) calc(0% + var(--by1-inscribe-composer)), rgba(190, 190, 190, var(--bop-tr-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(22px * var(--bw2-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(38px * var(--bh2-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(100% + var(--bx2-inscribe-composer)) calc(27.1% + var(--by2-inscribe-composer)), rgba(145, 145, 145, var(--bop-tr-inscribe-composer)), transparent),
+    radial-gradient(ellipse calc(47px * var(--bw3-inscribe-composer) * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(44px * var(--bh3-inscribe-composer) * var(--bgh-inscribe-composer) * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at calc(100% + var(--bx3-inscribe-composer)) calc(27.1% + var(--by3-inscribe-composer)), rgba(165, 165, 165, var(--bop-tr-inscribe-composer)), transparent),
+    radial-gradient(ellipse 60px 60px at 0% 0%, rgba(255, 255, 255, calc(0.18 * var(--bop-tl-inscribe-composer))), transparent 70%),
+    radial-gradient(ellipse 60px 60px at 100% 0%, rgba(255, 255, 255, calc(0.18 * var(--bop-tr-inscribe-composer))), transparent 70%),
+    radial-gradient(ellipse 60px 60px at 0% 100%, rgba(255, 255, 255, calc(0.18 * var(--bop-bl-inscribe-composer))), transparent 70%),
+    radial-gradient(ellipse 60px 60px at 100% 100%, rgba(255, 255, 255, calc(0.18 * var(--bop-br-inscribe-composer))), transparent 70%);
+  -webkit-mask-image:
+    linear-gradient(white, transparent 28px, transparent calc(100% - 28px), white),
+    linear-gradient(to right, white, transparent 28px, transparent calc(100% - 28px), white);
+  -webkit-mask-composite: source-over;
+  mask-image:
+    linear-gradient(white, transparent 28px, transparent calc(100% - 28px), white),
+    linear-gradient(to right, white, transparent 28px, transparent calc(100% - 28px), white);
+  mask-composite: add;
+  pointer-events: none;
+  z-index: 1;
+  will-change: opacity, filter;
+  opacity: calc(var(--beam-opacity-inscribe-composer) * 0.22 * var(--beam-inner-opacity, 1) * var(--beam-strength, 1));
+  filter: brightness(0.75) saturate(1.20);
+}
+
+[data-beam="inscribe-composer"] [data-beam-bloom] {
+  display: none;
+  position: absolute;
+  inset: 0;
+  border-radius: 32px;
+  clip-path: inset(0 round 32px);
+  background: radial-gradient(ellipse calc(84px * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(48px * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at 33% -7.4%, rgba(180, 180, 180, 0.76), transparent),
+    radial-gradient(ellipse calc(72px * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(42px * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at 12% -5%, rgba(140, 140, 140, 0.76), transparent),
+    radial-gradient(ellipse calc(48px * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(84px * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at 2.1% 68.3%, rgba(160, 160, 160, 0.76), transparent),
+    radial-gradient(ellipse calc(216px * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(38px * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at 74.4% 100%, rgba(170, 170, 170, 0.76), transparent),
+    radial-gradient(ellipse calc(102px * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(31px * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at 55% 100%, rgba(150, 150, 150, 0.76), transparent),
+    radial-gradient(ellipse calc(89px * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(38px * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at 93.9% 0%, rgba(190, 190, 190, 0.76), transparent),
+    radial-gradient(ellipse calc(62px * var(--pulse-glow-sx, 1) * var(--pulse-glow-boost, 1)) calc(58px * var(--pulse-glow-sy, 1) * var(--pulse-glow-boost, 1)) at 100% 27.1%, rgba(165, 165, 165, 0.76), transparent);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  padding: 1px;
+  pointer-events: none;
+  z-index: 3;
+  will-change: opacity;
+  opacity: 0;
+}
+
+[data-beam="inscribe-composer"][data-active] [data-beam-bloom],
+[data-beam="inscribe-composer"][data-fading] [data-beam-bloom] {
+  display: block;
+  opacity: calc(var(--beam-opacity-inscribe-composer) * 0.33 * var(--beam-bloom-opacity, 1) * var(--beam-strength, 1));
+  filter: blur(8px) brightness(0.75) saturate(1.20);
+}
+
+@keyframes beam-fade-in-inscribe-composer { to { --beam-opacity-inscribe-composer: 1; } }
+@keyframes beam-fade-out-inscribe-composer { from { --beam-opacity-inscribe-composer: 1; } to { --beam-opacity-inscribe-composer: 0; } }
+
+[data-beam="inscribe-composer"][data-paused],
+[data-beam="inscribe-composer"][data-paused]::after,
+[data-beam="inscribe-composer"][data-paused]::before,
+[data-beam="inscribe-composer"][data-paused] [data-beam-bloom] {
+  animation-play-state: paused !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-beam="inscribe-composer"][data-active],
+  [data-beam="inscribe-composer"][data-fading],
+  [data-beam="inscribe-composer"][data-active]::after,
+  [data-beam="inscribe-composer"][data-fading]::after,
+  [data-beam="inscribe-composer"][data-active]::before,
+  [data-beam="inscribe-composer"][data-fading]::before,
+  [data-beam="inscribe-composer"][data-active] [data-beam-bloom],
+  [data-beam="inscribe-composer"][data-fading] [data-beam-bloom] {
+    animation: none !important;
+  }
+}

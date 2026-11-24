@@ -1,0 +1,148 @@
+import { Component, DestroyRef, ElementRef, ViewChild, inject, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { CodeAppCompiler } from '../services/core/code-app-compiler';
+import { MicroAppRegistryService } from '../services/core/micro-app-registry';
+import { REFERENCE_CSS, REFERENCE_MANIFEST, REFERENCE_SOURCE } from './reference-code-app';
+import { AppBuilderService } from '../services/core/app-builder';
+import { reviewGeneratedAppDesign } from '../services/core/generated-app-design';
+import { CodeAppStore } from '../services/core/code-app-store';
+import { CodeAppBridge } from '../services/core/code-app-bridge';
+import { codeAppDocument } from '../services/core/code-app-frame';
+
+@Component({
+  standalone: true,
+  selector: 'app-code-runtime-lab',
+  template: `<main style="padding:24px;background:#0b0c12;color:white;min-height:100dvh">
+    <h1>Code runtime lab</h1><button type="button" (click)="install()">Install reference app</button>
+    <button type="button" (click)="inspect()">Inspect reference preview</button>
+    <label>Saved app ID <input [value]="appId()" (input)="setAppId($event)" /></label>
+    <button type="button" (click)="inspectSaved()" [disabled]="!appId().trim()">Inspect saved app</button>
+    <button type="button" (click)="inspectSaved('widget')" [disabled]="!appId().trim()">Inspect saved widget</button>
+    <button type="button" (click)="openSaved()" [disabled]="!appId().trim()">Open saved app</button>
+    <button type="button" (click)="testWidget()" [disabled]="!appId().trim()">Test widget with isolated records</button>
+    <p role="status">{{ status() }}</p>
+    @if (inspectionImage()) { <img [src]="inspectionImage()" alt="Captured rendered view" style="display:block;max-width:100%;height:auto" /> }
+    <div #widgetMount style="width:156px;height:180px;background:#315b61;border-radius:20px;overflow:hidden"></div>
+    @if (snapshot()) { <h2>Isolated test records</h2><pre style="white-space:pre-wrap">{{ snapshot() }}</pre> }
+    @if (savedSource()) { <details><summary>Saved source</summary><pre style="white-space:pre-wrap">{{ savedSource() }}</pre></details> }
+    </main>`,
+})
+export class CodeRuntimeLab {
+  private readonly compiler = inject(CodeAppCompiler);
+  private readonly registry = inject(MicroAppRegistryService);
+  private readonly builder = inject(AppBuilderService);
+  private readonly router = inject(Router);
+  private readonly store = inject(CodeAppStore);
+  private readonly bridge = inject(CodeAppBridge);
+  private readonly destroy = inject(DestroyRef);
+  @ViewChild('widgetMount') private widgetMount?: ElementRef<HTMLDivElement>;
+  private testId: string | null = null;
+  private closeTest: (() => void) | null = null;
+  readonly status = signal('Ready');
+  readonly appId = signal('');
+  readonly snapshot = signal('');
+  readonly savedSource = signal('');
+  readonly inspectionImage = signal('');
+
+  constructor() {
+    this.destroy.onDestroy(() => { this.closeTest?.(); if (this.testId) void this.store.deleteApp(this.testId); });
+  }
+
+  async testWidget(): Promise<void> {
+    this.status.set('Opening an isolated widget test...');
+    try {
+      this.closeTest?.();
+      if (this.testId) await this.store.deleteApp(this.testId);
+      const artifact = await this.registry.getCodeArtifact(this.appId().trim());
+      if (!artifact?.hasWidget) throw new Error('This saved app has no widget component.');
+      this.savedSource.set(artifact.source);
+      const id = `widget-test-${crypto.randomUUID()}`;
+      this.testId = id;
+      await this.store.copyAppRecords(artifact.appId, id, artifact.manifest);
+      const refresh = async () => {
+        const records = await Promise.all(artifact.manifest.collections.map(async (collection) =>
+          ({ collection: collection.name, records: await this.store.listRecords(id, collection.name) })));
+        if (this.testId === id) this.snapshot.set(JSON.stringify(records, null, 2));
+      };
+      await refresh();
+      const runtime = await this.compiler.getReactRuntime();
+      if (this.destroy.destroyed) { await this.store.deleteApp(id); return; }
+      const frame = document.createElement('iframe');
+      frame.title = 'Isolated widget test';
+      frame.setAttribute('sandbox', 'allow-scripts');
+      frame.style.cssText = 'width:100%;height:100%;border:0;background:transparent';
+      this.closeTest = this.bridge.attach(frame, id, artifact.manifest, {
+        ready: () => this.status.set('Isolated widget ready. Changes affect disposable test records only.'),
+        changed: () => void refresh(),
+        error: (message) => this.status.set(message),
+        openApp: () => this.status.set('Widget requested its own app. Test records remain isolated.'),
+      });
+      frame.srcdoc = codeAppDocument(artifact, runtime, 'widget');
+      this.widgetMount?.nativeElement.replaceChildren(frame);
+    } catch (error: unknown) {
+      this.status.set(error instanceof Error ? error.message : 'Widget test failed.');
+    }
+  }
+
+  setAppId(event: Event): void {
+    this.appId.set((event.target as HTMLInputElement).value);
+  }
+
+  async install(): Promise<void> {
+    this.status.set('Compiling reference app...');
+    try {
+      const compiled = await this.compiler.compile(REFERENCE_SOURCE);
+      const appId = `app-${crypto.randomUUID()}`;
+      await this.registry.createCodeApp({
+        appId, versionId: crypto.randomUUID(), createdAt: Date.now(),
+        manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: REFERENCE_CSS,
+        javascript: compiled.javascript, digest: compiled.digest, diagnostics: compiled.diagnostics,
+      });
+      await this.router.navigate(['/app', appId]);
+    } catch (error: unknown) {
+      this.status.set(error instanceof Error ? error.message : 'Reference app failed.');
+    }
+  }
+
+  async inspect(): Promise<void> {
+    this.status.set('Inspecting reference preview...');
+    try {
+      const compiled = await this.compiler.compile(REFERENCE_SOURCE);
+      const summary = await this.builder.inspectCandidate({
+        appId: `test-${crypto.randomUUID()}`, versionId: 'preview', createdAt: Date.now(),
+        manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: REFERENCE_CSS,
+        javascript: compiled.javascript, digest: compiled.digest, diagnostics: [],
+      });
+      this.status.set(summary ? `Rendered: ${summary.controls.length} controls, ${summary.unlabeledInputs} unlabeled fields, ${summary.documentWidth}px wide.` : 'Preview opened, but no rendered summary arrived.');
+    } catch (error: unknown) {
+      this.status.set(error instanceof Error ? error.message : 'Preview inspection failed.');
+    }
+  }
+
+  async inspectSaved(view: 'app' | 'widget' = 'app'): Promise<void> {
+    this.status.set('Inspecting saved app preview...');
+    try {
+      const artifact = await this.registry.getCodeArtifact(this.appId().trim());
+      if (!artifact) throw new Error('Saved code app not found.');
+      const summary = await this.builder.inspectCandidate(artifact, false, view);
+      this.inspectionImage.set(summary?.screenshot ? `data:image/png;base64,${summary.screenshot.data}` : '');
+      const findings = reviewGeneratedAppDesign(artifact.manifest, artifact.source, artifact.css,
+        artifact.manifest.description, summary);
+      this.status.set(summary
+        ? `Rendered: ${summary.controls.length} controls, ${summary.unlabeledInputs} unlabeled fields, ${summary.documentWidth}px wide. Capture: ${summary.screenshot ? 'PNG ready' : summary.captureError || 'unavailable'}. Findings: ${findings.map((item) => item.id).join(', ') || 'none'}.`
+        : 'Preview opened, but no rendered summary arrived.');
+    } catch (error: unknown) {
+      this.status.set(error instanceof Error ? error.message : 'Saved-app inspection failed.');
+    }
+  }
+
+  async openSaved(): Promise<void> {
+    const id = this.appId().trim();
+    const artifact = await this.registry.getCodeArtifact(id);
+    if (!artifact) {
+      this.status.set('Saved code app not found.');
+      return;
+    }
+    await this.router.navigate(['/app', id]);
+  }
+}

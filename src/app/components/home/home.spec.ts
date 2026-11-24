@@ -1,0 +1,100 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter } from '@angular/router';
+import { UINode } from '../../models/ui-node';
+import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
+import { UiRuntimeStorageService } from '../../services/core/ui-runtime-storage.service';
+import { Home } from './home';
+import { AppBuilderService } from '../../services/core/app-builder';
+
+describe('generated widget previews', () => {
+  let layout: UINode;
+  let state: Record<string, unknown>;
+  let registry: {
+    revision: ReturnType<typeof signal<number>>;
+    apps: ReturnType<typeof signal<Array<{ id: string; title: string; createdAt: number }>>>;
+    getLayout: ReturnType<typeof vi.fn>;
+    runtimeIdFor: ReturnType<typeof vi.fn>;
+    updateAppLayout: ReturnType<typeof vi.fn>;
+  };
+  let router: { navigate: ReturnType<typeof vi.fn> };
+
+  beforeEach(async () => {
+    layout = { type: 'stack', props: { theme: 'teal' }, children: [
+      { type: 'button', props: { text: 'Start timer', action: 'set:state.running:true' } },
+    ] };
+    state = {};
+    registry = {
+      revision: signal(0),
+      apps: signal([{ id: 'app-one', title: 'Timer', createdAt: 1 }]),
+      getLayout: vi.fn().mockImplementation(() => layout),
+      runtimeIdFor: vi.fn().mockReturnValue('micro-app:app-one'),
+      updateAppLayout: vi.fn(),
+    };
+    await TestBed.configureTestingModule({
+      imports: [Home],
+      providers: [
+        provideRouter([]),
+        { provide: MicroAppRegistryService, useValue: registry },
+        { provide: UiRuntimeStorageService, useValue: { loadState: () => state } },
+        { provide: AppBuilderService, useValue: {
+          status: signal({ phase: 'idle', message: '' }),
+          finishedAppId: signal<string | null>(null),
+          previewDataId: signal<string | null>(null),
+          pendingAppId: signal<string | null>(null),
+        } },
+      ],
+    }).compileComponents();
+    router = { navigate: vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true) };
+  });
+
+  it('does not invent charts or advertise actions that only navigate', () => {
+    layout.props.widget = { variant: 'bars', value: 0 };
+    const fixture = TestBed.createComponent(Home);
+    fixture.detectChanges();
+    const home = fixture.componentInstance as any;
+    const card = home.cards()[0];
+
+    expect(card.metric).toBe('0');
+    expect(card.variant).toBe('number');
+    expect(card.bars).toEqual([]);
+    expect(card.progress).toBeNull();
+    expect(home.actionsFor(card)).toEqual(['Open app', 'Ask Inscribe']);
+    expect(fixture.nativeElement.querySelector('.mini-bars')).toBeNull();
+  });
+
+  it('uses explicit bound preview data and accepts the timer variant', () => {
+    state = { count: 3, weekly: [20, 50, 80] };
+    layout.props.widget = { variant: 'bars', value: '{{state.count}}', bars: '{{state.weekly}}' };
+    const fixture = TestBed.createComponent(Home);
+    fixture.detectChanges();
+    const home = fixture.componentInstance as any;
+    const card = home.cards()[0];
+    expect(card.metric).toBe('3');
+    expect(card.variant).toBe('bars');
+    expect(card.bars).toEqual([20, 50, 80]);
+
+    layout.props.widget = { variant: 'timer', value: '25:00' };
+    registry.revision.update((value) => value + 1);
+    expect(home.cards()[0].variant).toBe('timer');
+  });
+
+  it('opens a noninteractive widget directly instead of showing the actions drawer', () => {
+    const fixture = TestBed.createComponent(Home); fixture.detectChanges();
+    fixture.nativeElement.querySelector('.widget-preview').click();
+    expect(router.navigate).toHaveBeenCalledWith(['/app', 'app-one']);
+    expect(fixture.nativeElement.querySelector('.quick-drawer')).toBeNull();
+  });
+
+  it('offers a way back to an in-progress build from home', () => {
+    const builder = TestBed.inject(AppBuilderService) as any;
+    builder.status.set({ phase: 'building', message: 'Checking TypeScript' });
+    builder.pendingAppId.set('app-building');
+    const fixture = TestBed.createComponent(Home);
+    fixture.detectChanges();
+    const banner = fixture.nativeElement.querySelector('.build-banner') as HTMLButtonElement;
+    expect(banner.textContent).toContain('Checking TypeScript');
+    banner.click();
+    expect(router.navigate).toHaveBeenCalledWith(['/app', 'app-building']);
+  });
+});

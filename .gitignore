@@ -41,3 +41,7 @@ testem.log
 Thumbs.db
 
 /.firebase
+
+# Local API credentials
+/src/environments/environment.ts
+/public/micro-app-toolchain/

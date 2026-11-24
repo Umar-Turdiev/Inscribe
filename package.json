@@ -2,8 +2,10 @@
   "name": "inscribe",
   "version": "0.0.0",
   "scripts": {
+    "prestart": "node scripts/build-micro-app-toolchain.mjs",
     "ng": "ng",
     "start": "ng serve",
+    "prebuild": "node scripts/build-micro-app-toolchain.mjs",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
@@ -31,7 +33,10 @@
     "@angular/platform-browser": "^21.1.0",
     "@angular/router": "^21.1.0",
     "@omnedia/ngx-orb": "^4.0.1",
+    "html-to-image": "1.11.13",
     "ogl": "^1.0.11",
+    "react": "19.2.0",
+    "react-dom": "19.2.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"
   },
@@ -39,8 +44,10 @@
     "@angular/build": "^21.1.4",
     "@angular/cli": "^21.1.4",
     "@angular/compiler-cli": "^21.1.0",
+    "esbuild": "0.27.2",
+    "fake-indexeddb": "6.2.4",
     "jsdom": "^27.1.0",
-    "typescript": "~5.9.2",
+    "typescript": "5.9.3",
     "vitest": "^4.0.8"
   }
 }
