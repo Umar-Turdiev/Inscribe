@@ -1,0 +1,11 @@
+rules_version = '2';
+
+// Snapshots are read and written only by the retrieval function's service account, which these
+// rules do not apply to.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}
