@@ -15,6 +15,8 @@ How it works, and why it is built this way, is in [docs/retrieval-cloud-plan.md]
 - [Code layout](#code-layout)
 - [Conventions and gotchas](#conventions-and-gotchas)
 
+The Angular attachment, chat and builder integration is described in [retrieval integration](../../docs/retrieval-integration.md).
+
 ## At a glance
 
 | | |
@@ -32,8 +34,7 @@ A local run needs no Google Cloud project: storage stays in memory and, without 
 ```sh
 cd functions/retrieval
 npx npm@11 install          # npm 10 crashes resolving this dependency tree; npm ci works on either
-npm run build
-RETRIEVAL_STORE=memory RETRIEVAL_AUTH=none npx functions-framework --target=retrieval --port=8080
+npm run start:local  # binds only to 127.0.0.1:8080, memory store and local auth
 ```
 
 Without `GEMINI_API_KEY`, sources index as `lexical-only`: keyword search works and embedding search is skipped. `RETRIEVAL_AUTH=none` takes the user from an `X-Tenant-Id` header instead of a token. Use it only locally, since any caller can claim any user.
@@ -103,7 +104,8 @@ Every request needs `Authorization: Bearer <Firebase ID token>`. `X-Session-Id` 
 | `POST /ingest-app-state` | `{ appId, title, state }`, with `state` a JSON object | `{ status }`. Stored as source `app-state:<appId>` with scope `app`; sending it again replaces it |
 | `POST /remove-source` | `{ id }` | 204. Does nothing for an unknown id |
 | `POST /retrieve` | `{ query: { text, scopes, appId?, sourceIds?, budgetTokens? } }` | An `EvidencePack` |
-| `GET /sources` | none | `{ sources: [{ id, name, phase, detail }] }` |
+| `POST /scope-source` | `{ id, scope, appId? }` | `{ status }`. Moves an indexed source without re-embedding |
+| `GET /sources` | none | `{ sources: [{ id, name, phase, detail, scope, appId?, updatedAt }] }` |
 
 An `EvidencePack` has a `mode` (`full` when everything permitted fits the budget, `retrieved` when passages were ranked and selected, `empty` when nothing qualified), the `items` (each with `ref`, `sourceId`, `sourceName`, its location such as page or section, `text`, `rank`, `relevance` and which search found it), a `tokenEstimate` and `diagnostics`. The types are in [`src/models/retrieval.ts`](src/models/retrieval.ts).
 

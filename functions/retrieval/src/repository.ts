@@ -10,6 +10,9 @@ export interface KnowledgeSourceStatus {
   name: string;
   phase: KnowledgeSourcePhase;
   detail: string;
+  scope?: ContextScope;
+  appId?: string;
+  updatedAt?: number;
 }
 
 export type SourceOutcome = Pick<KnowledgeSourceStatus, 'phase' | 'detail'>;

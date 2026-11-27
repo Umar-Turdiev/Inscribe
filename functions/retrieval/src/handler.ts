@@ -69,6 +69,9 @@ export function createHandler(options: HandlerOptions): RetrievalHandler {
 
       return undefined;
     },
+    'POST /scope-source': async (caller, body) => ({ status: await service.moveSource(
+      caller, requiredString(body, 'id'), scope(body['scope']), optionalString(body, 'appId'),
+    ) }),
     'POST /retrieve': (caller, body) => service.retrieve(caller, query(body['query'])),
     'GET /sources': async (caller) => ({ sources: await service.sources(caller) }),
   };

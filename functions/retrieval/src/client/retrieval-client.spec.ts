@@ -32,6 +32,22 @@ describe('RetrievalClient against a local function', () => {
     vi.useRealTimers();
   });
 
+  it('keeps a file with an app, exposes its ownership and removes it across visits', async () => {
+    running = await serveFunction();
+    const client = new RetrievalClient({ baseUrl: running.url });
+    await client.ingestFile(file('lease.txt', 'Monthly rent is $800.'), { id: 'lease', scope: 'session' });
+    await client.moveSource('lease', 'app', 'budget');
+    expect(client.sources[0]).toMatchObject({ scope: 'app', appId: 'budget' });
+    const nextVisit = new RetrievalClient({ baseUrl: running.url });
+    await nextVisit.refresh();
+    expect(nextVisit.sources[0]).toMatchObject({ scope: 'app', appId: 'budget', updatedAt: expect.any(Number) });
+    expect((await nextVisit.retrieve({ text: 'rent', scopes: ['app'], appId: 'water' })).items).toEqual([]);
+    expect((await nextVisit.retrieve({ text: 'rent', scopes: ['app'], appId: 'budget' })).items[0].text).toContain('$800');
+    await nextVisit.removeSource('lease');
+    await client.refresh();
+    expect(client.sources).toEqual([]);
+  });
+
   it('answers every query exactly as the app pipeline does', async () => {
     // Distinct ingest times, so the order sources were added in is unambiguous.
     vi.useFakeTimers({ toFake: ['Date'] });
@@ -71,7 +87,7 @@ describe('RetrievalClient against a local function', () => {
 
     const pending = client.ingestFile(file('trip.md', TRIP), { id: 'trip', scope: 'session' });
     expect(client.sources).toEqual([
-      { id: 'trip', name: 'trip.md', phase: 'indexing', detail: '' },
+      { id: 'trip', name: 'trip.md', phase: 'indexing', detail: '', scope: 'session' },
     ]);
     await pending;
     await client.ingestFile(file('f1.txt', SCHEDULE), { id: 'f1', scope: 'personal' });
@@ -103,6 +119,7 @@ describe('RetrievalClient against a local function', () => {
         name: 'photo.png',
         phase: 'unsupported',
         detail: 'No text extractor for "photo.png".',
+        scope: 'session',
       },
     ]);
   });
@@ -225,7 +242,7 @@ describe('RetrievalClient request order', () => {
     expect(server.sent).toEqual(['/ingest-file a.txt', '/ingest-file b.txt']);
     expect(server.maxInFlight).toBe(1);
     expect(client.sources).toEqual([
-      { id: 'doc', name: 'b.txt', phase: 'ready', detail: '1 passages' },
+      { id: 'doc', name: 'b.txt', phase: 'ready', detail: '1 passages', scope: 'session' },
     ]);
   });
 

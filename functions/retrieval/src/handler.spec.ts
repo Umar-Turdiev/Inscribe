@@ -70,7 +70,7 @@ describe('retrieval HTTP function', () => {
     expect(status).toMatchObject({ id: 'trip', name: 'trip.md', phase: 'ready' });
 
     const listed = await call(url, '/sources', { method: 'GET' });
-    expect(await listed.json()).toEqual({ sources: [status] });
+    expect(await listed.json()).toEqual({ sources: [expect.objectContaining({ ...status, scope: 'session', updatedAt: expect.any(Number) })] });
 
     const retrieved = await call(url, '/retrieve', { body: { query: hotelQuery } });
     // The pack as the app's pipeline builds it, after the same trip through JSON.

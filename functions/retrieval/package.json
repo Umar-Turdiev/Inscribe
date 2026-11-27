@@ -11,6 +11,7 @@
     "build": "tsc -p tsconfig.build.json",
     "gcp-build": "npm run build",
     "start": "functions-framework --target=retrieval",
+    "start:local": "npm run build && node dev/local.cjs",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test:emulators": "npx -y firebase-tools@15 emulators:exec --only firestore,storage --project demo-inscribe \"vitest run --no-file-parallelism\""

@@ -143,6 +143,26 @@ export class KnowledgeService {
       .map((record) => this.status(record));
   }
 
+  // Moving a source reuses its passages and vectors; it never calls the embedder.
+  async moveSource(caller: Caller, id: string, scope: ContextScope, appId?: string): Promise<KnowledgeSourceStatus | null> {
+    if (scope === 'app' && !appId)
+      throw new RequestError('An app-scoped source needs an app id.');
+    const record = await this.repository.get(caller.tenant, id);
+    if (!record || !this.visible(record, caller))
+      throw new RequestError('Source not found.');
+    if (record.phase === 'indexing' || !record.snapshot)
+      throw new RequestError('Wait until this file is ready before moving it.');
+    const snapshot = await this.repository.load(record.snapshot);
+    if (!snapshot)
+      throw new RequestError('Source content is unavailable.');
+    const claim = claimFor(caller, { ...snapshot.source, id, scope, appId: scope === 'app' ? appId : undefined });
+    await this.repository.claim(caller.tenant, claim);
+    const moved = { ...snapshot, source: { ...snapshot.source, scope, appId: claim.appId } };
+    const committed = await this.repository.commit(caller.tenant, claim, { phase: record.phase, detail: record.detail }, moved);
+    const current = committed ? await this.repository.get(caller.tenant, id) : undefined;
+    return current ? this.status(current) : null;
+  }
+
   // Claims the source for a new request, indexes it in a fresh pipeline, and commits the result
   // if no newer request or removal took over meanwhile.
   private async ingest(
@@ -168,6 +188,8 @@ export class KnowledgeService {
     try {
       const pipeline = this.createPipeline();
       const result = await pipeline.ingest(input);
+      if (!result.coarsePassages)
+        throw new UnsupportedSourceError('No readable text found. Scanned PDFs need OCR before they can be used.');
       return { outcome: outcomeOf(result), snapshot: pipeline.snapshot(input.id), result };
     } catch (error: unknown) {
       return { outcome: failureOf(error) };
@@ -224,6 +246,9 @@ export class KnowledgeService {
     return {
       id: record.id,
       name: record.name,
+      scope: record.scope,
+      appId: record.appId,
+      updatedAt: record.updatedAt,
       phase: stale ? 'error' : record.phase,
       detail: stale ? 'Indexing did not finish.' : record.detail,
     };
@@ -288,7 +313,9 @@ export class KnowledgeService {
 
 // A new claim on a source for one request. Session-scoped sources are tied to the caller's
 // session, so a request for one needs a session id.
-function claimFor(caller: Caller, input: IngestInput & { id: string }): SourceClaim {
+function claimFor(caller: Caller, input: Pick<IngestInput, 'name' | 'scope' | 'appId'> & { id: string }): SourceClaim {
+  if (input.scope === 'app' && !input.appId)
+    throw new RequestError('An app-scoped source needs an app id.');
   if (input.scope === 'session' && !caller.sessionId)
     throw new RequestError('A session-scoped source needs a session id.');
 

@@ -135,7 +135,7 @@ describe.each(backends())('KnowledgeService on $name', (backend) => {
       phase: 'ready',
       detail: expect.stringMatching(/^\d+ passages$/),
     });
-    expect(await service.sources(me)).toEqual([status]);
+    expect(await service.sources(me)).toEqual([expect.objectContaining({ ...status, scope: 'session', updatedAt: expect.any(Number) })]);
   });
 
   it('falls back to lexical-only retrieval when embedding fails, as the app does', async () => {
@@ -278,7 +278,7 @@ describe.each(backends())('KnowledgeService on $name', (backend) => {
     now += 60_001;
 
     expect(await service.sources(me)).toEqual([
-      { id: 'doc', name: 'trip.md', phase: 'error', detail: 'Indexing did not finish.' },
+      expect.objectContaining({ id: 'doc', name: 'trip.md', phase: 'error', detail: 'Indexing did not finish.', scope: 'personal' }),
     ]);
     // The clock is frozen, so waiting on this source would never end.
     expect((await service.retrieve(me, { text: 'hotel', scopes: ['personal'] })).mode).toBe(

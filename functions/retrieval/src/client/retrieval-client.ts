@@ -25,6 +25,8 @@ export interface RetrievalClientOptions {
   // Told about every change to the status list, so the app can mirror it in a signal.
   onSourcesChange?: (sources: KnowledgeSourceStatus[]) => void;
   fetch?: typeof fetch;
+  // Used only by an explicitly configured, loopback-only development server.
+  localTenantId?: string;
 }
 
 // The browser side of the retrieval function, with the same methods as the app's
@@ -64,7 +66,7 @@ export class RetrievalClient {
         appId: options.appId,
         content: toBase64(new Uint8Array(await file.arrayBuffer())),
       },
-    }));
+    }), options);
   }
 
   // Feeds a micro-app's data into the knowledge base. Re-ingesting replaces the previous
@@ -88,10 +90,17 @@ export class RetrievalClient {
   }
 
   // Waits for every request still queued, so a build started right after a drop sees the file.
-  async retrieve(query: RetrievalQuery): Promise<EvidencePack> {
-    await Promise.allSettled([...this.queues.values()]);
+  async retrieve(query: RetrievalQuery, signal?: AbortSignal): Promise<EvidencePack> {
+    await abortable(Promise.allSettled([...this.queues.values()]), signal);
 
-    return this.send<EvidencePack>('POST', '/retrieve', { query });
+    return this.send<EvidencePack>('POST', '/retrieve', { query }, signal);
+  }
+
+  moveSource(id: string, scope: ContextScope, appId?: string): Promise<void> {
+    return this.enqueue(id, async () => {
+      const answer = await this.send<{ status: KnowledgeSourceStatus | null }>('POST', '/scope-source', { id, scope, appId });
+      await this.showIngestStatus(id, answer.status);
+    });
   }
 
   // Loads the server's status list: sources kept from earlier visits appear here. Sources with
@@ -106,12 +115,13 @@ export class RetrievalClient {
     id: string,
     name: string,
     request: () => Promise<{ path: string; body: unknown }>,
+    metadata?: Pick<FileIngestOptions, 'scope' | 'appId'>,
   ): Promise<void> {
     const token = Symbol(id);
     // Whether this request is still the one the id should end up with.
     const isLatest = (): boolean => this.latest.get(id) === token;
     this.latest.set(id, token);
-    this.setStatus({ id, name, phase: 'indexing', detail: '' });
+    this.setStatus({ id, name, phase: 'indexing', detail: '', ...metadata });
 
     return this.enqueue(id, async () => {
       // A newer request or a removal arrived while this one waited: there is nothing to send.
@@ -121,10 +131,10 @@ export class RetrievalClient {
         const status = await this.sendIngest(request);
         // Superseded or removed while in flight: the request queued behind it decides.
         if (isLatest())
-          await this.showIngestStatus(id, status);
+          await this.showIngestStatus(id, status ? { ...metadata, ...status } : null);
       } catch (error: unknown) {
         if (isLatest())
-          this.setStatus({ id, name, phase: 'error', detail: errorMessage(error) });
+          this.setStatus({ id, name, phase: 'error', detail: errorMessage(error), ...metadata });
       }
     });
   }
@@ -177,17 +187,19 @@ export class RetrievalClient {
   }
 
   // One call to the function. Errors carry the function's message.
-  private async send<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
+  private async send<T>(method: 'GET' | 'POST', path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
     const headers: Record<string, string> = { 'X-Session-Id': this.sessionId };
     if (body !== undefined)
       headers['Content-Type'] = 'application/json';
-    const token = await this.options.getIdToken?.();
+    if (this.options.localTenantId) headers['X-Tenant-Id'] = this.options.localTenantId;
+    const token = await abortable(Promise.resolve(this.options.getIdToken?.()), signal);
     if (token)
       headers['Authorization'] = `Bearer ${token}`;
     const response = await this.fetch(`${this.baseUrl}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal,
     });
     if (response.status === 204)
       return undefined as T;
@@ -207,6 +219,16 @@ export class RetrievalClient {
     this.statuses = statuses;
     this.options.onSourcesChange?.(statuses);
   }
+}
+
+function abortable<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) return Promise.reject(new DOMException('Stopped.', 'AbortError'));
+  return new Promise((resolve, reject) => {
+    const stop = () => reject(new DOMException('Stopped.', 'AbortError'));
+    signal.addEventListener('abort', stop, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', stop));
+  });
 }
 
 // Base64 without Buffer, which browsers lack. Chunks keep String.fromCharCode's argument list
