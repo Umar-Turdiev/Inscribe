@@ -8,10 +8,12 @@ import { ContextService } from '../../services/core/context';
 import { MobileUiService } from '../../services/core/mobile-ui';
 import { BuildActivity } from '../build-activity/build-activity';
 import { OperationCancelledError } from '../../services/core/cancellation';
+import { SourceLibrary } from '../source-library/source-library';
+import { RetrievalService } from '../../services/core/retrieval';
 
 @Component({
   selector: 'app-shell',
-  imports: [Sidebar, RouterOutlet, BuildActivity],
+  imports: [Sidebar, RouterOutlet, BuildActivity, SourceLibrary],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
 })
@@ -20,6 +22,7 @@ export class Shell {
   private readonly destroyRef = inject(DestroyRef);
   private readonly appBuilder = inject(AppBuilderService);
   protected readonly context = inject(ContextService);
+  protected readonly retrieval = inject(RetrievalService);
   protected readonly ui = inject(MobileUiService);
   @ViewChild('assistantPanel', { static: true }) private assistantPanel?: ElementRef<HTMLElement>;
   @ViewChild('sourcesPanel', { static: true }) private sourcesPanel?: ElementRef<HTMLElement>;

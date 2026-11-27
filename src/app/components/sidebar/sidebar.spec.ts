@@ -11,6 +11,9 @@ import { BuildActivity } from '../build-activity/build-activity';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import { MonoPulse } from './mono-pulse';
 import { MobileUiService } from '../../services/core/mobile-ui';
+import { SourceLibrary } from '../source-library/source-library';
+import { RetrievalService, RETRIEVAL_SETTINGS } from '../../services/core/retrieval';
+import { OperationCancelledError } from '../../services/core/cancellation';
 
 @Component({ selector: 'app-thinking-orb', template: '' })
 class StubThinkingOrb {
@@ -78,8 +81,70 @@ describe('Sidebar task modes', () => {
         { provide: AppBuilderService, useValue: builder },
         { provide: MicroAppRegistryService, useValue: registry },
         { provide: ContextService, useValue: context },
+        { provide: RETRIEVAL_SETTINGS, useValue: {} },
       ],
-    }).overrideComponent(Sidebar, { set: { imports: [CdkTextareaAutosize, BuildActivity, StubThinkingOrb, MonoPulse] } }).compileComponents();
+    }).overrideComponent(Sidebar, { set: { imports: [CdkTextareaAutosize, BuildActivity, StubThinkingOrb, MonoPulse, SourceLibrary] } }).compileComponents();
+  });
+
+  it('answers from the selected app sources and renders expandable citations without editing', async () => {
+    const evidence = { ref: 'E1', sourceId: 'lease', sourceName: 'lease.pdf', span: { sourceId: 'lease', start: 0, end: 10, page: 2 }, text: 'Monthly rent is $800.' };
+    const retrieve = vi.spyOn(TestBed.inject(RetrievalService), 'retrieve').mockResolvedValue({ prompt: 'SOURCE EVIDENCE: Monthly rent is $800.',
+      pack: { query: 'rent', mode: 'full', items: [evidence as any], tokenEstimate: 40, diagnostics: { lexicalHits: 0, denseHits: 0, fused: 0, selected: 1, notes: [] } }, elapsedMs: 20 });
+    gemini.generateText.mockReturnValueOnce(of('{"mode":"chat","message":"I need the lease to answer."}'))
+      .mockReturnValueOnce(of('Your rent is $800 per month. [E1]'));
+    const fixture = TestBed.createComponent(Sidebar);
+    fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any;
+    vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.draft.set('What rent is listed in the lease?');
+    sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    fixture.detectChanges();
+    expect(retrieve).toHaveBeenCalledWith(expect.stringContaining('What rent'), 'existing', expect.any(AbortSignal), expect.any(Function));
+    expect(gemini.generateText.mock.calls[1][0].prompt).toContain('Monthly rent is $800.');
+    expect(fixture.nativeElement.querySelector('.message-sources').textContent).toContain('lease.pdf');
+    expect(sidebar.messages().at(-1).evidence).toEqual([evidence]);
+    expect(builder.updateCodeApp).not.toHaveBeenCalled();
+    expect(builder.buildFromContext).not.toHaveBeenCalled();
+  });
+
+  it('stops source retrieval before sending an answer request', async () => {
+    const retrieve = vi.spyOn(TestBed.inject(RetrievalService), 'retrieve').mockImplementation((_text, _appId, signal) => new Promise((_resolve, reject) => {
+      signal!.addEventListener('abort', () => reject(new OperationCancelledError()));
+    }));
+    gemini.generateText.mockReturnValue(of('{"mode":"chat","message":"Checking the file."}'));
+    const fixture = TestBed.createComponent(Sidebar);
+    fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any;
+    sidebar.draft.set('Read the file');
+    sidebar.send();
+    await vi.waitFor(() => expect(retrieve).toHaveBeenCalled());
+    sidebar.stop();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(gemini.generateText).toHaveBeenCalledOnce();
+  });
+
+  it('keeps source answers out of another app history after an explicit target switch', async () => {
+    registry.apps.set([{ id: 'existing', title: 'Budget', runtimeKind: 'react-v1' }, { id: 'water', title: 'Water Tally', runtimeKind: 'react-v1' }]);
+    registry.getApp.mockImplementation((id: string) => registry.apps().find(app => app.id === id));
+    const evidence = { ref: 'E1', sourceId: 'lease', sourceName: 'lease.txt', span: { sourceId: 'lease', start: 0, end: 10 }, text: 'Private budget note' };
+    const retrieve = vi.spyOn(TestBed.inject(RetrievalService), 'retrieve').mockResolvedValue({ prompt: 'Source evidence',
+      pack: { query: 'notes', mode: 'full', items: [evidence as any], tokenEstimate: 20, diagnostics: { lexicalHits: 0, denseHits: 0, fused: 0, selected: 1, notes: [] } }, elapsedMs: 1 });
+    gemini.generateText.mockReturnValueOnce(of('{"mode":"chat","message":"Checking."}')).mockReturnValueOnce(of('Private budget note [E1].'))
+      .mockReturnValueOnce(of('{"mode":"chat","appId":"existing","message":"Checking."}')).mockReturnValueOnce(of('Water notes.'));
+    const fixture = TestBed.createComponent(Sidebar);
+    fixture.detectChanges();
+    const sidebar = fixture.componentInstance as any;
+    vi.spyOn(sidebar, 'delay').mockResolvedValue(undefined);
+    sidebar.draft.set('What do my notes say?'); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(sidebar.messages().at(-1).appId).toBe('existing');
+    sidebar.selectAppTarget('water', 'widget');
+    sidebar.draft.set('What do these notes say?'); sidebar.send();
+    await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
+    expect(retrieve).toHaveBeenLastCalledWith(expect.any(String), 'water', expect.any(AbortSignal), expect.any(Function));
+    expect(JSON.stringify(gemini.generateText.mock.calls[3][0].history)).not.toContain('Private budget note');
+    expect(sidebar.messages().at(-1)).toMatchObject({ appId: 'water', surface: 'widget' });
   });
 
   it('builds a new app without editing the open app', async () => {

@@ -29,7 +29,7 @@ The repository contains the client-side MVP of that system:
 - Natural-language updates for new code apps, retaining the previous working version if an update fails.
 - The previous JSON runtime and its state/action/derivation model remain available for existing apps.
 
-The current attachment flow accepts files and presents them as context in the interface. At present, the builder receives file names and detected file types—not extracted file contents, semantic search results, or a persistent knowledge base. The RAG design below describes the intended next layer, not a capability that is already implemented.
+Configured retrieval now reads supported attachments and provides scoped, cited evidence to chat and code-app builds/edits. Files can belong to a conversation, an app, or a persistent personal library. See [retrieval integration](docs/retrieval-integration.md) for local setup, cloud configuration, behavior and current limits. Automatic app-record indexing and generated-app runtime retrieval remain follow-up work.
 
 ## Architecture
 
@@ -70,7 +70,7 @@ The home reads the app registry, opens apps, supports ordering, and removes apps
 3. a structured intent summary; or
 4. an update to the current app.
 
-The intake summary becomes a `ContextService` intent item. `AppBuilderService` uses the latest summary and attachment names to request a structured code package. It validates the manifest, type-checks and compiles TSX locally, starts the app in a disposable sandbox, and may repair a failed candidate twice using diagnostics. Only a checked candidate becomes the active version. Attachment contents are not yet read.
+The intake summary becomes a `ContextService` intent item. `AppBuilderService` uses the latest summary and budgeted source evidence to request a structured code package. It validates the manifest, type-checks and compiles TSX locally, starts the app in a disposable sandbox, and may repair a failed candidate twice using diagnostics. Only a checked candidate becomes the active version. Reading failures are visible in attachment cards and build activity; filenames alone are never presented as file contents.
 
 The generated frame has no direct access to the parent DOM or host storage. Records flow through Inscribe's validated bridge. Startup checks do not yet automatically exercise every generated control; the builder is an early vertical slice, not a full self-testing platform.
 
@@ -119,9 +119,9 @@ The system should distinguish three scopes of context:
 
 Each source needs visible provenance, ownership, permissions, and lifecycle controls. A user should be able to see which sources informed an answer, exclude a source from a task, refresh a connected source, delete all derived data for a file, and choose whether a source is session-only, app-only, or reusable personal knowledge.
 
-### RAG: how retrieval should work
+### RAG: retrieval pipeline
 
-RAG (retrieval-augmented generation) should supply a small, relevant, attributable evidence set to a model call. It should not send the entire knowledge base to every prompt.
+RAG (retrieval-augmented generation) supplies a small, attributable evidence set to model calls. Hybrid keyword and semantic search, fusion, reranking and deduplication select passages under a default 1,600 estimated-token budget. When all permitted content fits, it is returned in full. The cloud backend persists indexed content and isolates users; the local development server keeps temporary data in memory.
 
 ```text
 Ingest source

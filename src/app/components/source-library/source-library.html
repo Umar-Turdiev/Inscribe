@@ -1,0 +1,15 @@
+<section class="source-library" [class.compact]="compact()" aria-label="Attached and saved files">
+  @for (source of sources(); track source.id) {
+    <div class="source">
+      <div class="source-info"><strong>{{ source.name }}</strong><small role="status">{{ label(source) }}</small></div>
+      <button type="button" class="remove" [attr.aria-label]="'Remove file ' + source.name" (click)="remove(source)">×</button>
+      <select [attr.aria-label]="'Keep ' + source.name + ' in'" [value]="scopeValue(source)" [disabled]="source.phase !== 'ready' && source.phase !== 'lexical-only'" (change)="changeScope(source, $event)">
+        <option value="session">This conversation</option>
+        <option value="personal">My library</option>
+        @for (app of registry.apps(); track app.id) { <option [value]="'app:' + app.id">{{ app.title }}</option> }
+      </select>
+      @if (source.phase === 'error' || source.phase === 'unsupported') { <small class="detail">{{ source.detail }}</small> }
+    </div>
+  }
+  @if (retrieval.error()) { <p class="detail" role="status">{{ retrieval.error() }} <button type="button" (click)="retrieval.refresh()">Retry</button></p> }
+</section>

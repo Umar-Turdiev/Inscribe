@@ -6,7 +6,7 @@ import { GeminiRequestError, describeGeminiFailure } from './gemini';
 import { OperationCancelledError } from './cancellation';
 
 describe('builder activity', () => {
-  function setup() {
+  function setup(retrieval?: any) {
     const context = { items: () => [{ kind: 'intent', text: 'Build a notes app' }] };
     const gemini = { generateText: vi.fn(), lastUsage: () => null, lastFinishReason: () => 'STOP' };
     const registry = { createCodeApp: vi.fn().mockResolvedValue({}), getCodeArtifact: vi.fn(), installCodeVersion: vi.fn().mockResolvedValue(undefined) };
@@ -19,12 +19,30 @@ describe('builder activity', () => {
     }) };
     const builder = new AppBuilderService(
       context as any, gemini as any, registry as any, compiler as any,
-      bridge as any, store as any, router as any,
+      bridge as any, store as any, router as any, retrieval,
     );
     return { builder, gemini, registry, compiler, router };
   }
 
   const packageText = JSON.stringify({ manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: '' });
+
+  it('grounds a scoped app edit in retrieved content and clears that evidence before the next build', async () => {
+    const evidence = { ref: 'E1', sourceId: 'lease', sourceName: 'lease.txt', span: { sourceId: 'lease', start: 0, end: 20 }, text: 'Rent is $800.' };
+    const retrieval = { retrieve: vi.fn().mockResolvedValueOnce({ prompt: 'SOURCE EVIDENCE: Rent is $800.', pack: { items: [evidence], tokenEstimate: 20 }, elapsedMs: 15 })
+      .mockResolvedValue({ prompt: '', pack: { items: [], tokenEstimate: 0 }, elapsedMs: 0 }) };
+    const { builder, registry, gemini } = setup(retrieval);
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'budget', manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: '.app{color:black}', javascript: 'saved', diagnostics: [] });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+    gemini.generateText.mockReturnValue(of('{"source":[],"css":[{"find":"color:black","replace":"color:white"}]}'));
+    await builder.updateCodeApp('budget', 'Change the text color');
+    expect(retrieval.retrieve).toHaveBeenCalledWith('Change the text color', 'budget', expect.any(AbortSignal), expect.any(Function));
+    expect(gemini.generateText.mock.calls[0][0].prompt).toContain('Rent is $800.');
+    expect(builder.sourceEvidence()).toEqual([evidence]);
+    gemini.generateText.mockClear();
+    await builder.updateCodeApp('water', 'Change the text color');
+    expect(gemini.generateText.mock.calls[0][0].prompt).not.toContain('Rent is $800.');
+    expect(builder.sourceEvidence()).toEqual([]);
+  });
 
   const rendered = (fontSize: number) => ({ viewportWidth: 128, documentWidth: 128, viewportHeight: 150, contentHeight: 150,
     controls: [], headings: [], unlabeledInputs: 0, text: [{ text: '46%', fontSize, width: 100, height: fontSize }],

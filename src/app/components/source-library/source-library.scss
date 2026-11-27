@@ -1,0 +1,13 @@
+:host { display: block; min-width: 0; }
+.source-library { display: grid; gap: 8px; }
+.source-library.compact { max-height: 160px; overflow-y: auto; overscroll-behavior: contain; }
+.source { display: grid; grid-template-columns: minmax(0, 1fr) 44px; gap: 2px 8px; padding: 10px 12px; border-radius: 20px; background: rgba(255,255,255,.055); color: #eee; }
+.source-info { display: grid; gap: 4px; align-content: center; min-width: 0; }
+strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 500; }
+small { color: #b4b4b9; font-size: 11px; }
+button, select { font: inherit; color: inherit; border: 0; cursor: pointer; }
+button { min-width: 44px; min-height: 44px; border-radius: 999px; background: transparent; }
+.remove { font-size: 24px; color: #bbb; }
+select { grid-column: 1 / -1; min-height: 36px; max-width: 100%; padding: 4px 10px; border-radius: 999px; background: #262626; font-size: 12px; }
+.detail { grid-column: 1 / -1; margin: 4px 0; line-height: 1.5; color: #ccc; overflow-wrap: anywhere; }
+button:focus-visible, select:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }

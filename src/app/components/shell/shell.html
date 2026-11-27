@@ -23,18 +23,21 @@
       <div><span class="panel-kicker">YOUR SPACE</span><h2>Sources</h2></div>
       <button type="button" aria-label="Close sources" (click)="ui.closeSources()">×</button>
     </header>
-    <p class="sources-description">Files and intent summaries available for the next build.</p>
+    <p class="sources-description">Read files in chat or use them to build an app. Keep them with a conversation, an app, or your library.</p>
     <input #sourceInput type="file" multiple (change)="onFilePicked($event)" />
     <button class="add-source" type="button" (click)="sourceInput.click()">＋ Add files</button>
     <div class="source-list">
+      <app-source-library />
       @for (item of context.items(); track item.id) {
+        @if (item.kind === 'intent') {
         <div class="source-item">
           <span class="source-kind">{{ item.kind === 'intent' ? 'IDEA' : (item.fileKind ?? 'FILE').toUpperCase() }}</span>
           <span class="source-name">{{ item.name }}</span>
           <button type="button" [attr.aria-label]="'Remove ' + item.name" (click)="removeSource(item.id)">×</button>
         </div>
+        }
       } @empty {
-        <p class="source-empty">No sources added yet.</p>
+        @if (!retrieval.sources().length) { <p class="source-empty">No sources added yet.</p> }
       }
     </div>
     <button class="build-source" type="button" [disabled]="!canBuild()" (click)="buildApp()">{{ isBuilding() ? 'Building…' : 'Build micro-app' }}</button>

@@ -9,6 +9,7 @@ import { CodeAppCompiler } from './services/core/code-app-compiler';
 import { Sidebar } from './components/sidebar/sidebar';
 import { ThinkingOrbComponent } from './components/thinking-orb/thinking-orb';
 import { ContextService } from './services/core/context';
+import { RETRIEVAL_SETTINGS } from './services/core/retrieval';
 
 @Component({ selector: 'app-thinking-orb', template: '' })
 class StubThinkingOrb {
@@ -19,7 +20,7 @@ describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(routes)],
+      providers: [provideRouter(routes), { provide: RETRIEVAL_SETTINGS, useValue: {} }],
     }).overrideComponent(Sidebar, {
       remove: { imports: [ThinkingOrbComponent] },
       add: { imports: [StubThinkingOrb] },

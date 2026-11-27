@@ -21,7 +21,7 @@ Inscribe's retrieval pipeline runs as a Google Cloud Function in [`functions/ret
 | Function, storage and browser client | Built. Tested locally, in memory and on the Firestore and Cloud Storage emulators |
 | Deploy scripts | Ready: setup, deploy, smoke test and teardown in `functions/retrieval/deploy/` |
 | Deployed function | Check the live configuration in the Cloud Console. The smoke test is the end-to-end check of a deployment, including the live Gemini call |
-| App integration | Not complete yet. Suggested steps are [below](#integrating-with-the-app) |
+| App integration | Attachment ingestion, source ownership, cited chat answers and scoped build/edit evidence are connected. See [integration guide](retrieval-integration.md) |
 | Per-user usage limits | Not built. See [open decisions](#open-decisions) |
 
 ## Background
@@ -107,7 +107,7 @@ Status and ordering data lives in small Firestore documents so it can use transa
 
 ## Integrating with the app
 
-Today the app attaches files but passes only their names to the builder: `buildFromContext` in [`app-builder.ts`](../src/app/services/core/app-builder.ts) sends "Attached file names (contents unavailable)". Integration replaces that with retrieved passages. Suggested steps:
+Historical integration plan (now implemented for attachments, chat and code-app builds/edits; see the [current integration guide](retrieval-integration.md)). Before integration the app passed only names to the builder: `buildFromContext` in [`app-builder.ts`](../src/app/services/core/app-builder.ts) sends "Attached file names (contents unavailable)". Integration replaces that with retrieved passages. Suggested steps:
 
 1. **Authentication.** Add the Firebase JS SDK, initialize it with the project's web config, and call `signInAnonymously()` at startup. Pass `() => auth.currentUser?.getIdToken()` to the client. Don't deploy with `RETRIEVAL_AUTH=none` to skip this: in that mode anyone can read anyone's data.
 2. **Configuration.** Add `retrieval.functionUrl` and the Firebase web config to `src/environments/environment.example.ts` (and each local `environment.ts`). Development can run against the local function, which needs no Gemini key or cloud project. If development uses the deployed function, add `http://localhost:4201` to its `CORS_ORIGINS`.
@@ -125,9 +125,9 @@ The five routes cover the first integration: attach, retrieve for a build, remov
 
 1. **Per-user limits.** A daily cap on ingests and bytes per uid, kept in Firestore. Also make the 24 MB upload limit an environment variable; today it can only be changed in code. This is the main protection against abuse.
 2. **Skip re-embedding unchanged content.** Store a content hash on the record and skip embedding when a re-ingest matches. This matters most for `ingest-app-state`, which apps may call often.
-3. **More detail in `GET /sources`.** Each source's scope, `appId` and update time are stored but not returned. A library screen needs them.
+3. **Source metadata (implemented).** `GET /sources` now returns scope, `appId` and update time for the source manager.
 4. **Bulk removal,** for example `POST /remove-sources { appId }`, so deleting an app also deletes its `app` sources. Today removal is one request per id.
-5. **Change a source's scope,** such as keeping a `session` attachment as `personal`, without re-uploading and re-embedding it.
+5. **Change scope (implemented).** `POST /scope-source` moves a source without re-uploading or re-embedding it.
 
 Later, if needed: uploads over 24 MB through signed Cloud Storage URLs, and deleting all of a user's data.
 
