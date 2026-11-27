@@ -1,5 +1,6 @@
-import { Injectable } from '@angular/core';
+import { Injectable, Optional } from '@angular/core';
 import { signal } from '@angular/core';
+import { RetrievalService } from './retrieval';
 
 export type ContextItemKind = 'file' | 'intent';
 
@@ -30,6 +31,7 @@ export interface ContextItem {
   providedIn: 'root',
 })
 export class ContextService {
+  constructor(@Optional() private readonly retrieval: RetrievalService | null = null) {}
   private readonly maxItems = 10;
   readonly items = signal<ContextItem[]>([]);
 
@@ -38,6 +40,7 @@ export class ContextService {
     const now = Date.now();
     const next = incoming.map((file, index) => this.toFileItem(file, now + index));
     this.pushItems(next);
+    next.forEach((item, index) => { void this.retrieval?.ingestFile(incoming[index], item.id); });
   }
 
   addIntent(text: string): void {
@@ -67,9 +70,11 @@ export class ContextService {
       URL.revokeObjectURL(found.previewUrl);
     }
     this.items.update((current) => current.filter((item) => item.id !== id));
+    if (found?.kind === 'file') this.releaseFile(id);
   }
 
   clear(): void {
+    for (const item of this.items()) if (item.kind === 'file') this.releaseFile(item.id);
     this.revokePreviews(this.items());
     this.items.set([]);
   }
@@ -80,7 +85,13 @@ export class ContextService {
     const keptIds = new Set(kept.map((item) => item.id));
     const removed = merged.filter((item) => !keptIds.has(item.id));
     this.revokePreviews(removed);
+    for (const item of removed) if (item.kind === 'file') this.releaseFile(item.id);
     this.items.set(kept);
+  }
+
+  private releaseFile(id: string): void {
+    const source = this.retrieval?.sources().find(source => source.id === id);
+    if (!source || source.scope === 'session') void this.retrieval?.removeSource(id);
   }
 
   private revokePreviews(items: ContextItem[]): void {
