@@ -3,7 +3,7 @@ import { backdropFrameImage } from './backdrop-frames';
 import { GLASS_PRESETS, GlassPreset } from './materials';
 import { blurBackdrop } from './glass-blur';
 
-interface Panel { element: HTMLElement; canvas: HTMLCanvasElement; preset: GlassPreset; radius: () => number }
+interface Panel { element: HTMLElement; canvas: HTMLCanvasElement; spare?: HTMLCanvasElement; preset: GlassPreset; radius: () => number }
 const scenes = new WeakMap<HTMLElement, GlassScene>();
 const PAD = 20; // The pinned library's shader padding.
 
@@ -149,6 +149,9 @@ class GlassScene {
   private render() {
     const renderer = this.instance?.renderer;
     if (!renderer || renderer.contextLost || this.closed || this.transitioning) return;
+    // A black shell-colored placeholder is not a valid backdrop. Leave the last
+    // presented glass intact until the actual page texture has arrived.
+    if (!this.page || !this.pagePaint || !this.page.isConnected) return;
     const rect = this.shell.getBoundingClientRect(), width = Math.ceil(rect.width), height = Math.ceil(rect.height);
     if (!width || !height) return;
     this.scene.width = width; this.scene.height = height;
@@ -171,6 +174,11 @@ class GlassScene {
     for (const panel of this.panels) {
       const r = panel.element.getBoundingClientRect();
       if (!r.width || !r.height || getComputedStyle(panel.element).visibility === 'hidden') continue;
+      const missingFrame = [...this.shell.querySelectorAll<HTMLIFrameElement>('.workspace iframe')].some(frame => {
+        const f = frame.getBoundingClientRect();
+        return f.right > r.left - PAD && f.left < r.right + PAD && f.bottom > r.top - PAD && f.top < r.bottom + PAD && !this.frameImages.has(frame);
+      });
+      if (missingFrame) { void this.refreshFrames(); continue; }
       const w = Math.ceil(r.width), h = Math.ceil(r.height);
       const config = { ...this.instance!.defaults, ...GLASS_PRESETS[panel.preset], cornerRadius: panel.radius() };
       let source = this.scene, sourceX = r.left - rect.left - PAD, sourceY = r.top - rect.top - PAD;
@@ -189,8 +197,16 @@ class GlassScene {
       }
       renderer.uploadAndBlur(source, sourceX, sourceY, w + 2 * PAD, h + 2 * PAD, config.blurAmount);
       renderer.clear(); renderer.renderGlassPanel(config, w, h, 1);
-      panel.canvas.width = w; panel.canvas.height = h;
-      panel.canvas.getContext('2d')?.drawImage(renderer.canvas, PAD, PAD, w, h, 0, 0, w, h);
+      // Resizing a presented canvas clears its backing store. Prepare the next
+      // frame off-DOM, then swap it in atomically; never clear the live image.
+      const next = panel.spare ?? document.createElement('canvas');
+      next.className = 'material-refraction';
+      next.width = w; next.height = h;
+      const context = next.getContext('2d'); if (!context) continue;
+      context.drawImage(renderer.canvas, PAD, PAD, w, h, 0, 0, w, h);
+      next.style.opacity = '1';
+      const previous = panel.canvas;
+      previous.replaceWith(next); panel.canvas = next; panel.spare = previous;
       panel.element.dataset['glassDistortion'] = 'webgl';
     }
   }
@@ -212,7 +228,7 @@ export function attachGlassScene(element: HTMLElement, layer: HTMLElement, prese
   if (!shell || typeof ResizeObserver !== 'function') return { update() {}, close() {} };
   let scene = scenes.get(shell);
   if (!scene) { scene = new GlassScene(shell); scenes.set(shell, scene); }
-  const canvas = document.createElement('canvas'); canvas.className = 'material-refraction'; layer.append(canvas);
+  const canvas = document.createElement('canvas'); canvas.className = 'material-refraction'; canvas.style.opacity = '0'; layer.append(canvas);
   const panel = { element, canvas, preset, radius }; scene.add(panel);
   return { update: () => scene!.scheduleLayout(), close: () => scene!.remove(panel) };
 }

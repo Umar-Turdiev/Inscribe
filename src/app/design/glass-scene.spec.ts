@@ -79,4 +79,38 @@ describe('shared library glass renderer', () => {
     await vi.waitFor(() => expect(engine.upload).toHaveBeenCalledOnce());
     expect(engine.capture).toHaveBeenCalledOnce(); expect(engine.created).toHaveBeenCalledOnce();
   });
+  it('does not publish an empty backdrop and swaps completed canvases without clearing the visible one', async () => {
+    let complete!: (canvas: HTMLCanvasElement) => void;
+    engine.capture.mockReturnValue(new Promise<HTMLCanvasElement>(resolve => { complete = resolve; }));
+    const element = shell.querySelector('button')!, layer = document.createElement('div'); element.append(layer);
+    const surface = attachGlassScene(element, layer, 'control', () => 27); closes.push(surface.close);
+    const initial = layer.querySelector('canvas')!;
+    await vi.waitFor(() => expect(engine.capture).toHaveBeenCalledOnce());
+    expect(engine.upload).not.toHaveBeenCalled(); expect(initial.style.opacity).toBe('0');
+    complete(document.createElement('canvas'));
+    await vi.waitFor(() => expect(engine.upload).toHaveBeenCalledOnce());
+    const front = layer.querySelector('canvas')!;
+    expect(front).not.toBe(initial); expect(front.style.opacity).toBe('1');
+    expect(initial.width).toBe(300); // Initial hidden canvas was never resized in the DOM.
+    engine.render.mockImplementationOnce(() => {
+      expect(layer.querySelector('canvas')).toBe(front);
+      expect(front.width).toBe(132);
+    });
+    surface.update();
+    await vi.waitFor(() => expect(layer.querySelector('canvas')).not.toBe(front));
+    expect(front.width).toBe(132); expect(layer.querySelectorAll('canvas')).toHaveLength(1);
+  });
+  it('waits for an overlapping sandbox texture rather than shading its empty placeholder', async () => {
+    const frame = document.createElement('iframe');
+    vi.spyOn(frame, 'getBoundingClientRect').mockReturnValue({ width: 132, height: 54, left: 0, right: 132, top: 0, bottom: 54 } as DOMRect);
+    shell.querySelector('main')!.append(frame);
+    const element = shell.querySelector('button')!, layer = document.createElement('div'); element.append(layer);
+    const surface = attachGlassScene(element, layer, 'control', () => 27); closes.push(surface.close);
+    await vi.waitFor(() => expect(engine.capture).toHaveBeenCalledOnce());
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    expect(engine.upload).not.toHaveBeenCalled();
+    expect(layer.querySelector('canvas')!.style.opacity).toBe('0');
+    frame.remove(); surface.update();
+    await vi.waitFor(() => expect(engine.upload).toHaveBeenCalled());
+  });
 });
