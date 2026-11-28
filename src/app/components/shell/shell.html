@@ -45,7 +45,7 @@
   </section>
 
   <nav class="bottom-bar" [class.assistant-open]="ui.assistantOpen()" [class.sources-open]="ui.sourcesOpen()" [attr.inert]="ui.sourcesOpen() ? '' : null" aria-label="Main controls">
-    <button class="side-control" appSurface="control" type="button" [class.liquid-press]="liquidPulse() === 'left'" [attr.inert]="ui.assistantOpen() ? '' : null" [attr.aria-hidden]="ui.assistantOpen()" [attr.aria-label]="isRuntime() ? 'Back to widgets' : ui.arranging() ? 'Done arranging' : 'Arrange widgets'" (pointerdown)="pressControl('left')" (pointerup)="releaseControl('left')" (pointercancel)="releaseControl('left')" (pointerleave)="releaseControl('left')" (blur)="releaseControl('left')" (click)="onLeftButton()">
+    <button class="side-control" type="button" [class.liquid-press]="liquidPulse() === 'left'" [attr.inert]="ui.assistantOpen() ? '' : null" [attr.aria-hidden]="ui.assistantOpen()" [attr.aria-label]="isRuntime() ? 'Back to widgets' : ui.arranging() ? 'Done arranging' : 'Arrange widgets'" (pointerdown)="pressControl('left')" (pointerup)="releaseControl('left')" (pointercancel)="releaseControl('left')" (pointerleave)="releaseControl('left')" (blur)="releaseControl('left')" (click)="onLeftButton()">
       @if (isRuntime()) {
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
       } @else if (ui.arranging()) {
@@ -55,7 +55,7 @@
       }
     </button>
 
-    <button #inscribeButton class="inscribe-control" appSurface="control" type="button" [class.liquid-press]="liquidPulse() === 'center'" [attr.aria-label]="ui.assistantOpen() ? 'Close Inscribe' : 'Ask Inscribe'" [attr.aria-expanded]="ui.assistantOpen()" (pointerdown)="pressControl('center')" (pointerup)="releaseControl('center')" (pointercancel)="releaseControl('center')" (pointerleave)="releaseControl('center')" (blur)="releaseControl('center')" (click)="onInscribeButton()">
+    <button #inscribeButton class="inscribe-control" type="button" [class.liquid-press]="liquidPulse() === 'center'" [attr.aria-label]="ui.assistantOpen() ? 'Close Inscribe' : 'Ask Inscribe'" [attr.aria-expanded]="ui.assistantOpen()" (pointerdown)="pressControl('center')" (pointerup)="releaseControl('center')" (pointercancel)="releaseControl('center')" (pointerleave)="releaseControl('center')" (blur)="releaseControl('center')" (click)="onInscribeButton()">
       @if (ui.assistantOpen()) {
         <svg class="inscribe-close-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6 18 18M18 6 6 18" /></svg>
       } @else {
@@ -67,7 +67,7 @@
       }
     </button>
 
-    <button class="side-control" appSurface="control" type="button" [class.liquid-press]="liquidPulse() === 'right'" [attr.inert]="ui.assistantOpen() ? '' : null" [attr.aria-hidden]="ui.assistantOpen()" [attr.aria-label]="ui.sourcesOpen() ? 'Close sources' : 'Open sources'" (pointerdown)="pressControl('right')" (pointerup)="releaseControl('right')" (pointercancel)="releaseControl('right')" (pointerleave)="releaseControl('right')" (blur)="releaseControl('right')" (click)="onSourcesButton()">
+    <button class="side-control" type="button" [class.liquid-press]="liquidPulse() === 'right'" [attr.inert]="ui.assistantOpen() ? '' : null" [attr.aria-hidden]="ui.assistantOpen()" [attr.aria-label]="ui.sourcesOpen() ? 'Close sources' : 'Open sources'" (pointerdown)="pressControl('right')" (pointerup)="releaseControl('right')" (pointercancel)="releaseControl('right')" (pointerleave)="releaseControl('right')" (blur)="releaseControl('right')" (click)="onSourcesButton()">
       <img src="/icons/sources.svg" alt="" aria-hidden="true" />
     </button>
   </nav>

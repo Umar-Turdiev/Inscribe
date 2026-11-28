@@ -11,11 +11,10 @@ import { OperationCancelledError } from '../../services/core/cancellation';
 import { SourceLibrary } from '../source-library/source-library';
 import { RetrievalService } from '../../services/core/retrieval';
 import { ReminderService } from '../../services/core/reminders';
-import { SurfaceDirective } from '../../design/surface.directive';
 
 @Component({
   selector: 'app-shell',
-  imports: [Sidebar, RouterOutlet, BuildActivity, SourceLibrary, SurfaceDirective],
+  imports: [Sidebar, RouterOutlet, BuildActivity, SourceLibrary],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
 })
@@ -82,7 +81,6 @@ export class Shell {
       .pipe(filter((event) => event instanceof NavigationEnd||event instanceof NavigationStart), takeUntilDestroyed(this.destroyRef))
       .subscribe(event => {
         if(event instanceof NavigationStart){
-          this.workspace?.nativeElement.dispatchEvent(new Event('inscribe:backdrop-reset',{bubbles:true}));
           if(this.router.url.split('?')[0]==='/')this.homeScroll=this.workspace?.nativeElement.scrollTop??0;
           return;
         }

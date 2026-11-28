@@ -42,6 +42,8 @@ describe('App', () => {
     const compiled = fixture.nativeElement as HTMLElement;
     expect(compiled.querySelector('.bottom-bar')).toBeTruthy();
     expect(compiled.querySelector('[aria-label="Ask Inscribe"]')).toBeTruthy();
+    expect(compiled.querySelector('.bottom-bar .material-surface')).toBeNull();
+    expect(compiled.querySelector('.bottom-bar canvas')).toBeNull();
   });
 
   it('opens the gallery in its own unbounded shell and restores home on exit', async () => {
