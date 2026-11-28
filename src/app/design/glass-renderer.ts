@@ -10,7 +10,7 @@ export function attachGlass(element:HTMLElement,options:SurfaceOptions={}):()=>v
   const doc=element.ownerDocument;
   let style=doc.getElementById('inscribe-materials');
   if(!style){style=doc.createElement('style');style.id='inscribe-materials';doc.head.append(style);}
-  style.textContent=MATERIAL_STYLE;
+  if(style.textContent!==MATERIAL_STYLE)style.textContent=MATERIAL_STYLE;
   const position=element.style.position;if(!getComputedStyle(element).position||getComputedStyle(element).position==='static')element.style.position='relative';
   const layer=doc.createElement('div');layer.className='material-backdrop';layer.dataset['glassLayer']='';layer.setAttribute('aria-hidden','true');element.prepend(layer);element.classList.add('material-surface');
   const make=(tag:string)=>doc.createElementNS(NS,tag);

@@ -26,8 +26,11 @@ class GlassScene {
   private lastWidth = 0;
   private lastHeight = 0;
   private paintRevision = 0;
-  private blurred: HTMLCanvasElement | null = null;
-  private blurKey = '';
+  private blurred = new Map<Panel, { key: string; canvas: HTMLCanvasElement }>();
+  private transitionTimer = 0;
+  private transitioning = false;
+  private captureDeferred = false;
+  private chatOpen = false;
 
   constructor(private shell: HTMLElement) {
     this.root = document.createElement('div');
@@ -35,22 +38,28 @@ class GlassScene {
     this.root.setAttribute('aria-hidden', 'true');
     document.body.append(this.root);
     this.scene = document.createElement('canvas');
-    this.observer = new MutationObserver(records => {
-      if (records.some(record => !(record.target instanceof Element) || !record.target.closest('.material-surface'))) this.invalidate();
-    });
     const workspace = shell.querySelector('.workspace');
+    this.chatOpen = !!workspace?.classList.contains('chat-backdrop');
+    this.observer = new MutationObserver(records => {
+      const chatOpen = !!workspace?.classList.contains('chat-backdrop');
+      if (chatOpen !== this.chatOpen) { this.chatOpen = chatOpen; this.holdTransition(); }
+      // Opening chat changes the workspace's class, not its captured content.
+      if (records.some(record => record.target !== workspace &&
+          (!(record.target instanceof Element) || !record.target.closest('.material-surface')))) this.invalidate();
+    });
     if (workspace) this.observer.observe(workspace, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] });
     this.resize = new ResizeObserver(() => this.invalidate()); this.resize.observe(shell);
     shell.addEventListener('scroll', this.onScroll, true);
     shell.addEventListener('inscribe:backdrop-change', this.onPaint);
-    window.addEventListener('resize', this.onPaint);
+    shell.addEventListener('transitionrun', this.onTransition);
+    window.addEventListener('resize', this.onResize);
     // Construct the library without its full-page capture/render loop. Its public
     // renderer consumes our cached local scene; destroy() still owns all resources.
     void import('@ybouane/liquidglass').then(({ LiquidGlass }) => {
       if (this.closed) return;
       try {
         this.instance = new LiquidGlass({ root: this.root, glassElements: [] });
-        this.instance.renderer.canvas.addEventListener('webglcontextrestored', this.onPaint);
+        this.instance.renderer.canvas.addEventListener('webglcontextrestored', this.onResize);
         this.invalidate();
       } catch {
         for (const panel of this.panels) panel.element.dataset['glassDistortion'] = 'unavailable';
@@ -58,26 +67,44 @@ class GlassScene {
     });
   }
 
-  private onPaint = () => this.invalidate();
+  private onPaint = () => { void this.refreshFrames(); };
+  private onResize = () => this.invalidate();
   private onScroll = () => { this.scheduleRender(); void this.refreshFrames(); };
+  private onTransition = (event: Event) => {
+    if (event.target instanceof Element && event.target.matches('.inscribe-control')) this.holdTransition();
+  };
+  private holdTransition() {
+    this.transitioning = true;
+    if (this.timer) { clearTimeout(this.timer); this.timer = 0; this.captureDeferred = true; }
+    cancelAnimationFrame(this.raf); this.raf = 0;
+    clearTimeout(this.transitionTimer);
+    this.transitionTimer = window.setTimeout(() => {
+      this.transitioning = false;
+      if (this.captureDeferred) { this.captureDeferred = false; this.invalidate(); }
+      this.scheduleRender(); void this.refreshFrames();
+    }, 340);
+  }
 
-  add(panel: Panel) { this.panels.add(panel); this.invalidate(); }
+  add(panel: Panel) { this.panels.add(panel); if (!this.pagePaint) this.invalidate(); else this.scheduleRender(); }
+  scheduleLayout() { this.scheduleRender(); }
   remove(panel: Panel) {
-    this.panels.delete(panel); panel.canvas.remove();
+    this.panels.delete(panel); this.blurred.delete(panel); panel.canvas.remove();
     if (!this.panels.size) this.destroy();
   }
   invalidate() {
     if (this.closed) return;
+    if (this.transitioning) { this.captureDeferred = true; return; }
     clearTimeout(this.timer);
-    this.timer = window.setTimeout(() => void this.capture(), 120);
+    this.timer = window.setTimeout(() => { this.timer = 0; void this.capture(); }, 120);
     this.scheduleRender();
   }
   private scheduleRender() {
-    if (this.closed || this.raf) return;
+    if (this.closed || this.transitioning || this.raf) return;
     this.raf = requestAnimationFrame(() => { this.raf = 0; this.render(); });
   }
   private async capture() {
     if (this.closed) return;
+    if (this.transitioning) { this.captureDeferred = true; return; }
     if (this.capturing) { this.again = true; return; }
     this.capturing = true;
     try {
@@ -101,6 +128,7 @@ class GlassScene {
     }
   }
   private async refreshFrames() {
+    if (this.closed || this.transitioning) return;
     const frames = [...this.shell.querySelectorAll<HTMLIFrameElement>('.workspace iframe')];
     for (const frame of this.frameImages.keys()) if (!frames.includes(frame)) this.frameImages.delete(frame);
     await Promise.all(frames.filter(frame => {
@@ -112,14 +140,15 @@ class GlassScene {
     }).map(async frame => {
       const image = await backdropFrameImage(frame);
       if (image && !this.closed && frame.isConnected) {
-        if (this.frameImages.get(frame) !== image) this.paintRevision++;
-        this.frameImages.set(frame, image); this.scheduleRender();
+        if (this.frameImages.get(frame) !== image) {
+          this.paintRevision++; this.frameImages.set(frame, image); this.scheduleRender();
+        }
       }
     }));
   }
   private render() {
     const renderer = this.instance?.renderer;
-    if (!renderer || renderer.contextLost || this.closed) return;
+    if (!renderer || renderer.contextLost || this.closed || this.transitioning) return;
     const rect = this.shell.getBoundingClientRect(), width = Math.ceil(rect.width), height = Math.ceil(rect.height);
     if (!width || !height) return;
     this.scene.width = width; this.scene.height = height;
@@ -135,12 +164,6 @@ class GlassScene {
       const r = frame.getBoundingClientRect();
       ctx.drawImage(image, r.left - rect.left, r.top - rect.top, r.width, r.height);
     }
-    let source = this.scene;
-    if (workspace?.classList.contains('chat-backdrop')) {
-      const key = [this.paintRevision, width, height, this.page?.getBoundingClientRect().top].join(':');
-      if (!this.blurred || key !== this.blurKey) { this.blurred = blurBackdrop(this.scene); this.blurKey = key; }
-      source = this.blurred;
-    }
     // Flush the renderer's size-keyed GPU cache only on a real shell size change.
     if (width !== this.lastWidth || height !== this.lastHeight) {
       renderer.resize(width, height); this.lastWidth = width; this.lastHeight = height;
@@ -150,7 +173,21 @@ class GlassScene {
       if (!r.width || !r.height || getComputedStyle(panel.element).visibility === 'hidden') continue;
       const w = Math.ceil(r.width), h = Math.ceil(r.height);
       const config = { ...this.instance!.defaults, ...GLASS_PRESETS[panel.preset], cornerRadius: panel.radius() };
-      renderer.uploadAndBlur(source, r.left - rect.left - PAD, r.top - rect.top - PAD, w + 2 * PAD, h + 2 * PAD, config.blurAmount);
+      let source = this.scene, sourceX = r.left - rect.left - PAD, sourceY = r.top - rect.top - PAD;
+      if (workspace?.classList.contains('chat-backdrop')) {
+        const halo = 32;
+        const key = [this.paintRevision, width, height, this.page?.getBoundingClientRect().top, sourceX, sourceY, w, h].join(':');
+        let blurred = this.blurred.get(panel);
+        if (!blurred || blurred.key !== key) {
+          // Blur only the sampled button region plus a halo for the 16px falloff.
+          const crop = document.createElement('canvas'); crop.width = w + 2 * (PAD + halo); crop.height = h + 2 * (PAD + halo);
+          const context = crop.getContext('2d')!;
+          context.drawImage(this.scene, halo - sourceX, halo - sourceY);
+          blurred = { key, canvas: blurBackdrop(crop) }; this.blurred.set(panel, blurred);
+        }
+        source = blurred.canvas; sourceX = halo; sourceY = halo;
+      }
+      renderer.uploadAndBlur(source, sourceX, sourceY, w + 2 * PAD, h + 2 * PAD, config.blurAmount);
       renderer.clear(); renderer.renderGlassPanel(config, w, h, 1);
       panel.canvas.width = w; panel.canvas.height = h;
       panel.canvas.getContext('2d')?.drawImage(renderer.canvas, PAD, PAD, w, h, 0, 0, w, h);
@@ -158,13 +195,14 @@ class GlassScene {
     }
   }
   private destroy() {
-    this.closed = true; clearTimeout(this.timer); cancelAnimationFrame(this.raf);
+    this.closed = true; clearTimeout(this.timer); clearTimeout(this.transitionTimer); cancelAnimationFrame(this.raf);
     this.observer.disconnect(); this.resize.disconnect();
     this.shell.removeEventListener('scroll', this.onScroll, true);
     this.shell.removeEventListener('inscribe:backdrop-change', this.onPaint);
-    window.removeEventListener('resize', this.onPaint);
-    this.instance?.renderer.canvas.removeEventListener('webglcontextrestored', this.onPaint);
-    this.instance?.destroy(); this.root.remove(); this.frameImages.clear();
+    this.shell.removeEventListener('transitionrun', this.onTransition);
+    window.removeEventListener('resize', this.onResize);
+    this.instance?.renderer.canvas.removeEventListener('webglcontextrestored', this.onResize);
+    this.instance?.destroy(); this.root.remove(); this.frameImages.clear(); this.blurred.clear();
     scenes.delete(this.shell);
   }
 }
@@ -176,5 +214,5 @@ export function attachGlassScene(element: HTMLElement, layer: HTMLElement, prese
   if (!scene) { scene = new GlassScene(shell); scenes.set(shell, scene); }
   const canvas = document.createElement('canvas'); canvas.className = 'material-refraction'; layer.append(canvas);
   const panel = { element, canvas, preset, radius }; scene.add(panel);
-  return { update: () => scene!.invalidate(), close: () => scene!.remove(panel) };
+  return { update: () => scene!.scheduleLayout(), close: () => scene!.remove(panel) };
 }

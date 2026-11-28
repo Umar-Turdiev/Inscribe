@@ -17,7 +17,7 @@ describe('shared library glass renderer', () => {
   beforeEach(() => {
     vi.clearAllMocks(); closes = [];
     vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
-    engine.readPixels.mockImplementation(() => ({ data: new Uint8ClampedArray(132 * 54 * 4), width: 132, height: 54 }));
+    engine.readPixels.mockImplementation((_x, _y, width, height) => ({ data: new Uint8ClampedArray(width * height * 4), width, height }));
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ fillRect: vi.fn(), drawImage: vi.fn(), getImageData: engine.readPixels, putImageData: vi.fn() } as any);
     engine.capture.mockResolvedValue(document.createElement('canvas'));
     shell = document.createElement('div'); shell.className = 'shell';
@@ -62,5 +62,21 @@ describe('shared library glass renderer', () => {
     await vi.waitFor(() => expect(engine.render).toHaveBeenCalled());
     expect(engine.readPixels).not.toHaveBeenCalled();
     expect(engine.upload.mock.calls.at(-1)![0]).toBe(blurred);
+    expect(blurred.width).toBe(132 + 104); expect(blurred.height).toBe(54 + 104);
+  });
+  it('keeps cached glass during the button transition and does not recapture for intermediate sizes', async () => {
+    const element = shell.querySelector('button')!, layer = document.createElement('div'); element.append(layer);
+    element.classList.add('inscribe-control');
+    const surface = attachGlassScene(element, layer, 'control', () => 27); closes.push(surface.close);
+    await vi.waitFor(() => expect(engine.capture).toHaveBeenCalledOnce());
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+    engine.upload.mockClear();
+    element.dispatchEvent(new Event('transitionrun', { bubbles: true }));
+    for (let size = 0; size < 20; size++) surface.update();
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    expect(engine.upload).not.toHaveBeenCalled();
+    expect(engine.capture).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(engine.upload).toHaveBeenCalledOnce());
+    expect(engine.capture).toHaveBeenCalledOnce(); expect(engine.created).toHaveBeenCalledOnce();
   });
 });
