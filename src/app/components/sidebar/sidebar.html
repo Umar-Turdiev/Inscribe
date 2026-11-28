@@ -45,7 +45,7 @@
 
   <section class="composer">
     <app-source-library [compact]="true" [appId]="sourceAppId()" />
-    <div class="input-wrap" [class.is-sending]="isWorking()">
+    <div class="input-wrap" appSurface="composer" [surfaceActive]="assistantOpen()" [class.is-sending]="isWorking()">
       <span class="composer-pulse" [appMonoPulse]="isWorking()" [pulseVisible]="assistantOpen()" aria-hidden="true"><span data-beam-bloom></span></span>
       <textarea
         #composerInput

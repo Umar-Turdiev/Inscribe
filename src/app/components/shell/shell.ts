@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ElementRef, HostListener, ViewChild, computed, effect, inject, signal } from '@angular/core';
-import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs/operators';
 import { Sidebar } from '../sidebar/sidebar';
@@ -11,10 +11,11 @@ import { OperationCancelledError } from '../../services/core/cancellation';
 import { SourceLibrary } from '../source-library/source-library';
 import { RetrievalService } from '../../services/core/retrieval';
 import { ReminderService } from '../../services/core/reminders';
+import { SurfaceDirective } from '../../design/surface.directive';
 
 @Component({
   selector: 'app-shell',
-  imports: [Sidebar, RouterOutlet, BuildActivity, SourceLibrary],
+  imports: [Sidebar, RouterOutlet, BuildActivity, SourceLibrary, SurfaceDirective],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
 })
@@ -28,6 +29,10 @@ export class Shell {
   @ViewChild('assistantPanel', { static: true }) private assistantPanel?: ElementRef<HTMLElement>;
   @ViewChild('sourcesPanel', { static: true }) private sourcesPanel?: ElementRef<HTMLElement>;
   @ViewChild('inscribeButton', { static: true }) private inscribeButton?: ElementRef<HTMLButtonElement>;
+  @ViewChild('workspace',{static:true}) private workspace?:ElementRef<HTMLElement>;
+  private gutterResize:ResizeObserver|null=null;
+  private gutterFrame=0;
+  private homeScroll=0;
   private activeModal: 'assistant' | 'sources' | null = null;
   private previousFocus: HTMLElement | null = null;
   private focusFrame = 0;
@@ -71,11 +76,29 @@ export class Shell {
         }
       });
     });
-    this.destroyRef.onDestroy(() => cancelAnimationFrame(this.focusFrame));
+    this.destroyRef.onDestroy(() => {cancelAnimationFrame(this.focusFrame);cancelAnimationFrame(this.gutterFrame);this.gutterResize?.disconnect();});
     this.syncRoute();
     this.router.events
-      .pipe(filter((event) => event instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.syncRoute());
+      .pipe(filter((event) => event instanceof NavigationEnd||event instanceof NavigationStart), takeUntilDestroyed(this.destroyRef))
+      .subscribe(event => {
+        if(event instanceof NavigationStart){if(this.router.url.split('?')[0]==='/')this.homeScroll=this.workspace?.nativeElement.scrollTop??0;return;}
+        this.syncRoute();this.queueGutters();
+        requestAnimationFrame(()=>{if(this.workspace)this.workspace.nativeElement.scrollTop=this.router.url.split('?')[0]==='/'?this.homeScroll:0;});
+      });
+  }
+
+  ngAfterViewInit(){
+    if(this.workspace&&typeof ResizeObserver==='function'){this.gutterResize=new ResizeObserver(()=>this.queueGutters());this.gutterResize.observe(this.workspace.nativeElement);}
+    this.queueGutters();
+  }
+  private queueGutters(){cancelAnimationFrame(this.gutterFrame);this.gutterFrame=requestAnimationFrame(()=>this.measureGutters());}
+  private measureGutters(){
+    const main=this.workspace?.nativeElement,shell=main?.parentElement;
+    const page=main&&Array.from(main.children).find(child=>child.tagName!=='ROUTER-OUTLET')as HTMLElement|undefined;
+    if(!main||!shell||!page)return;
+    const outer=main.getBoundingClientRect(),inner=page.getBoundingClientRect();
+    shell.style.setProperty('--workspace-left-inset',Math.max(0,inner.left-outer.left)+'px');
+    shell.style.setProperty('--workspace-right-inset',Math.max(0,outer.right-inner.right)+'px');
   }
 
   @HostListener('document:keydown.escape')

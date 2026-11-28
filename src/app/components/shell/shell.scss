@@ -5,6 +5,7 @@
 
 .shell {
   --bar-height: 86px;
+  --shell-gutter: 18px;
   position: relative;
   width: min(100%, 440px);
   height: 100dvh;
@@ -17,13 +18,16 @@
 .workspace {
   box-sizing: border-box;
   height: 100%;
-  padding-bottom: calc(var(--bar-height) + env(safe-area-inset-bottom));
+  padding-bottom: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   overscroll-behavior: contain;
-  scrollbar-width: none;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+  scrollbar-color: #737577 transparent;
 }
 
-.workspace::-webkit-scrollbar { display: none; }
+.workspace::-webkit-scrollbar{width:6px}.workspace::-webkit-scrollbar-thumb{background:#737577;border-radius:999px;min-height:36px}.workspace::-webkit-scrollbar-track{background:transparent}
 
 .shell.gallery-mode {
   width: 100%;
@@ -55,18 +59,7 @@
   transition: opacity 220ms ease;
 }
 
-.bottom-bar::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
-  inset: -54px 0 calc(-12px - env(safe-area-inset-bottom));
-  pointer-events: none;
-  background: linear-gradient(to bottom, transparent, rgba(8, 8, 8, 0.36) 42%, rgba(8, 8, 8, 0.84));
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 52%);
-  mask-image: linear-gradient(to bottom, transparent, #000 52%);
-}
+
 
 .bottom-bar.sources-open {
   opacity: 0.4;
@@ -93,7 +86,7 @@
   transition-timing-function: cubic-bezier(0.22, 0.88, 0.34, 1);
 }
 
-.side-control svg {
+.side-control svg:not(.material-highlight) {
   width: 20px;
   height: 20px;
   stroke: currentColor;
@@ -136,48 +129,6 @@
 .inscribe-control:focus-visible {
   outline: 2px solid #d8b7fb;
   outline-offset: 3px;
-}
-
-.liquid-surface {
-  position: absolute;
-  inset: -1px;
-  z-index: 0;
-  overflow: hidden;
-  border-radius: inherit;
-  background: rgba(145, 106, 221, 0.28);
-  filter: blur(1px);
-  pointer-events: none;
-  opacity: 0.78;
-  transition: opacity 190ms ease-out;
-}
-
-.liquid-surface::before {
-  content: '';
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 185px;
-  height: 185px;
-  border-radius: 50%;
-  background: conic-gradient(
-    #50cfff 0deg,
-    #8d76ff 90deg,
-    #f477c8 180deg,
-    #ffb075 270deg,
-    #50cfff 360deg
-  );
-  animation: pill-glow-orbit 10s linear infinite;
-}
-
-.pill-ink {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  border-radius: inherit;
-  background: #030306;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2), inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-  pointer-events: none;
-  transition: background 220ms ease, box-shadow 220ms ease;
 }
 
 .inscribe-close-mark {
@@ -226,15 +177,6 @@
   background: #fff;
 }
 
-.inscribe-control:is(:active, .liquid-press) .liquid-surface {
-  opacity: 1;
-  transition-duration: 420ms;
-}
-
-.inscribe-control[aria-expanded='true'] .liquid-surface {
-  opacity: 0.95;
-}
-
 .bottom-bar.assistant-open .side-control {
   opacity: 0;
   transform: translateY(10px) scale(0.92);
@@ -250,28 +192,6 @@
   width: 54px;
   height: 54px;
   border-radius: 50%;
-}
-
-.side-control,
-.bottom-bar.assistant-open .pill-ink {
-  background: rgba(28, 28, 28, 0.24);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
-  box-shadow: inset 0 1.2px 0 rgba(181, 185, 202, 0.34), inset 0 -0.9px 0 rgba(150, 154, 173, 0.42);
-}
-
-.bottom-bar.assistant-open .inscribe-control .liquid-surface {
-  opacity: 0;
-  visibility: hidden;
-}
-
-.bottom-bar.assistant-open .liquid-surface::before {
-  animation-play-state: paused;
-}
-
-@keyframes pill-glow-orbit {
-  from { transform: translate(-50%, -50%) rotate(0deg); }
-  to { transform: translate(-50%, -50%) rotate(360deg); }
 }
 
 @keyframes dot-light-wander {
@@ -321,12 +241,13 @@
 
 .assistant-panel {
   top: 0;
+  left: var(--workspace-left-inset,0px);
+  right: var(--workspace-right-inset,0px);
   bottom: 0;
   box-sizing: border-box;
   padding-bottom: calc(76px + env(safe-area-inset-bottom));
-  background: rgba(8, 8, 8, 0.62);
-  -webkit-backdrop-filter: blur(24px) saturate(1.05);
-  backdrop-filter: blur(24px) saturate(1.05);
+  background: transparent;
+
   opacity: 0;
   transition: opacity 230ms ease, visibility 230ms ease;
 }
@@ -485,11 +406,11 @@
 @media (prefers-reduced-motion: reduce) {
   .side-control,
   .inscribe-control,
-  .dot-field,
-  .liquid-surface { transition: none; }
-  .liquid-surface::before,
+  .dot-field { transition: none; }
   .dot-field { animation: none; }
   .panel-scrim,
   .assistant-panel,
   .sources-panel { transition: none; }
 }
+
+.workspace.chat-backdrop{filter:blur(16px)}

@@ -11,6 +11,7 @@ import { BuildActivity } from '../build-activity/build-activity';
 import { CdkTextareaAutosize } from '@angular/cdk/text-field';
 import { MonoPulse } from './mono-pulse';
 import { MobileUiService } from '../../services/core/mobile-ui';
+import { SurfaceDirective } from '../../design/surface.directive';
 import { SourceLibrary } from '../source-library/source-library';
 import { RetrievalService, RETRIEVAL_SETTINGS } from '../../services/core/retrieval';
 import { OperationCancelledError } from '../../services/core/cancellation';
@@ -83,7 +84,7 @@ describe('Sidebar task modes', () => {
         { provide: ContextService, useValue: context },
         { provide: RETRIEVAL_SETTINGS, useValue: {} },
       ],
-    }).overrideComponent(Sidebar, { set: { imports: [CdkTextareaAutosize, BuildActivity, StubThinkingOrb, MonoPulse, SourceLibrary] } }).compileComponents();
+    }).overrideComponent(Sidebar, { set: { imports: [CdkTextareaAutosize, BuildActivity, StubThinkingOrb, MonoPulse, SourceLibrary, SurfaceDirective] } }).compileComponents();
   });
 
   it('answers from the selected app sources and renders expandable citations without editing', async () => {

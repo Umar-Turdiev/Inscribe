@@ -7,6 +7,7 @@ import { GeminiService, GeminiTurn } from '../../services/core/gemini';
 import { ContextService } from '../../services/core/context';
 import { RetrievalService, Evidence, EVIDENCE_RULES } from '../../services/core/retrieval';
 import { SourceLibrary } from '../source-library/source-library';
+import { SurfaceDirective } from '../../design/surface.directive';
 import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
 import { UINode } from '../../models/ui-node';
 import { RUNTIME_SYSTEM_PROMPT } from '../../services/core/runtime-system-prompt';
@@ -177,7 +178,7 @@ ${RUNTIME_SYSTEM_PROMPT}
 
 @Component({
   selector: 'app-sidebar',
-  imports: [CdkTextareaAutosize, ThinkingOrbComponent, BuildActivity, MonoPulse, SourceLibrary],
+  imports: [CdkTextareaAutosize, ThinkingOrbComponent, BuildActivity, MonoPulse, SourceLibrary, SurfaceDirective],
   templateUrl: './sidebar.html',
   styleUrl: './sidebar.scss',
 })
