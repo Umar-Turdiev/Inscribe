@@ -40,6 +40,12 @@ declare const sdk: {
   put<T extends object = Record<string, AppValue>>(collection: string, value: T, id?: string): Promise<AppRecord<T>>;
   remove(collection: string, id: string): Promise<void>;
   todayLocal(): string;
+  readonly reminders: {
+    status(): Promise<{ notifications: string; speech: boolean }>;
+    enableNotifications(): Promise<{ notifications: string; speech: boolean }>;
+    speak(text: string): Promise<void>;
+    stopSpeaking(): Promise<void>;
+  };
 };
 declare const UI: {
 ${EXTENDED_CONTROLS_TYPES}

@@ -12,6 +12,14 @@ function artifact(appId: string, versionId: string, manifest: CodeAppManifest = 
 }
 
 describe('code app storage and bridge', () => {
+  it('does not allow a generated edit to grant itself reminder capabilities', async () => {
+    const store = new CodeAppStore();
+    const registry = new MicroAppRegistryService({} as any, store);
+    const id = 'permission-' + crypto.randomUUID();
+    await registry.createCodeApp(artifact(id, 'v1'));
+    await expect(registry.installCodeVersion(id, artifact(id, 'v2', { ...REFERENCE_MANIFEST, capabilities: ['reminders'] }))).rejects.toThrow('permission grant');
+    expect(registry.getApp(id)?.activeVersionId).toBe('v1');
+  });
   const store = new CodeAppStore();
   const bridge = new CodeAppBridge(store);
   const appId = `app-${crypto.randomUUID()}`;

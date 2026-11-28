@@ -81,6 +81,9 @@ export class MicroAppRegistryService {
     validateManifest(artifact.manifest);
     const previous = await this.getCodeArtifact(id);
     if (!previous) throw new Error('Current working version is unavailable.');
+    if (JSON.stringify(artifact.manifest.capabilities ?? []) !== JSON.stringify(previous.manifest.capabilities ?? [])) {
+      throw new Error('Changing app capabilities requires a separate permission grant.');
+    }
     for (const oldCollection of previous.manifest.collections) {
       const next = artifact.manifest.collections.find((item) => item.name === oldCollection.name);
       if (!next) throw new Error('Update would remove an existing data collection.');

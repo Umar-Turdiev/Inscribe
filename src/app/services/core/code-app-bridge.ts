@@ -1,4 +1,5 @@
-import { Injectable } from '@angular/core';
+import { Injectable, Optional } from '@angular/core';
+import { ReminderService } from './reminders';
 import { CodeAppManifest } from '../../models/code-app';
 import { CodeAppStore } from './code-app-store';
 import { isRenderedUiSummary, RenderedUiSummary } from './generated-app-design';
@@ -22,7 +23,7 @@ export interface BridgeCallbacks {
 
 @Injectable({ providedIn: 'root' })
 export class CodeAppBridge {
-  constructor(private readonly store: CodeAppStore) {}
+  constructor(private readonly store: CodeAppStore, @Optional() private readonly reminders: ReminderService | null = null) {}
 
   async dispatch(appId: string, manifest: CodeAppManifest, message: unknown, openApp?: () => void): Promise<unknown> {
     if (!message || typeof message !== 'object') throw new Error('Invalid app request.');
@@ -36,6 +37,20 @@ export class CodeAppBridge {
       throw new Error('Invalid app request.');
     }
     const payload = request.payload as Record<string, unknown>;
+    if (request.op.startsWith('reminders.')) {
+      if (!manifest.capabilities?.includes('reminders') || !this.reminders) throw new Error('Reminder access is not granted to this app.');
+      switch (request.op) {
+        case 'reminders.status': return this.reminders.status();
+        case 'reminders.enableNotifications': return this.reminders.enableNotifications();
+        case 'reminders.stopSpeaking': this.reminders.stopSpeaking(appId); return null;
+        case 'reminders.speak': {
+          const text = payload['text'];
+          if (typeof text !== 'string' || !text.trim() || text.length > 2000) throw new Error('Read aloud needs text under 2,000 characters.');
+          return this.reminders.speak(appId, text);
+        }
+        default: throw new Error('Unsupported reminder operation.');
+      }
+    }
     if (request.op === 'app.open') {
       if (!openApp) throw new Error('Opening this app is unavailable in this view.');
       openApp();
@@ -80,6 +95,7 @@ export class CodeAppBridge {
     const close = (): void => {
       if (!alive) return;
       alive = false;
+      this.reminders?.stopSpeaking(appId);
       if (readyTimer) clearTimeout(readyTimer);
       updates.unsubscribe();
       frame.removeEventListener('load', onLoad);

@@ -10,6 +10,7 @@ import { BuildActivity } from '../build-activity/build-activity';
 import { OperationCancelledError } from '../../services/core/cancellation';
 import { SourceLibrary } from '../source-library/source-library';
 import { RetrievalService } from '../../services/core/retrieval';
+import { ReminderService } from '../../services/core/reminders';
 
 @Component({
   selector: 'app-shell',
@@ -50,6 +51,7 @@ export class Shell {
   });
 
   constructor() {
+    inject(ReminderService).start();
     effect(() => {
       const nextModal = this.ui.assistantOpen() ? 'assistant' : this.ui.sourcesOpen() ? 'sources' : null;
       if (nextModal === this.activeModal) return;
