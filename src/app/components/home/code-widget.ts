@@ -4,15 +4,13 @@ import { CodeAppBridge } from '../../services/core/code-app-bridge';
 import { CodeAppCompiler } from '../../services/core/code-app-compiler';
 import { codeAppDocument } from '../../services/core/code-app-frame';
 import { WidgetGlassControl } from '../../services/core/widget-glass';
-import { SurfaceDirective } from '../../design/surface.directive';
 
 /** A widget gets its own opaque-origin sandbox and the owning app's existing storage grant. */
 @Component({
   selector: 'app-code-widget',
-  imports: [SurfaceDirective],
   template: `<div class="widget-glass-layer" aria-hidden="true">
       @for (control of controls(); track $index) {
-        <div class="widget-glass-button" appSurface="control" [style.left.px]="control.x" [style.top.px]="control.y"
+        <div class="widget-glass-button" [style.left.px]="control.x" [style.top.px]="control.y"
           [style.width.px]="control.width" [style.height.px]="control.height" [style.opacity]="control.disabled ? 0.45 : 1"></div>
       }
     </div><div #mount class="canvas" [class.failed]="failed()"></div>
@@ -22,7 +20,9 @@ import { SurfaceDirective } from '../../design/surface.directive';
   styles: `:host{display:block;position:relative;width:100%;height:100%;min-height:0;overflow:hidden}
     .canvas{position:relative;z-index:1;width:100%;height:100%}.failed{display:none}
     .widget-glass-layer{position:absolute;inset:0;z-index:0;pointer-events:none}
-    .widget-glass-button{position:absolute;border-radius:999px;pointer-events:none}
+    .widget-glass-button{position:absolute;border:0;border-radius:999px;pointer-events:none;background:transparent;
+      -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+      box-shadow:inset 0 1.2px 0 rgba(181,185,202,.34),inset 0 -.9px 0 rgba(150,154,173,.42)}
     button{width:100%;min-height:44px;border:0;border-radius:16px;color:white;background:#ffffff20;font:inherit}`,
 })
 export class CodeWidget {

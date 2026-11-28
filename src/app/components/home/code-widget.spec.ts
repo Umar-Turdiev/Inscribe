@@ -31,6 +31,8 @@ describe('sandboxed home widget', () => {
     fixture.detectChanges();
     const glass = fixture.nativeElement.querySelector('.widget-glass-button') as HTMLElement;
     expect(glass.style.left).toBe('12px'); expect(glass.style.height).toBe('34px');
+    expect(glass.classList.contains('material-surface')).toBe(false);
+    expect(glass.querySelector('canvas')).toBeNull();
     expect(glass.getAttribute('aria-hidden') ?? glass.parentElement?.getAttribute('aria-hidden')).toBe('true');
     expect(fixture.nativeElement.querySelector('iframe')).toBe(frame);
     bridge.attach.mock.calls.at(-1)![3].openApp();
