@@ -3,7 +3,7 @@ import { CORNERS, GLASS_EDGES, GlassPreset, cornerPath } from './materials';
 import { MATERIAL_STYLE } from './material-style';
 import { attachGlassScene } from './glass-scene';
 
-export interface SurfaceOptions { preset?:GlassPreset;radius?:number }
+export interface SurfaceOptions { preset?:GlassPreset;radius?:number;refraction?:boolean }
 const NS='http://www.w3.org/2000/svg';
 /** Transparent shell surfaces with the library's shared WebGL refraction and Lisse edges. */
 export function attachGlass(element:HTMLElement,options:SurfaceOptions={}):()=>void{
@@ -24,8 +24,10 @@ export function attachGlass(element:HTMLElement,options:SurfaceOptions={}):()=>v
   });
   const preset=options.preset??'control';
   let currentRadius=0;
-  element.dataset['glassState']='transparent';element.dataset['glassDistortion']='loading';
-  const scene=attachGlassScene(element,layer,preset,()=>currentRadius);
+  const refracts=options.refraction!==false;
+  element.dataset['glassState']=refracts?'transparent':'translucent';element.dataset['glassDistortion']=refracts?'loading':'none';
+  if(!refracts)layer.style.backgroundColor='rgba(28,28,28,0.16)';
+  const scene=refracts?attachGlassScene(element,layer,preset,()=>currentRadius):{update(){},close(){}};
   const update=()=>{
     const size=getLayoutSize(element),width=size.width||element.offsetWidth,height=size.height||element.offsetHeight;if(!width||!height)return;
     const radius=Math.min(options.radius??(preset==='composer'?CORNERS.composer:CORNERS.control),width/2,height/2),path=generatePath(width,height,{radius,smoothing:CORNERS.smoothing});

@@ -52,6 +52,9 @@ describe('shared library glass renderer', () => {
     const element = shell.querySelector('button')!, layer = document.createElement('div'); element.append(layer);
     closes.push(attachGlassScene(element, layer, 'composer', () => 30).close);
     await vi.waitFor(() => expect(engine.capture).toHaveBeenCalledOnce());
+    // Let the asynchronous initial paint replace the empty startup texture before
+    // checking that a later scroll reuses the settled blurred scene.
+    await new Promise<void>(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
     await vi.waitFor(() => expect(engine.readPixels).toHaveBeenCalled());
     const blurred = engine.upload.mock.calls.at(-1)![0];
     engine.readPixels.mockClear(); engine.render.mockClear();

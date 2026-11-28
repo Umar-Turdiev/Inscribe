@@ -35,4 +35,14 @@ describe('transparent shell glass',()=>{
     expect(clicked).toHaveBeenCalledOnce();expect(element.textContent).toBe('Action');
     close();expect(element.querySelector('[data-glass-layer]')).toBeNull();expect(element.classList.contains('material-surface')).toBe(false);
   });
+  it('keeps a lightweight translucent composer with matching edges and no shader canvas',()=>{
+    const element=target();element.innerHTML='<textarea></textarea>';
+    cleanups.push(attachGlass(element,{preset:'composer',refraction:false}));
+    expect(element.dataset['glassDistortion']).toBe('none');
+    expect(element.querySelector('canvas')).toBeNull();
+    expect(element.querySelectorAll('svg.material-highlight>path')).toHaveLength(2);
+    expect((element.querySelector('.material-backdrop') as HTMLElement).style.backgroundColor).toBe('rgba(28, 28, 28, 0.16)');
+    const field=element.querySelector('textarea')!;field.value='Still editable';
+    expect(field.value).toBe('Still editable');
+  });
 });
