@@ -20,7 +20,7 @@ import { WidgetGlassControl } from '../../services/core/widget-glass';
   styles: `:host{display:block;position:relative;width:100%;height:100%;min-height:0;overflow:hidden}
     .canvas{position:relative;z-index:1;width:100%;height:100%}.failed{display:none}
     .widget-glass-layer{position:absolute;inset:0;z-index:0;pointer-events:none}
-    .widget-glass-button{position:absolute;border:0;border-radius:999px;pointer-events:none;background:transparent;
+    .widget-glass-button{position:absolute;border:0;border-radius:999px;pointer-events:none;background:rgb(255 255 255 / 6%);
       -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
       box-shadow:inset 0 1.2px 0 rgba(181,185,202,.34),inset 0 -.9px 0 rgba(150,154,173,.42)}
     button{width:100%;min-height:44px;border:0;border-radius:16px;color:white;background:#ffffff20;font:inherit}`,
