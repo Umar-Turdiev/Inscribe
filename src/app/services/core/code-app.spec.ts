@@ -12,6 +12,11 @@ function artifact(appId: string, versionId: string, manifest: CodeAppManifest = 
 }
 
 describe('code app storage and bridge', () => {
+  it('omits the unsupported navigate-to directive while retaining the sandbox policy',()=>{
+    const document=codeAppDocument(artifact('csp-test','v1'),'');
+    expect(document).not.toContain('navigate-to');
+    expect(document).toContain("connect-src 'none'");expect(document).toContain("form-action 'none'");expect(document).toContain("base-uri 'none'");
+  });
   it('does not allow a generated edit to grant itself reminder capabilities', async () => {
     const store = new CodeAppStore();
     const registry = new MicroAppRegistryService({} as any, store);

@@ -139,7 +139,7 @@ export class CodeAppBridge {
       }
       if (data['kind'] === 'frame-size') {
         const height = data['height'];
-        if (typeof height === 'number' && Number.isFinite(height) && height >= 100 && height <= 4000) {
+        if (typeof height === 'number' && Number.isFinite(height) && height >= 100 && height <= 20000) {
           callbacks.resized?.(height);
         }
         return;

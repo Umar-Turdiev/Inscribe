@@ -33,8 +33,8 @@ const BOOTSTRAP = `
   let lastFrameHeight = 0;
   function reportFrameSize() {
     if (view === 'widget') return;
-    const height = Math.ceil(document.body.scrollHeight);
-    if (port && height >= 100 && height <= 4000 && Math.abs(height - lastFrameHeight) > 2) {
+    const height = Math.ceil(Math.max(mountNode.scrollHeight, mountNode.getBoundingClientRect().height));
+    if (port && height >= 100 && height <= 20000 && Math.abs(height - lastFrameHeight) > 1) {
       lastFrameHeight = height;
       port.postMessage({ kind: 'frame-size', height });
     }
@@ -233,8 +233,8 @@ const BOOTSTRAP = `
 const FRAME_STYLE = `
 :root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif;--inscribe-bg:#0b0c12;--inscribe-surface:#1c1c1f;--inscribe-surface-2:#2a2b30;--inscribe-text:#f4f4f6;--inscribe-muted:#b1b2bb;--inscribe-accent:#e0e2e8;background:var(--inscribe-bg);color:var(--inscribe-text)}
 ${Object.entries(CODE_APP_ACCENTS).map(([tone, color]) => `:root[data-tone=${tone}]{--inscribe-accent:${color}}`).join('')}
-*{box-sizing:border-box}body{margin:0;padding:4px 0 0;line-height:1.45}button,input{font:inherit}button{touch-action:manipulation}h1,h2,h3,p{overflow-wrap:anywhere}
-.inscribe-page{max-width:680px;margin:0 auto;padding:0 4px;min-width:0}
+*{box-sizing:border-box}html,body{overflow:hidden}body{margin:0;padding:0;line-height:1.45}#root{display:flow-root;min-width:0}button,input{font:inherit}button{touch-action:manipulation}h1,h2,h3,p{overflow-wrap:anywhere}
+.inscribe-page{max-width:680px;margin:0 auto;padding:0;min-width:0}
 .inscribe-section{min-width:0;margin:0 0 24px}.inscribe-section h2{font-size:18px;line-height:1.3;margin:0 0 12px;font-weight:650;letter-spacing:-.02em}
 .inscribe-stack{display:flex;flex-direction:column;min-width:0}
 .inscribe-card{border:0;border-radius:24px;background:var(--inscribe-surface);padding:20px;min-width:0}
@@ -270,7 +270,7 @@ export function codeAppDocument(artifact: CodeAppArtifact, reactRuntime: string,
   const background = view === 'widget' ? widgetAppearance(artifact.css).background : '';
   return `<!doctype html><html lang="en" data-view="${view}" data-capture-bg="${background}" data-tone="${tone}" data-css="${css}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; navigate-to 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none';">
 <style>${FRAME_STYLE}</style><style id="app-style"></style>${view === 'widget' ? `<style>html,body{width:100%!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important;background:transparent!important}#root{width:100%;height:100%;min-width:0;overflow:hidden}body{color:#fff;font-size:13px}button,input{min-height:44px}button{cursor:pointer}.home-widget button,.home-widget [role="button"]{border-radius:999px!important}</style>` : ''}</head><body><div id="root"></div>
 <script src="data:text/javascript;base64,${react}"></script><script>${BOOTSTRAP}</script>
 <script src="data:text/javascript;base64,${app}"></script></body></html>`;

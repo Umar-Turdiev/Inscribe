@@ -105,9 +105,10 @@ export class MicroAppHost {
       }
       const frame = document.createElement('iframe');
       frame.setAttribute('sandbox', 'allow-scripts');
+      frame.setAttribute('scrolling','no');
       frame.setAttribute('title', artifact.manifest.title);
       frame.className = 'code-app-frame';
-      frame.style.cssText = 'width:100%;height:calc(100dvh - 190px);min-height:0;border:0;border-radius:22px;background:#0b0c12';
+      frame.style.cssText = 'display:block;width:100%;height:calc(100dvh - 190px);min-height:0;border:0;border-radius:0;background:transparent';
       this.closeBridge = this.bridge.attach(frame, dataId, artifact.manifest, {
         ready: () => { this.frameStatus.set('ready'); this.sendViewportHeight(); },
         error: (message) => { this.frameError.set(message); this.frameStatus.set('error'); },
