@@ -54,6 +54,12 @@ describe('widget runtime SDK', () => {
     port.onmessage!({ data: { kind: 'records-changed', collection: 'entries' } });
     expect(reload).toHaveBeenCalledOnce();
   });
+  it('does not install the full-app scroll interceptor in a home widget', () => {
+    const event = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 80 });
+    document.getElementById('root')!.dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
+    expect(port.postMessage.mock.calls.some(([message]) => message.kind === 'page-scroll')).toBe(false);
+  });
   it('sends storage writes and explicit open requests over the existing message port', async () => {
     const write = sdk.put('entries', { label: 'Water', amount: 1 }, 'today');
     await Promise.resolve();

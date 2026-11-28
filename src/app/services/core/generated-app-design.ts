@@ -5,6 +5,7 @@ export const GENERATED_APP_BORDER_RULE = `Keep app UI borderless by default. Use
 /** Inscribe's own design direction for apps inside its mobile shell. */
 export const GENERATED_APP_DESIGN_CONTEXT = `
 Design the interface for the user's job, inside Inscribe's near-black mobile shell. The generated app may have its own character, but its controls should feel related to the surrounding product.
+The host owns the page canvas and vertical scrolling. Keep html, body, #root and App's outer page wrapper background transparent; use color on meaningful inner surfaces or a game playfield, not a full-page fill. Use normal document flow for app pages so the host can measure their height. Do not create a second viewport-height scrolling page inside the app; bounded lists and textareas may scroll locally.
 Before coding, choose one specific visual idea appropriate to the task. A reading app can be quiet and typographic; a game can have expressive art inside its playfield. Do not use the same dashboard layout for both.
 Build a clear hierarchy: the primary task and one primary action should be obvious within a glance. Group related controls with spacing and alignment. Use a distinct surface only when it marks a real section; avoid cards nested inside cards.
 Keep the chrome calm: one accent color, supporting neutrals, and restrained contrast. Gradients, glow, glass, shadows, and decorative icons need a task-specific reason. Do not combine them as generic decoration. Game art may be lively; navigation, forms, and controls should remain legible.

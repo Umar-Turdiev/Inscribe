@@ -50,6 +50,17 @@ describe('in-place app preview', () => {
     onResize(650);
     expect((fixture.nativeElement.querySelector('iframe') as HTMLIFrameElement).style.height).toBe('650px');
     const frame = fixture.nativeElement.querySelector('iframe') as HTMLIFrameElement;
+    const workspace = document.createElement('div');
+    workspace.className = 'workspace';
+    frame.parentElement!.parentElement!.append(workspace);
+    workspace.append(frame.parentElement!);
+    const scrollPage = ((bridge.attach.mock.calls.at(-1) as unknown[])[3] as { scrollPage(delta: number): void }).scrollPage;
+    scrollPage(120);
+    expect(workspace.scrollTop).toBe(120);
+    workspace.inert = true;
+    scrollPage(80);
+    expect(workspace.scrollTop).toBe(120);
+    workspace.inert = false;
     const viewportMessage = vi.spyOn(frame.contentWindow!, 'postMessage');
     ((bridge.attach.mock.calls.at(-1) as unknown[])[3] as { ready(): void }).ready();
     expect(viewportMessage.mock.calls.some(([message]) =>

@@ -16,6 +16,7 @@ export interface BridgeCallbacks {
   error(message: string): void;
   changed(): void;
   resized?(height: number): void;
+  scrollPage?(delta: number): void;
   uiSummary?(summary: RenderedUiSummary): void;
   uiSummaryError?(message: string): void;
   openApp?(): void;
@@ -141,6 +142,13 @@ export class CodeAppBridge {
         const height = data['height'];
         if (typeof height === 'number' && Number.isFinite(height) && height >= 100 && height <= 20000) {
           callbacks.resized?.(height);
+        }
+        return;
+      }
+      if (data['kind'] === 'page-scroll') {
+        const delta = data['delta'];
+        if (typeof delta === 'number' && Number.isFinite(delta) && Math.abs(delta) <= 2048) {
+          callbacks.scrollPage?.(delta);
         }
         return;
       }

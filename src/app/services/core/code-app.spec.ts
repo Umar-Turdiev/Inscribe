@@ -122,8 +122,9 @@ describe('code app storage and bridge', () => {
     const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => undefined);
     const uiSummary = vi.fn();
     const resized = vi.fn();
+    const scrollPage = vi.fn();
     const close = bridge.attach(frame, appId, REFERENCE_MANIFEST, {
-      ready: vi.fn(), error: vi.fn(), changed: vi.fn(), uiSummary, resized,
+      ready: vi.fn(), error: vi.fn(), changed: vi.fn(), uiSummary, resized, scrollPage,
     });
     try {
       frame.dispatchEvent(new Event('load'));
@@ -145,6 +146,12 @@ describe('code app storage and bridge', () => {
       port.postMessage({ kind: 'frame-size', height: 99999 });
       await vi.waitFor(() => expect(resized).toHaveBeenCalledOnce());
       expect(resized).toHaveBeenCalledWith(640);
+      port.postMessage({ kind: 'page-scroll', delta: 120 });
+      port.postMessage({ kind: 'page-scroll', delta: -40 });
+      port.postMessage({ kind: 'page-scroll', delta: Infinity });
+      port.postMessage({ kind: 'page-scroll', delta: 99999 });
+      await vi.waitFor(() => expect(scrollPage).toHaveBeenCalledTimes(2));
+      expect(scrollPage.mock.calls).toEqual([[120], [-40]]);
       const notifications: unknown[] = [];
       port.onmessage = (event) => notifications.push(event.data);
       await store.putRecord('other-app', REFERENCE_MANIFEST, 'entries', { amount: 9 });

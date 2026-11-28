@@ -7,11 +7,11 @@
   min-height: 100%;
   box-sizing: border-box;
   padding: 0 var(--shell-gutter,18px) calc(var(--bar-height,86px) + env(safe-area-inset-bottom) + 24px);
-  background: #0b0c12;
+  background: transparent;
 }
 
 .app-heading {
-  --top-fade-rgb: 11, 12, 18;
+  --top-fade-rgb: 0, 0, 0;
   min-height: 28px;
   margin: 0 calc(-1 * var(--shell-gutter,18px)) 8px;
   padding: 10px var(--shell-gutter,18px);

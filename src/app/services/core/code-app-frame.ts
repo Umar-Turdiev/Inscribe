@@ -1,6 +1,7 @@
 import { CodeAppArtifact } from '../../models/code-app';
 import { EXTENDED_CONTROLS_BOOTSTRAP, EXTENDED_CONTROLS_STYLE } from './code-app-controls';
 import { widgetStyles, widgetAppearance } from './widget-contract';
+import { installAppScrollBridge } from './code-app-scroll';
 
 /** Shared by the sandbox theme and its control-library swatches. */
 export const CODE_APP_ACCENTS = {
@@ -26,6 +27,7 @@ const BOOTSTRAP = `
   const view = document.documentElement.dataset.view === 'widget' ? 'widget' : 'app';
   const recordListeners = new Set();
   let port = null;
+  if (view === 'app') (${installAppScrollBridge.toString()})(document, (delta) => port?.postMessage({ kind: 'page-scroll', delta }));
   let inspect = false;
   const report = (error) => port?.postMessage({ kind: 'runtime-error', message: String(error || 'Render error').slice(0, 500) });
   const mountNode = document.getElementById('root');
@@ -231,10 +233,14 @@ const BOOTSTRAP = `
 })();`;
 
 const FRAME_STYLE = `
-:root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif;--inscribe-bg:#0b0c12;--inscribe-surface:#1c1c1f;--inscribe-surface-2:#2a2b30;--inscribe-text:#f4f4f6;--inscribe-muted:#b1b2bb;--inscribe-accent:#e0e2e8;background:var(--inscribe-bg);color:var(--inscribe-text)}
+:root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif;--inscribe-bg:transparent;--inscribe-surface:#1c1c1f;--inscribe-surface-2:#2a2b30;--inscribe-text:#f4f4f6;--inscribe-muted:#b1b2bb;--inscribe-accent:#e0e2e8;background:transparent;color:var(--inscribe-text)}
 ${Object.entries(CODE_APP_ACCENTS).map(([tone, color]) => `:root[data-tone=${tone}]{--inscribe-accent:${color}}`).join('')}
 *{box-sizing:border-box}html,body{overflow:hidden}body{margin:0;padding:0;line-height:1.45}#root{display:flow-root;min-width:0}button,input{font:inherit}button{touch-action:manipulation}h1,h2,h3,p{overflow-wrap:anywhere}
 .inscribe-page{max-width:680px;margin:0 auto;padding:0;min-width:0}
+html[data-view=app],html[data-view=app] body,html[data-view=app] #root,html[data-view=app] #root>*{background:none!important}
+html[data-view=app],html[data-view=app] body{overflow:hidden!important}
+html[data-view=app]{color-scheme:normal!important}
+html[data-view=app] :is(input,textarea,select){color-scheme:dark}
 .inscribe-section{min-width:0;margin:0 0 24px}.inscribe-section h2{font-size:18px;line-height:1.3;margin:0 0 12px;font-weight:650;letter-spacing:-.02em}
 .inscribe-stack{display:flex;flex-direction:column;min-width:0}
 .inscribe-card{border:0;border-radius:24px;background:var(--inscribe-surface);padding:20px;min-width:0}

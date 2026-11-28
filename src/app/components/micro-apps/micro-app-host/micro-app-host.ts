@@ -114,6 +114,10 @@ export class MicroAppHost {
         error: (message) => { this.frameError.set(message); this.frameStatus.set('error'); },
         changed: () => undefined,
         resized: (height) => { frame.style.height = `${Math.ceil(height)}px`; },
+        scrollPage: (delta) => {
+          const workspace = mount.closest<HTMLElement>('.workspace');
+          if (workspace && !workspace.inert) workspace.scrollTop += delta;
+        },
       });
       frame.srcdoc = codeAppDocument(artifact, runtime);
       this.frame = frame;
