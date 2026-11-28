@@ -100,7 +100,7 @@
 
   @if (focusedCard(); as selected) {
     <button class="drawer-dismiss" type="button" aria-label="Close quick actions" (click)="closeDrawer()"></button>
-    <section class="quick-drawer" [attr.aria-label]="selected.title + ' quick actions'">
+    <section class="quick-drawer" data-glass-overlay [attr.aria-label]="selected.title + ' quick actions'">
       <div class="drawer-heading">
         <span>{{ selected.title }}</span>
         <button type="button" (click)="closeDrawer()" aria-label="Close quick actions">×</button>

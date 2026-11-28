@@ -81,7 +81,11 @@ export class Shell {
     this.router.events
       .pipe(filter((event) => event instanceof NavigationEnd||event instanceof NavigationStart), takeUntilDestroyed(this.destroyRef))
       .subscribe(event => {
-        if(event instanceof NavigationStart){if(this.router.url.split('?')[0]==='/')this.homeScroll=this.workspace?.nativeElement.scrollTop??0;return;}
+        if(event instanceof NavigationStart){
+          this.workspace?.nativeElement.dispatchEvent(new Event('inscribe:backdrop-reset',{bubbles:true}));
+          if(this.router.url.split('?')[0]==='/')this.homeScroll=this.workspace?.nativeElement.scrollTop??0;
+          return;
+        }
         this.syncRoute();this.queueGutters();
         requestAnimationFrame(()=>{if(this.workspace)this.workspace.nativeElement.scrollTop=this.router.url.split('?')[0]==='/'?this.homeScroll:0;});
       });

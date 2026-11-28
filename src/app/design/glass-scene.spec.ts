@@ -113,4 +113,21 @@ describe('shared library glass renderer', () => {
     frame.remove(); surface.update();
     await vi.waitFor(() => expect(engine.upload).toHaveBeenCalled());
   });
+  it('shows the live background immediately on navigation and never republishes an obsolete capture', async () => {
+    const element = shell.querySelector('button')!, layer = document.createElement('div'); element.append(layer);
+    const surface = attachGlassScene(element, layer, 'control', () => 27); closes.push(surface.close);
+    await vi.waitFor(() => expect(element.dataset['glassFresh']).toBe('true'));
+    let finishOld!: (canvas: HTMLCanvasElement) => void;
+    engine.capture.mockReturnValueOnce(new Promise<HTMLCanvasElement>(resolve => { finishOld = resolve; }));
+    shell.dispatchEvent(new Event('inscribe:backdrop-reset'));
+    expect(element.dataset['glassFresh']).toBe('false');
+    await vi.waitFor(() => expect(engine.capture).toHaveBeenCalledTimes(2));
+    shell.querySelector('main')!.textContent = 'New page';
+    await Promise.resolve();
+    engine.upload.mockClear(); finishOld(document.createElement('canvas'));
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    expect(element.dataset['glassFresh']).toBe('false'); expect(engine.upload).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(element.dataset['glassFresh']).toBe('true'));
+    expect(engine.capture).toHaveBeenCalledTimes(3);
+  });
 });

@@ -35,17 +35,19 @@ const BOOTSTRAP = `
   // Only requested frames paint into the shell's local glass texture. This is
   // independent of AI visual review and never persists or transmits screenshots.
   let backdropWatching = false;
-  let backdropTimer = 0;
+  let backdropDirtyQueued = false;
   const backdropDirty = () => {
-    if (!backdropWatching) return;
-    clearTimeout(backdropTimer);
-    backdropTimer = setTimeout(() => port?.postMessage({ kind: 'backdrop-dirty' }), 180);
+    if (!backdropWatching || backdropDirtyQueued) return;
+    backdropDirtyQueued = true;
+    queueMicrotask(() => { backdropDirtyQueued = false; port?.postMessage({ kind: 'backdrop-dirty' }); });
   };
   if (typeof MutationObserver === 'function') {
     new MutationObserver(backdropDirty).observe(mountNode, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] });
   }
   document.addEventListener('input', backdropDirty, { passive: true });
   document.addEventListener('change', backdropDirty, { passive: true });
+  document.addEventListener('pointerdown', backdropDirty, { capture: true, passive: true });
+  document.addEventListener('keydown', backdropDirty, true);
   async function paintBackdrop(id) {
     backdropWatching = true;
     try {

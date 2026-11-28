@@ -70,6 +70,17 @@ describe('widget runtime SDK', () => {
     expect(capture.mock.calls[0][1]).toMatchObject({ skipFonts: true, fontEmbedCSS: '' });
     expect(port.postMessage).toHaveBeenCalledWith({ kind: 'backdrop-image', id: 7, data: 'cGFpbnQ=' });
   });
+  it('invalidates a visible texture on interaction without waiting for a debounce or recapturing', async () => {
+    port.onmessage!({ data: { kind: 'backdrop-capture', id: 7 } });
+    await Promise.resolve(); port.postMessage.mockClear();
+    const target = document.getElementById('root')!;
+    target.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    target.dispatchEvent(new Event('input', { bubbles: true }));
+    await Promise.resolve();
+    expect(port.postMessage).toHaveBeenCalledTimes(1);
+    expect(port.postMessage).toHaveBeenCalledWith({ kind: 'backdrop-dirty' });
+    expect(capture).toHaveBeenCalledOnce();
+  });
   it('sends storage writes and explicit open requests over the existing message port', async () => {
     const write = sdk.put('entries', { label: 'Water', amount: 1 }, 'today');
     await Promise.resolve();

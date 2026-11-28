@@ -31,6 +31,10 @@ class GlassScene {
   private transitioning = false;
   private captureDeferred = false;
   private chatOpen = false;
+  private hostRevision = 0;
+  private readyRevision = -1;
+  private frameTimer = 0;
+  private overlays = new Map<HTMLElement, HTMLCanvasElement>();
 
   constructor(private shell: HTMLElement) {
     this.root = document.createElement('div');
@@ -42,7 +46,7 @@ class GlassScene {
     this.chatOpen = !!workspace?.classList.contains('chat-backdrop');
     this.observer = new MutationObserver(records => {
       const chatOpen = !!workspace?.classList.contains('chat-backdrop');
-      if (chatOpen !== this.chatOpen) { this.chatOpen = chatOpen; this.holdTransition(); }
+      if (chatOpen !== this.chatOpen) { this.chatOpen = chatOpen; this.showLive(); this.holdTransition(); }
       // Opening chat changes the workspace's class, not its captured content.
       if (records.some(record => record.target !== workspace &&
           (!(record.target instanceof Element) || !record.target.closest('.material-surface')))) this.invalidate();
@@ -51,6 +55,7 @@ class GlassScene {
     this.resize = new ResizeObserver(() => this.invalidate()); this.resize.observe(shell);
     shell.addEventListener('scroll', this.onScroll, true);
     shell.addEventListener('inscribe:backdrop-change', this.onPaint);
+    shell.addEventListener('inscribe:backdrop-reset', this.onReset);
     shell.addEventListener('transitionrun', this.onTransition);
     window.addEventListener('resize', this.onResize);
     // Construct the library without its full-page capture/render loop. Its public
@@ -67,9 +72,25 @@ class GlassScene {
     });
   }
 
-  private onPaint = () => { void this.refreshFrames(); };
+  private showLive(frame?: HTMLIFrameElement) {
+    for (const panel of this.panels) {
+      if (frame) {
+        const f = frame.getBoundingClientRect(), p = panel.element.getBoundingClientRect();
+        if (f.right <= p.left - PAD || f.left >= p.right + PAD || f.bottom <= p.top - PAD || f.top >= p.bottom + PAD) continue;
+      }
+      panel.element.dataset['glassFresh'] = 'false';
+    }
+  }
+  private onReset = () => this.invalidate();
+  private onPaint = (event: Event) => {
+    if (event.target instanceof HTMLIFrameElement) {
+      this.frameImages.delete(event.target); this.showLive(event.target);
+    }
+    clearTimeout(this.frameTimer);
+    this.frameTimer = window.setTimeout(() => void this.refreshFrames(), 60);
+  };
   private onResize = () => this.invalidate();
-  private onScroll = () => { this.scheduleRender(); void this.refreshFrames(); };
+  private onScroll = () => { this.showLive(); this.scheduleRender(); void this.refreshFrames(); };
   private onTransition = (event: Event) => {
     if (event.target instanceof Element && event.target.matches('.inscribe-control')) this.holdTransition();
   };
@@ -89,9 +110,15 @@ class GlassScene {
   scheduleLayout() { this.scheduleRender(); }
   remove(panel: Panel) {
     this.panels.delete(panel); this.blurred.delete(panel); panel.canvas.remove();
+    delete panel.element.dataset['glassFresh'];
     if (!this.panels.size) this.destroy();
   }
   invalidate() {
+    if (this.closed) return;
+    this.hostRevision++; this.showLive();
+    this.queueCapture();
+  }
+  private queueCapture() {
     if (this.closed) return;
     if (this.transitioning) { this.captureDeferred = true; return; }
     clearTimeout(this.timer);
@@ -107,6 +134,7 @@ class GlassScene {
     if (this.transitioning) { this.captureDeferred = true; return; }
     if (this.capturing) { this.again = true; return; }
     this.capturing = true;
+    const revision = this.hostRevision;
     try {
       const workspace = this.shell.querySelector<HTMLElement>('.workspace');
       const page = workspace && Array.from(workspace.children).find(child => child.tagName !== 'ROUTER-OUTLET') as HTMLElement | undefined;
@@ -114,17 +142,24 @@ class GlassScene {
       const rect = page.getBoundingClientRect();
       const height = Math.max(rect.height, page.scrollHeight);
       const { toCanvas } = await import('html-to-image');
-      const paint = await toCanvas(page, {
+      const paintPromise = toCanvas(page, {
         width: rect.width, height, pixelRatio: Math.min(1, 1400 / Math.max(1, height)),
         skipFonts: true, fontEmbedCSS: '',
-        filter: node => !(node instanceof Element) || !node.matches('iframe,.material-surface,script'),
+        filter: node => !(node instanceof Element) || !node.matches('iframe,.material-surface,script,[data-glass-overlay]'),
       });
-      if (!this.closed && page.isConnected) { this.page = page; this.pagePaint = paint; this.paintRevision++; }
+      const [paint, overlays] = await Promise.all([paintPromise, Promise.all([...page.querySelectorAll<HTMLElement>('[data-glass-overlay]')].map(async element => {
+        const box = element.getBoundingClientRect();
+        const canvas = await toCanvas(element, { width: box.width, height: box.height, pixelRatio: 1, skipFonts: true, fontEmbedCSS: '',
+          style: { position: 'relative', left: '0', top: '0', bottom: 'auto', transform: 'none' } });
+        return [element, canvas] as const;
+      }))]);
+      if (revision !== this.hostRevision || !page.isConnected) { this.again = true; return; }
+      if (!this.closed) { this.page = page; this.pagePaint = paint; this.overlays = new Map(overlays); this.paintRevision++; this.readyRevision = revision; }
       await this.refreshFrames();
-    } catch { /* Retain the last good scene instead of blanking the controls. */ }
+    } catch { /* Keep the live backdrop active if a replacement capture fails. */ }
     finally {
       this.capturing = false; this.scheduleRender();
-      if (this.again) { this.again = false; this.invalidate(); }
+      if (this.again) { this.again = false; this.queueCapture(); }
     }
   }
   private async refreshFrames() {
@@ -149,9 +184,9 @@ class GlassScene {
   private render() {
     const renderer = this.instance?.renderer;
     if (!renderer || renderer.contextLost || this.closed || this.transitioning) return;
-    // A black shell-colored placeholder is not a valid backdrop. Leave the last
-    // presented glass intact until the actual page texture has arrived.
-    if (!this.page || !this.pagePaint || !this.page.isConnected) return;
+    // Never publish a missing or obsolete backdrop. The live transparent layer
+    // shows current content until the replacement texture is ready.
+    if (!this.page || !this.pagePaint || !this.page.isConnected || this.readyRevision !== this.hostRevision) return;
     const rect = this.shell.getBoundingClientRect(), width = Math.ceil(rect.width), height = Math.ceil(rect.height);
     if (!width || !height) return;
     this.scene.width = width; this.scene.height = height;
@@ -165,6 +200,11 @@ class GlassScene {
     for (const [frame, image] of this.frameImages) {
       if (!frame.isConnected) continue;
       const r = frame.getBoundingClientRect();
+      ctx.drawImage(image, r.left - rect.left, r.top - rect.top, r.width, r.height);
+    }
+    for (const [element, image] of this.overlays) {
+      if (!element.isConnected) continue;
+      const r = element.getBoundingClientRect();
       ctx.drawImage(image, r.left - rect.left, r.top - rect.top, r.width, r.height);
     }
     // Flush the renderer's size-keyed GPU cache only on a real shell size change.
@@ -208,17 +248,19 @@ class GlassScene {
       const previous = panel.canvas;
       previous.replaceWith(next); panel.canvas = next; panel.spare = previous;
       panel.element.dataset['glassDistortion'] = 'webgl';
+      panel.element.dataset['glassFresh'] = 'true';
     }
   }
   private destroy() {
-    this.closed = true; clearTimeout(this.timer); clearTimeout(this.transitionTimer); cancelAnimationFrame(this.raf);
+    this.closed = true; clearTimeout(this.timer); clearTimeout(this.transitionTimer); clearTimeout(this.frameTimer); cancelAnimationFrame(this.raf);
     this.observer.disconnect(); this.resize.disconnect();
     this.shell.removeEventListener('scroll', this.onScroll, true);
     this.shell.removeEventListener('inscribe:backdrop-change', this.onPaint);
+    this.shell.removeEventListener('inscribe:backdrop-reset', this.onReset);
     this.shell.removeEventListener('transitionrun', this.onTransition);
     window.removeEventListener('resize', this.onResize);
     this.instance?.renderer.canvas.removeEventListener('webglcontextrestored', this.onResize);
-    this.instance?.destroy(); this.root.remove(); this.frameImages.clear(); this.blurred.clear();
+    this.instance?.destroy(); this.root.remove(); this.frameImages.clear(); this.blurred.clear(); this.overlays.clear();
     scenes.delete(this.shell);
   }
 }
@@ -229,6 +271,7 @@ export function attachGlassScene(element: HTMLElement, layer: HTMLElement, prese
   let scene = scenes.get(shell);
   if (!scene) { scene = new GlassScene(shell); scenes.set(shell, scene); }
   const canvas = document.createElement('canvas'); canvas.className = 'material-refraction'; canvas.style.opacity = '0'; layer.append(canvas);
+  element.dataset['glassFresh'] = 'false';
   const panel = { element, canvas, preset, radius }; scene.add(panel);
   return { update: () => scene!.scheduleLayout(), close: () => scene!.remove(panel) };
 }
