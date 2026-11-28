@@ -131,4 +131,12 @@ describe('App', () => {
     expect(start).not.toHaveBeenCalled();
     expect(builder.status().message).toBe('Writing app code');
   });
+  it('keeps Sources focused on files when there is no build idea', async () => {
+    const fixture = TestBed.createComponent(App); await fixture.whenStable();
+    TestBed.inject(MobileUiService).openSources(); fixture.detectChanges();
+    const panel = fixture.nativeElement.querySelector('.sources-panel');
+    expect(panel.querySelector('.add-source')).not.toBeNull();
+    expect(panel.querySelector('.build-source')).toBeNull();
+    expect(panel.textContent).not.toContain('YOUR SPACE');
+  });
 });

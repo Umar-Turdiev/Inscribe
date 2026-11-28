@@ -20,28 +20,39 @@
 
   <section #sourcesPanel class="sources-panel" role="dialog" aria-label="Sources" tabindex="-1" [attr.aria-modal]="ui.sourcesOpen() ? 'true' : null" [class.open]="ui.sourcesOpen()" [attr.inert]="ui.sourcesOpen() ? null : ''" [attr.aria-hidden]="!ui.sourcesOpen()">
     <header class="panel-heading">
-      <div><span class="panel-kicker">YOUR SPACE</span><h2>Sources</h2></div>
-      <button type="button" aria-label="Close sources" (click)="ui.closeSources()">×</button>
+      <h2>Sources</h2>
+      <button type="button" aria-label="Close sources" (click)="ui.closeSources()">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+      </button>
     </header>
-    <p class="sources-description">Read files in chat or use them to build an app. Keep them with a conversation, an app, or your library.</p>
     <input #sourceInput type="file" multiple (change)="onFilePicked($event)" />
-    <button class="add-source" type="button" (click)="sourceInput.click()">＋ Add files</button>
+    <div class="source-tools">
+      <select aria-label="Files for" [value]="sourceAppId() ?? ''" (change)="selectSourceApp($event)">
+        <option value="">My space</option>
+        @for (app of registry.apps(); track app.id) { <option [value]="app.id">{{ app.title }}</option> }
+      </select>
+      <button class="add-source" type="button" (click)="sourceInput.click()">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 12 5-5a3 3 0 0 1 4 4l-7 7a5 5 0 0 1-7-7l8-8" /></svg>
+        Add files
+      </button>
+    </div>
     <div class="source-list">
-      <app-source-library />
+      @if (!sourceAppId()) { <app-personal-notes /> }
+      <app-source-library [appId]="sourceAppId()" [viewScope]="sourceAppId() ? 'app' : 'space'" [hidePersonalNotes]="!sourceAppId()" />
       @for (item of context.items(); track item.id) {
         @if (item.kind === 'intent') {
         <div class="source-item">
-          <span class="source-kind">{{ item.kind === 'intent' ? 'IDEA' : (item.fileKind ?? 'FILE').toUpperCase() }}</span>
-          <span class="source-name">{{ item.name }}</span>
+          <span class="source-kind">Idea</span>
+          <span class="source-name">{{ item.text || item.name }}</span>
           <button type="button" [attr.aria-label]="'Remove ' + item.name" (click)="removeSource(item.id)">×</button>
         </div>
         }
-      } @empty {
-        @if (!retrieval.sources().length) { <p class="source-empty">No sources added yet.</p> }
       }
     </div>
-    <button class="build-source" type="button" [disabled]="!canBuild()" (click)="buildApp()">{{ isBuilding() ? 'Building…' : 'Build micro-app' }}</button>
-    @if (isBuilding() || buildStatus().phase === 'error') { <app-build-activity /> }
+    @if (hasBuildIntent() || isBuilding()) {
+      <button class="build-source" type="button" [disabled]="!canBuild()" (click)="buildApp()">{{ isBuilding() ? 'Building…' : 'Build micro-app' }}</button>
+      @if (isBuilding() || buildStatus().phase === 'error') { <app-build-activity /> }
+    }
   </section>
 
   <nav class="bottom-bar" [class.assistant-open]="ui.assistantOpen()" [class.sources-open]="ui.sourcesOpen()" [attr.inert]="ui.sourcesOpen() ? '' : null" aria-label="Main controls">

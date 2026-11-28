@@ -11,10 +11,12 @@ import { OperationCancelledError } from '../../services/core/cancellation';
 import { SourceLibrary } from '../source-library/source-library';
 import { RetrievalService } from '../../services/core/retrieval';
 import { ReminderService } from '../../services/core/reminders';
+import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
+import { PersonalNotes } from '../source-library/personal-notes';
 
 @Component({
   selector: 'app-shell',
-  imports: [Sidebar, RouterOutlet, BuildActivity, SourceLibrary],
+  imports: [Sidebar, RouterOutlet, BuildActivity, SourceLibrary, PersonalNotes],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
 })
@@ -25,6 +27,12 @@ export class Shell {
   protected readonly context = inject(ContextService);
   protected readonly retrieval = inject(RetrievalService);
   protected readonly ui = inject(MobileUiService);
+  protected readonly registry = inject(MicroAppRegistryService);
+  private readonly sourceAppChoice = signal<string | null>(null);
+  protected readonly sourceAppId = computed(() => {
+    this.registry.revision();
+    const id = this.sourceAppChoice(); return id && this.registry.getApp(id) ? id : null;
+  });
   @ViewChild('assistantPanel', { static: true }) private assistantPanel?: ElementRef<HTMLElement>;
   @ViewChild('sourcesPanel', { static: true }) private sourcesPanel?: ElementRef<HTMLElement>;
   @ViewChild('inscribeButton', { static: true }) private inscribeButton?: ElementRef<HTMLButtonElement>;
@@ -40,8 +48,9 @@ export class Shell {
   protected readonly isBuilding = signal(false);
   protected readonly liquidPulse = signal<'left' | 'center' | 'right' | null>(null);
   protected readonly buildStatus = this.appBuilder.status;
+  protected readonly hasBuildIntent = computed(() => this.context.items().some(item => item.kind === 'intent'));
   protected readonly canBuild = computed(() =>
-    this.context.items().some((item) => item.kind === 'intent') && !this.isBuilding() &&
+    this.hasBuildIntent() && !this.isBuilding() &&
       this.buildStatus().phase !== 'building',
   );
   protected readonly dots = Array.from({ length: 189 }, (_, index) => {
@@ -59,6 +68,7 @@ export class Shell {
     effect(() => {
       const nextModal = this.ui.assistantOpen() ? 'assistant' : this.ui.sourcesOpen() ? 'sources' : null;
       if (nextModal === this.activeModal) return;
+      if (nextModal === 'sources') this.sourceAppChoice.set(this.currentAppId());
       if (nextModal && !this.activeModal) {
         this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       }
@@ -179,9 +189,15 @@ export class Shell {
   protected onFilePicked(event: Event): void {
     const input = event.target as HTMLInputElement;
     if (input.files?.length) {
-      this.context.addFiles(input.files);
+      const appId = this.sourceAppId();
+      this.context.addFiles(input.files, appId ? { scope: 'app', appId } : { scope: 'personal' });
       input.value = '';
     }
+  }
+
+  protected selectSourceApp(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    this.sourceAppChoice.set(value && this.registry.getApp(value) ? value : null);
   }
 
   protected async buildApp(): Promise<void> {

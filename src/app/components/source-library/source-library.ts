@@ -11,13 +11,20 @@ import { MicroAppRegistryService } from '../../services/core/micro-app-registry'
 export class SourceLibrary implements OnInit {
   readonly compact = input(false);
   readonly appId = input<string | null>(null);
+  readonly viewScope = input<'all' | 'space' | 'app'>('all');
+  readonly hidePersonalNotes = input(false);
   protected readonly retrieval = inject(RetrievalService);
   private readonly context = inject(ContextService);
   protected readonly registry = inject(MicroAppRegistryService);
-  protected readonly sources = computed(() => this.retrieval.sources().filter(source => !this.compact() || source.scope !== 'app' || source.appId === this.appId()));
+  protected readonly sources = computed(() => this.retrieval.sources().filter(source =>
+    (!this.compact() || source.scope !== 'app' || source.appId === this.appId()) &&
+    (this.viewScope() === 'all' || (this.viewScope() === 'app' ? source.scope === 'app' && source.appId === this.appId() : source.scope !== 'app')) &&
+    (!this.hidePersonalNotes() || !source.id.startsWith('personal-note-'))));
+  protected readonly showEmpty = computed(() => !this.compact() && !this.sources().length && !this.retrieval.error() &&
+    !this.retrieval.refreshing() && !this.context.items().some(item => item.kind === 'intent'));
   ngOnInit(): void { void this.retrieval.refresh(); }
   protected label(source: KnowledgeSourceStatus): string {
-    return ({ indexing: 'Reading', ready: 'Ready', 'lexical-only': 'Ready · keyword search', unsupported: 'Unsupported file', error: 'Could not read' })[source.phase];
+    return ({ indexing: 'Reading', ready: 'Ready', 'lexical-only': 'Ready', unsupported: 'Unsupported file', error: 'Could not read' })[source.phase];
   }
   protected scopeValue(source: KnowledgeSourceStatus): string {
     return source.scope === 'app' ? `app:${source.appId}` : source.scope ?? 'session';
