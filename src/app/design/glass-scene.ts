@@ -164,12 +164,14 @@ class GlassScene {
   }
   private async refreshFrames() {
     if (this.closed || this.transitioning) return;
+    const viewport = this.shell.getBoundingClientRect();
     const frames = [...this.shell.querySelectorAll<HTMLIFrameElement>('.workspace iframe')];
     for (const frame of this.frameImages.keys()) if (!frames.includes(frame)) this.frameImages.delete(frame);
     await Promise.all(frames.filter(frame => {
       const rect = frame.getBoundingClientRect();
       return [...this.panels].some(panel => {
         const p = panel.element.getBoundingClientRect();
+        if (p.bottom <= viewport.top || p.top >= viewport.bottom || p.right <= viewport.left || p.left >= viewport.right) return false;
         return rect.right > p.left - PAD && rect.left < p.right + PAD && rect.bottom > p.top - PAD && rect.top < p.bottom + PAD;
       });
     }).map(async frame => {
@@ -214,6 +216,7 @@ class GlassScene {
     for (const panel of this.panels) {
       const r = panel.element.getBoundingClientRect();
       if (!r.width || !r.height || getComputedStyle(panel.element).visibility === 'hidden') continue;
+      if (r.bottom <= rect.top || r.top >= rect.bottom || r.right <= rect.left || r.left >= rect.right) continue;
       const missingFrame = [...this.shell.querySelectorAll<HTMLIFrameElement>('.workspace iframe')].some(frame => {
         const f = frame.getBoundingClientRect();
         return f.right > r.left - PAD && f.left < r.right + PAD && f.bottom > r.top - PAD && f.top < r.bottom + PAD && !this.frameImages.has(frame);
@@ -222,7 +225,7 @@ class GlassScene {
       const w = Math.ceil(r.width), h = Math.ceil(r.height);
       const config = { ...this.instance!.defaults, ...GLASS_PRESETS[panel.preset], cornerRadius: panel.radius() };
       let source = this.scene, sourceX = r.left - rect.left - PAD, sourceY = r.top - rect.top - PAD;
-      if (workspace?.classList.contains('chat-backdrop')) {
+      if (workspace?.classList.contains('chat-backdrop') && !workspace.contains(panel.element)) {
         const halo = 32;
         const key = [this.paintRevision, width, height, this.page?.getBoundingClientRect().top, sourceX, sourceY, w, h].join(':');
         let blurred = this.blurred.get(panel);

@@ -4,6 +4,7 @@ import { CodeAppManifest } from '../../models/code-app';
 import { CodeAppStore } from './code-app-store';
 import { isRenderedUiSummary, RenderedUiSummary } from './generated-app-design';
 import { registerBackdropFrame } from '../../design/backdrop-frames';
+import { WidgetGlassControl, validWidgetGlassControls } from './widget-glass';
 
 export interface BridgeRequest {
   kind: 'request';
@@ -18,6 +19,7 @@ export interface BridgeCallbacks {
   changed(): void;
   resized?(height: number): void;
   scrollPage?(delta: number): void;
+  widgetControls?(controls: WidgetGlassControl[]): void;
   uiSummary?(summary: RenderedUiSummary): void;
   uiSummaryError?(message: string): void;
   openApp?(): void;
@@ -128,7 +130,7 @@ export class CodeAppBridge {
         callbacks.error('App frame did not initialize.');
         return;
       }
-      frame.contentWindow.postMessage({ kind: 'inscribe:init', inspect: !!callbacks.uiSummary }, '*', [channel.port2]);
+      frame.contentWindow.postMessage({ kind: 'inscribe:init', inspect: !!callbacks.uiSummary, widgetGlass: !!callbacks.widgetControls }, '*', [channel.port2]);
       readyTimer = setTimeout(() => {
         if (alive) {
           close();
@@ -140,6 +142,10 @@ export class CodeAppBridge {
     channel.port1.onmessage = async (event: MessageEvent<unknown>) => {
       if (!alive || !event.data || typeof event.data !== 'object') return;
       const data = event.data as Record<string, unknown>;
+      if (data['kind'] === 'widget-controls') {
+        if (validWidgetGlassControls(data['controls'])) callbacks.widgetControls?.(data['controls']);
+        return;
+      }
       if (data['kind'] === 'ready') {
         if (readyTimer) clearTimeout(readyTimer);
         readyTimer = null;

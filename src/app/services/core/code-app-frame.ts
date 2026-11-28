@@ -2,6 +2,7 @@ import { CodeAppArtifact } from '../../models/code-app';
 import { EXTENDED_CONTROLS_BOOTSTRAP, EXTENDED_CONTROLS_STYLE } from './code-app-controls';
 import { widgetStyles, widgetAppearance } from './widget-contract';
 import { installAppScrollBridge } from './code-app-scroll';
+import { installWidgetGlass, WIDGET_GLASS_STYLE } from './widget-glass';
 
 /** Shared by the sandbox theme and its control-library swatches. */
 export const CODE_APP_ACCENTS = {
@@ -54,8 +55,9 @@ const BOOTSTRAP = `
       const width = Math.max(1, Math.ceil(mountNode.getBoundingClientRect().width));
       const height = Math.max(1, Math.ceil(Math.max(mountNode.scrollHeight, mountNode.getBoundingClientRect().height)));
       const png = await capture(mountNode, { width, height, pixelRatio: Math.min(1, 1400 / height, 720 / width),
-        skipFonts: true, fontEmbedCSS: '',
-        filter: node => !(node instanceof Element) || !['SCRIPT', 'IFRAME', 'LINK'].includes(node.tagName) });
+        skipFonts: true, fontEmbedCSS: '', backgroundColor: 'transparent',
+        filter: node => !(node instanceof Element) || (!['SCRIPT', 'IFRAME', 'LINK'].includes(node.tagName) &&
+          !(view === 'widget' && document.documentElement.dataset.widgetGlass && node.matches('.home-widget button'))) });
       const data = png.split(',')[1];
       port?.postMessage({ kind: 'backdrop-image', id, data: data && data.length <= 2000000 ? data : null });
     } catch { port?.postMessage({ kind: 'backdrop-image', id, data: null }); }
@@ -183,6 +185,7 @@ const BOOTSTRAP = `
       data.ok ? item.resolve(data.value) : item.reject(new Error(data.error || 'App request failed.'));
     };
     port.start();
+    if (view === 'widget' && event.data.widgetGlass) (${installWidgetGlass.toString()})(document, controls => port.postMessage({ kind: 'widget-controls', controls }));
     connect();
     port.postMessage({ kind: 'ready' });
     requestAnimationFrame(reportFrameSize);
@@ -262,6 +265,7 @@ const BOOTSTRAP = `
 })();`;
 
 const FRAME_STYLE = `
+${WIDGET_GLASS_STYLE}
 :root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif;--inscribe-bg:transparent;--inscribe-surface:#1c1c1f;--inscribe-surface-2:#2a2b30;--inscribe-text:#f4f4f6;--inscribe-muted:#b1b2bb;--inscribe-accent:#e0e2e8;background:transparent;color:var(--inscribe-text)}
 ${Object.entries(CODE_APP_ACCENTS).map(([tone, color]) => `:root[data-tone=${tone}]{--inscribe-accent:${color}}`).join('')}
 *{box-sizing:border-box}html,body{overflow:hidden}body{margin:0;padding:0;line-height:1.45}#root{display:flow-root;min-width:0}button,input{font:inherit}button{touch-action:manipulation}h1,h2,h3,p{overflow-wrap:anywhere}

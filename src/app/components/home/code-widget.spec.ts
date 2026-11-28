@@ -27,6 +27,12 @@ describe('sandboxed home widget', () => {
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
     expect(frame.srcdoc).toContain('data-view="widget"');
     expect(bridge.attach.mock.calls.at(-1)?.[1]).toBe('water');
+    bridge.attach.mock.calls.at(-1)![3].widgetControls([{ x: 12, y: 90, width: 110, height: 34, disabled: false }]);
+    fixture.detectChanges();
+    const glass = fixture.nativeElement.querySelector('.widget-glass-button') as HTMLElement;
+    expect(glass.style.left).toBe('12px'); expect(glass.style.height).toBe('34px');
+    expect(glass.getAttribute('aria-hidden') ?? glass.parentElement?.getAttribute('aria-hidden')).toBe('true');
+    expect(fixture.nativeElement.querySelector('iframe')).toBe(frame);
     bridge.attach.mock.calls.at(-1)![3].openApp();
     expect(open).toHaveBeenCalledOnce();
     fixture.destroy(); expect(close).toHaveBeenCalled();

@@ -1,0 +1,45 @@
+import { installWidgetGlass, validWidgetGlassControls } from './widget-glass';
+
+describe('widget glass geometry', () => {
+  let listeners: Array<{ target: EventTarget; type: string; listener: EventListenerOrEventListenerObject; capture: boolean }>;
+  beforeEach(() => {
+    listeners = [];
+    for (const target of [document, window]) {
+      const add = target.addEventListener.bind(target);
+      vi.spyOn(target, 'addEventListener').mockImplementation((type, listener, options) => {
+        listeners.push({ target, type, listener, capture: options === true || typeof options === 'object' && !!options.capture });
+        add(type, listener, options);
+      });
+    }
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+  });
+  afterEach(() => {
+    window.dispatchEvent(new Event('pagehide'));
+    for (const { target, type, listener, capture } of listeners) target.removeEventListener(type, listener, capture);
+    delete document.documentElement.dataset['widgetGlass']; document.body.replaceChildren();
+    vi.restoreAllMocks(); vi.unstubAllGlobals();
+  });
+  it('reports compact visual pills while preserving native 44px targets and button behavior', async () => {
+    document.body.innerHTML = '<div id="root"><section class="home-widget"><button>Start</button></section></div>';
+    const button = document.querySelector('button')!;
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ left: 5, top: 70, width: 100, height: 44 } as DOMRect);
+    const send = vi.fn(), click = vi.fn(); button.addEventListener('click', click);
+    new Function('doc', 'send', `(${installWidgetGlass.toString()})(doc, send)`)(document, send);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith([{ x: 5, y: 75, width: 100, height: 34, disabled: false }]));
+    button.click(); expect(click).toHaveBeenCalledOnce();
+    expect(document.querySelector('canvas')).toBeNull(); expect(button.getBoundingClientRect().height).toBe(44);
+    vi.mocked(button.getBoundingClientRect).mockReturnValue({ left: 5, top: 70, width: 100, height: 43.994 } as DOMRect);
+    button.disabled = true;
+    await vi.waitFor(() => expect(send.mock.calls.at(-1)![0][0].disabled).toBe(true));
+    expect(send.mock.calls.at(-1)![0][0].height).toBeCloseTo(33.994);
+    expect(document.documentElement.dataset['widgetGlass']).toBe('true');
+  });
+  it('rejects malformed or unbounded surfaces from an opaque widget', () => {
+    const valid = { x: 5, y: 50, width: 44, height: 44, disabled: false };
+    expect(validWidgetGlassControls([valid])).toBe(true);
+    for (const invalid of [{ ...valid, x: -1 }, { ...valid, height: Infinity }, { ...valid, width: 9000 }, { ...valid, disabled: 'no' }]) {
+      expect(validWidgetGlassControls([invalid])).toBe(false);
+    }
+    expect(validWidgetGlassControls(Array(9).fill(valid))).toBe(false);
+  });
+});
