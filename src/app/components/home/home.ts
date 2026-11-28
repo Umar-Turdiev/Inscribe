@@ -10,6 +10,7 @@ import { AppBuilderService } from '../../services/core/app-builder';
 import { CodeAppArtifact } from '../../models/code-app';
 import { CodeWidget } from './code-widget';
 import { widgetAppearance } from '../../services/core/widget-contract';
+import { StarterAppsService } from '../../services/core/starter-apps';
 
 type WidgetTone = 'teal' | 'violet' | 'rose' | 'orange' | 'blue' | 'neutral';
 type WidgetVariant = 'bars' | 'progress' | 'ring' | 'timer' | 'number';
@@ -23,37 +24,11 @@ interface WidgetCard {
   tone: WidgetTone;
   solid: boolean;
   variant: WidgetVariant;
-  example: boolean;
   progress: number | null;
   bars: number[];
-  actions: string[];
   artifact?: CodeAppArtifact;
-  appearance?: { background: string; foreground: string };
+  appearance?: { background: string; foreground: string; edge?: string };
 }
-
-const EXAMPLES: WidgetCard[] = [
-  {
-    id: 'example-workout', title: 'Workout tracker', metric: '12', unit: 'sessions',
-    caption: '3 this week', tone: 'teal', solid: false, variant: 'bars', example: true,
-    progress: 60, bars: [72, 25, 42, 78, 90, 28, 54],
-    actions: ['Log workout', 'Start session', 'View history', 'Set a goal'],
-  },
-  {
-    id: 'example-reading', title: 'Reading log', metric: '4 of 12', unit: 'books',
-    caption: '33% complete', tone: 'violet', solid: true, variant: 'progress', example: true,
-    progress: 33, bars: [], actions: ['Add a book', 'Set a goal', 'View reading list', 'See progress'],
-  },
-  {
-    id: 'example-budget', title: 'Monthly budget', metric: '$240', unit: 'left',
-    caption: '$560 of $800', tone: 'rose', solid: false, variant: 'ring', example: true,
-    progress: 70, bars: [], actions: ['Log expense', 'View spending', 'Edit budget', 'See history'],
-  },
-  {
-    id: 'example-focus', title: 'Focus timer', metric: '25:00', unit: '',
-    caption: 'Focus session', tone: 'blue', solid: true, variant: 'timer', example: true,
-    progress: 75, bars: [], actions: ['Start focus', 'Change duration', 'View sessions', 'Set a goal'],
-  },
-];
 
 @Component({
   selector: 'app-home',
@@ -68,6 +43,7 @@ export class Home {
   private readonly codeStore = inject(CodeAppStore);
   protected readonly builder = inject(AppBuilderService);
   protected readonly ui = inject(MobileUiService);
+  protected readonly starters = inject(StarterAppsService);
 
   protected readonly focusedId = signal<string | null>(null);
   protected readonly buildBanner = computed(() =>
@@ -81,7 +57,7 @@ export class Home {
   protected readonly cards = computed(() => {
     this.registry.revision();
     const apps = this.registry.apps();
-    return apps.length ? apps.map((app) => this.toCard(app)) : EXAMPLES;
+    return apps.map((app) => this.toCard(app));
   });
   protected readonly focusedCard = computed(() =>
     this.cards().find((card) => card.id === this.focusedId()) ?? null,
@@ -98,6 +74,7 @@ export class Home {
   }
 
   constructor() {
+    void this.starters.ensureInstalled();
     effect(() => {
       this.registry.revision();
       for (const app of this.registry.apps()) {
@@ -121,9 +98,9 @@ export class Home {
       return;
     }
     const nextId = this.focusedId() === card.id ? null : card.id;
-    if (nextId && !card.example) this.ui.rememberApp(nextId, 'widget');
+    if (nextId) this.ui.rememberApp(nextId, 'widget');
     this.focusedId.set(nextId);
-    this.ui.scopedAppId.set(nextId && !card.example ? nextId : null);
+    this.ui.scopedAppId.set(nextId ? nextId : null);
   }
 
   protected closeDrawer(): void {
@@ -133,20 +110,12 @@ export class Home {
 
   protected openCard(card: WidgetCard, event?: Event): void {
     event?.stopPropagation();
-    if (card.example) {
-      this.ui.openAssistant(null, `Build me a ${card.title.toLowerCase()} app.`);
-      return;
-    }
     this.focusedId.set(null);
     this.ui.scopedAppId.set(null);
     void this.router.navigate(['/app', card.id]);
   }
 
   protected runAction(card: WidgetCard, action: string): void {
-    if (card.example) {
-      this.ui.openAssistant(null, `Build me a ${card.title.toLowerCase()} app where I can ${action.toLowerCase()}.`);
-      return;
-    }
     if (action === 'Ask Inscribe') {
       this.closeDrawer();
       this.ui.openAssistant(card.id);
@@ -161,14 +130,11 @@ export class Home {
   }
 
   protected actionsFor(card: WidgetCard): string[] {
-    return card.example ? card.actions : ['Open app', 'Ask Inscribe',
+    return ['Open app', 'Ask Inscribe',
       ...(!card.artifact?.hasWidget && card.artifact ? ['Create widget'] : [])];
   }
 
   protected move(card: WidgetCard, direction: -1 | 1): void {
-    if (card.example) {
-      return;
-    }
     const apps = [...this.registry.apps()];
     const index = apps.findIndex((app) => app.id === card.id);
     const target = index + direction;
@@ -180,7 +146,7 @@ export class Home {
   }
 
   protected async remove(card: WidgetCard): Promise<void> {
-    if (card.example || !window.confirm(`Remove ${card.title}? Its saved data will also be deleted.`)) {
+    if (!window.confirm(`Remove ${card.title}? Its saved data will also be deleted.`)) {
       return;
     }
     try {
@@ -204,7 +170,7 @@ export class Home {
         unit: hasCollections && typeof count === 'number' ? (count === 1 ? 'item' : 'items') : '',
         caption: count === null ? 'Summary unavailable' : app.widget?.caption || 'Open app',
         tone: this.asTone(app.widget?.tone), solid: app.widget?.surface === 'solid',
-        variant: 'number', example: false, progress: null, bars: [], actions: [],
+        variant: 'number', progress: null, bars: [],
         artifact: this.artifacts()[app.id],
         appearance: this.artifacts()[app.id]?.hasWidget ? widgetAppearance(this.artifacts()[app.id].css) : undefined,
       };
@@ -234,10 +200,8 @@ export class Home {
       solid: requestedSurface === 'solid' || requestedSurface === 'dark' ||
         (requestedSurface !== 'gradient' && layout?.props?.fill === 'solid'),
       variant,
-      example: false,
       progress,
       bars,
-      actions: [],
     };
   }
 

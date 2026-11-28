@@ -10,6 +10,8 @@ import { Sidebar } from './components/sidebar/sidebar';
 import { ThinkingOrbComponent } from './components/thinking-orb/thinking-orb';
 import { ContextService } from './services/core/context';
 import { RETRIEVAL_SETTINGS } from './services/core/retrieval';
+import { StarterAppsService } from './services/core/starter-apps';
+import { signal } from '@angular/core';
 
 @Component({ selector: 'app-thinking-orb', template: '' })
 class StubThinkingOrb {
@@ -20,7 +22,8 @@ describe('App', () => {
   beforeEach(async () => {
     await TestBed.configureTestingModule({
       imports: [App],
-      providers: [provideRouter(routes), { provide: RETRIEVAL_SETTINGS, useValue: {} }],
+      providers: [provideRouter(routes), { provide: RETRIEVAL_SETTINGS, useValue: {} },
+        { provide: StarterAppsService, useValue: { ensureInstalled: vi.fn().mockResolvedValue(undefined), installing: signal(false), error: signal('') } }],
     }).overrideComponent(Sidebar, {
       remove: { imports: [ThinkingOrbComponent] },
       add: { imports: [StubThinkingOrb] },

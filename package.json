@@ -9,7 +9,8 @@
     "prebuild": "node scripts/build-micro-app-toolchain.mjs",
     "build": "ng build",
     "watch": "ng build --watch --configuration development",
-    "test": "ng test"
+    "test": "ng test",
+    "test:starters": "node scripts/build-starter-apps.mjs && vitest run --config scripts/vitest.starters.mts"
   },
   "prettier": {
     "printWidth": 100,

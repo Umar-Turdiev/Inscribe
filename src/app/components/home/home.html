@@ -4,6 +4,9 @@
     <a class="controls-link" routerLink="/controls">Controls</a>
   </div>
 
+  @if (starters.installing() && !cards().length) { <p role="status">Opening your apps…</p> }
+  @if (starters.error()) { <div class="build-banner" role="alert"><span>{{ starters.error() }}</span><button type="button" (click)="starters.ensureInstalled()">Retry</button></div> }
+
   @if (buildBanner()) {
     <button class="build-banner" type="button" (click)="openBuild()">
       <span>{{ builder.status().phase === 'done' ? 'App ready' : builder.status().phase === 'error' ? 'Build needs attention' : 'App building' }}</span>
@@ -19,7 +22,6 @@
         [class.selected]="focusedId() === card.id"
         [class.dimmed]="focusedId() !== null && focusedId() !== card.id"
         [class.column-offset]="$index % 2 === 1"
-        [class.example]="card.example"
         [class.live-widget]="card.artifact?.hasWidget"
         [class.generated-widget]="!!card.artifact"
         [class.solid]="card.solid"
@@ -31,12 +33,13 @@
         [style.--widget-progress]="card.progress === null ? null : card.progress + '%'"
         [style.background]="card.appearance?.background"
         [style.--widget-foreground]="card.appearance?.foreground"
+        [style.--widget-edge]="card.appearance?.edge"
       >
         <div class="widget-header">
           <button class="widget-title" type="button" (click)="focus(card)" [attr.aria-label]="'Show ' + card.title + ' actions'">
             {{ card.title }}
           </button>
-          <button class="widget-open" type="button" (click)="openCard(card, $event)" [attr.aria-label]="card.example ? 'Create a ' + card.title : 'Open ' + card.title">
+          <button class="widget-open" type="button" (click)="openCard(card, $event)" [attr.aria-label]="'Open ' + card.title">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
           </button>
         </div>
@@ -51,14 +54,14 @@
             <span class="preview-description">{{ card.caption }}</span>
             <span class="preview-link">Open app <span aria-hidden="true">↗</span></span>
           } @else if (card.variant === 'bars') {
-            <span class="preview-eyebrow">{{ card.example ? 'This week' : 'Trend' }}</span>
+            <span class="preview-eyebrow">{{ 'Trend' }}</span>
             <span class="preview-metric">{{ card.metric }} <small>{{ card.unit }}</small></span>
             <span class="mini-bars" aria-hidden="true">
               @for (bar of card.bars; track $index) { <i [style.height.%]="bar" [class.active]="bar > 65"></i> }
             </span>
             <span class="preview-caption">{{ card.caption }}</span>
           } @else if (card.variant === 'progress') {
-            <span class="preview-eyebrow">{{ card.example ? 'In progress' : 'Progress' }}</span>
+            <span class="preview-eyebrow">{{ 'Progress' }}</span>
             <span class="preview-metric">{{ card.metric }} <small>{{ card.unit }}</small></span>
             <span class="progress-track" aria-hidden="true"><i></i></span>
             <span class="preview-caption">{{ card.caption }}</span>
@@ -82,7 +85,7 @@
         </button>
         }
 
-        @if (ui.arranging() && !card.example) {
+        @if (ui.arranging()) {
           <div class="arrange-controls">
             <button type="button" (click)="move(card, -1)" [attr.aria-label]="'Move ' + card.title + ' earlier'">←</button>
             <button type="button" (click)="move(card, 1)" [attr.aria-label]="'Move ' + card.title + ' later'">→</button>

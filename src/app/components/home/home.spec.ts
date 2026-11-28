@@ -6,6 +6,7 @@ import { MicroAppRegistryService } from '../../services/core/micro-app-registry'
 import { UiRuntimeStorageService } from '../../services/core/ui-runtime-storage.service';
 import { Home } from './home';
 import { AppBuilderService } from '../../services/core/app-builder';
+import { StarterAppsService } from '../../services/core/starter-apps';
 
 describe('generated widget previews', () => {
   let layout: UINode;
@@ -34,6 +35,7 @@ describe('generated widget previews', () => {
     await TestBed.configureTestingModule({
       imports: [Home],
       providers: [
+        { provide: StarterAppsService, useValue: { ensureInstalled: vi.fn().mockResolvedValue(undefined), installing: signal(false), error: signal('') } },
         provideRouter([]),
         { provide: MicroAppRegistryService, useValue: registry },
         { provide: UiRuntimeStorageService, useValue: { loadState: () => state } },

@@ -39,3 +39,6 @@ const licenses = await Promise.all(['react', 'react-dom', 'scheduler', 'typescri
   `${name}\n${await readFile(join('node_modules', name, name === 'typescript' ? 'LICENSE.txt' : 'LICENSE'), 'utf8')}`,
 ));
 await writeFile(join(destination, 'licenses.txt'), licenses.join('\n\n-----\n\n'));
+
+// Ship ready-to-use apps without downloading the browser compiler on first launch.
+await import('./build-starter-apps.mjs');

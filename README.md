@@ -31,6 +31,8 @@ The repository contains the client-side MVP of that system:
 
 Configured retrieval now reads supported attachments and provides scoped, cited evidence to chat and code-app builds/edits. Files can belong to a conversation, an app, or a persistent personal library. See [retrieval integration](docs/retrieval-integration.md) for local setup, cloud configuration, behavior and current limits. Automatic app-record indexing and generated-app runtime retrieval remain follow-up work.
 
+Four working starter apps are included: Workout tracker, Smart reminders, Monthly budget and Focus timer. They have persistent local records and interactive widgets, and remain editable through chat. See [starter apps](docs/starter-apps.md) for behavior, packaging, reminder delivery limits and testing.
+
 ## Architecture
 
 ```mermaid
