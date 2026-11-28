@@ -41,7 +41,7 @@ describe('transparent shell glass',()=>{
     expect(element.dataset['glassDistortion']).toBe('none');
     expect(element.querySelector('canvas')).toBeNull();
     expect(element.querySelectorAll('svg.material-highlight>path')).toHaveLength(2);
-    expect((element.querySelector('.material-backdrop') as HTMLElement).style.backgroundColor).toBe('rgba(28, 28, 28, 0.16)');
+    expect((element.querySelector('.material-backdrop') as HTMLElement).style.backgroundColor).toContain('--faux-glass-bg');
     const field=element.querySelector('textarea')!;field.value='Still editable';
     expect(field.value).toBe('Still editable');
   });

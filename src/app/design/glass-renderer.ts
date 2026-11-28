@@ -26,7 +26,7 @@ export function attachGlass(element:HTMLElement,options:SurfaceOptions={}):()=>v
   let currentRadius=0;
   const refracts=options.refraction!==false;
   element.dataset['glassState']=refracts?'transparent':'translucent';element.dataset['glassDistortion']=refracts?'loading':'none';
-  if(!refracts)layer.style.backgroundColor='rgba(28,28,28,0.16)';
+  if(!refracts)layer.style.backgroundColor='var(--faux-glass-bg, rgb(65 65 65 / 24%))';
   const scene=refracts?attachGlassScene(element,layer,preset,()=>currentRadius):{update(){},close(){}};
   const update=()=>{
     const size=getLayoutSize(element),width=size.width||element.offsetWidth,height=size.height||element.offsetHeight;if(!width||!height)return;
