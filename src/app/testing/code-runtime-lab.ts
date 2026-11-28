@@ -125,11 +125,12 @@ export class CodeRuntimeLab {
       const artifact = await this.registry.getCodeArtifact(this.appId().trim());
       if (!artifact) throw new Error('Saved code app not found.');
       const summary = await this.builder.inspectCandidate(artifact, false, view);
+      if (summary && view === 'widget') validateWidgetSummary(summary);
       this.inspectionImage.set(summary?.screenshot ? `data:image/png;base64,${summary.screenshot.data}` : '');
       const findings = reviewGeneratedAppDesign(artifact.manifest, artifact.source, artifact.css,
         artifact.manifest.description, summary);
       this.status.set(summary
-        ? `Rendered: ${summary.controls.length} controls, ${summary.unlabeledInputs} unlabeled fields, ${summary.documentWidth}px wide. Capture: ${summary.screenshot ? 'PNG ready' : summary.captureError || 'unavailable'}. Findings: ${findings.map((item) => item.id).join(', ') || 'none'}.`
+        ? `Rendered: ${summary.controls.length} controls, ${summary.unlabeledInputs} unlabeled fields, ${summary.documentWidth}px wide${view === 'widget' ? ', ' + summary.contentHeight + 'px tall; widget safe area passed' : ''}. Capture: ${summary.screenshot ? 'PNG ready' : summary.captureError || 'unavailable'}. Findings: ${findings.map((item) => item.id).join(', ') || 'none'}.`
         : 'Preview opened, but no rendered summary arrived.');
     } catch (error: unknown) {
       this.status.set(error instanceof Error ? error.message : 'Saved-app inspection failed.');
@@ -146,3 +147,4 @@ export class CodeRuntimeLab {
     await this.router.navigate(['/app', id]);
   }
 }
+import { validateWidgetSummary } from '../services/core/widget-contract';
