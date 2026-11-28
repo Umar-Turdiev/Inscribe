@@ -28,4 +28,13 @@ describe('attachment lifecycle', () => {
     expect(context.items()).toHaveLength(10);
     expect(retrieval.removeSource.mock.calls.map(call => call[0])).toEqual(removed);
   });
+  it('uploads drawer files directly into the selected app or personal library', () => {
+    const retrieval = { ingestFile: vi.fn(), removeSource: vi.fn(), sources: signal<any[]>([]) };
+    const context = new ContextService(retrieval as any);
+    const file = new File(['data'], 'budget.csv', { type: 'text/csv' });
+    context.addFiles([file], { scope: 'app', appId: 'budget' });
+    expect(retrieval.ingestFile).toHaveBeenLastCalledWith(file, context.items()[0].id, { scope: 'app', appId: 'budget' });
+    context.addFiles([file], { scope: 'personal' });
+    expect(retrieval.ingestFile).toHaveBeenLastCalledWith(file, context.items().at(-1)!.id, { scope: 'personal' });
+  });
 });

@@ -45,6 +45,17 @@ describe('app-scoped retrieval', () => {
     expect(client.ingestFile).not.toHaveBeenCalled();
     expect(service.sources().map(source => source.phase)).toEqual(['unsupported', 'error']);
   });
+  it('coalesces simultaneous library loads and exposes loading and retry recovery', async () => {
+    const { service, client } = setup();
+    let fail!: (error: Error) => void;
+    client.refresh.mockReturnValueOnce(new Promise<void>((_resolve, reject) => { fail = reject; }));
+    const first = service.refresh(), second = service.refresh();
+    expect(first).toBe(second); expect(client.refresh).toHaveBeenCalledOnce(); expect(service.refreshing()).toBe(true);
+    fail(new Error('offline')); await first;
+    expect(service.refreshing()).toBe(false); expect(service.error()).toBeTruthy();
+    await service.refresh();
+    expect(client.refresh).toHaveBeenCalledTimes(2); expect(service.error()).toBe('');
+  });
 
   it('reports unavailable file contents and never pretends a disabled service read them', async () => {
     const { service, factory } = setup({ functionUrl: '', localTenantId: '' });

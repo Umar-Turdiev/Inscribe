@@ -41,9 +41,11 @@ export class RetrievalService {
   private client: RetrievalClient | null = null;
   private authReady: Promise<() => Promise<string>> | null = null;
   private initialized: Promise<void> | null = null;
+  private refreshPending: Promise<void> | null = null;
   private readonly local = new Map<string, KnowledgeSourceStatus>();
   readonly sources = signal<KnowledgeSourceStatus[]>([]);
   readonly error = signal('');
+  readonly refreshing = signal(false);
   readonly configured = !!this.settings.functionUrl;
 
   private getClient(): RetrievalClient {
@@ -77,26 +79,31 @@ export class RetrievalService {
     };
   }
 
-  async refresh(): Promise<void> {
-    if (!this.configured) return;
-    try { await this.getClient().refresh(); this.error.set(''); }
-    catch { this.error.set('Could not load your saved sources. Try again.'); }
+  refresh(): Promise<void> {
+    if (!this.configured) return Promise.resolve();
+    if (this.refreshPending) return this.refreshPending;
+    this.refreshing.set(true);
+    this.refreshPending = (async () => {
+      try { await this.getClient().refresh(); this.error.set(''); }
+      catch { this.error.set('Could not load your saved sources. Try again.'); }
+    })().finally(() => { this.refreshing.set(false); this.refreshPending = null; });
+    return this.refreshPending;
   }
 
   private ready(): Promise<void> {
     return this.initialized ??= this.refresh();
   }
 
-  async ingestFile(file: File, id: string): Promise<void> {
+  async ingestFile(file: File, id: string, target?: { scope: ContextScope; appId?: string }): Promise<void> {
     const supported = file.type === 'application/pdf' || file.type.startsWith('text/') || file.type === 'application/json' || /\.(pdf|csv|tsv|json|md|markdown|txt|log)$/i.test(file.name);
     const detail = !supported ? 'Use a PDF, CSV, TSV, JSON, Markdown or text file.' : file.size > 24 * 1024 * 1024 ? 'Choose a file smaller than 24 MB.' : !this.configured ? 'File reading is not configured yet.' : '';
     if (detail) {
-      this.local.set(id, { id, name: file.name, scope: 'session', phase: !supported ? 'unsupported' : 'error', detail });
+      this.local.set(id, { id, name: file.name, scope: target?.scope ?? 'session', ...(target?.appId ? { appId: target.appId } : {}), phase: !supported ? 'unsupported' : 'error', detail });
       this.publish(this.client?.sources ?? []);
       return;
     }
     this.local.delete(id);
-    try { await this.getClient().ingestFile(file, { id, scope: 'session' }); }
+    try { await this.getClient().ingestFile(file, { id, scope: target?.scope ?? 'session', ...(target?.appId ? { appId: target.appId } : {}) }); }
     catch { this.error.set('Could not read this file. Try adding it again.'); }
   }
 
@@ -106,11 +113,11 @@ export class RetrievalService {
     catch { this.error.set('Could not move this file. Wait until it is ready, then try again.'); }
   }
 
-  async removeSource(id: string): Promise<void> {
-    if (this.local.delete(id)) { this.publish(this.client?.sources ?? []); return; }
-    if (!this.configured) return;
-    try { await this.getClient().removeSource(id); }
-    catch { this.error.set('Could not remove the stored file. Try again.'); await this.refresh(); }
+  async removeSource(id: string): Promise<boolean> {
+    if (this.local.delete(id)) { this.publish(this.client?.sources ?? []); return true; }
+    if (!this.configured) return true;
+    try { await this.getClient().removeSource(id); return true; }
+    catch { this.error.set('Could not remove the stored file. Try again.'); await this.refresh(); return false; }
   }
 
   async retrieve(text: string, appId?: string | null, signal?: AbortSignal, report?: (message: string) => void): Promise<RetrievedContext> {

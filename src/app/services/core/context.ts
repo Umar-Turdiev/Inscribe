@@ -1,6 +1,6 @@
 import { Injectable, Optional } from '@angular/core';
 import { signal } from '@angular/core';
-import { RetrievalService } from './retrieval';
+import { RetrievalService, ContextScope } from './retrieval';
 
 export type ContextItemKind = 'file' | 'intent';
 
@@ -35,12 +35,12 @@ export class ContextService {
   private readonly maxItems = 10;
   readonly items = signal<ContextItem[]>([]);
 
-  addFiles(fileList: FileList | File[]): void {
+  addFiles(fileList: FileList | File[], target?: { scope: ContextScope; appId?: string }): void {
     const incoming = Array.from(fileList).slice(0, 8);
     const now = Date.now();
     const next = incoming.map((file, index) => this.toFileItem(file, now + index));
     this.pushItems(next);
-    next.forEach((item, index) => { void this.retrieval?.ingestFile(incoming[index], item.id); });
+    next.forEach((item, index) => { void (target ? this.retrieval?.ingestFile(incoming[index], item.id, target) : this.retrieval?.ingestFile(incoming[index], item.id)); });
   }
 
   addIntent(text: string): void {
