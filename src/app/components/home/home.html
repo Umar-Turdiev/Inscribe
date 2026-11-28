@@ -18,6 +18,8 @@
   <div class="widget-grid">
     @for (card of cards(); track card.id) {
       <article
+        [appSquircle]="widgetRadius"
+        [squircleEdge]="card.appearance?.edge"
         class="widget"
         [class.selected]="focusedId() === card.id"
         [class.dimmed]="focusedId() !== null && focusedId() !== card.id"

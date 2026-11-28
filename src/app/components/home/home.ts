@@ -11,6 +11,8 @@ import { CodeAppArtifact } from '../../models/code-app';
 import { CodeWidget } from './code-widget';
 import { widgetAppearance } from '../../services/core/widget-contract';
 import { StarterAppsService } from '../../services/core/starter-apps';
+import { SquircleDirective } from '../../design/squircle.directive';
+import { WIDGET_RADIUS } from '../../design/materials';
 
 type WidgetTone = 'teal' | 'violet' | 'rose' | 'orange' | 'blue' | 'neutral';
 type WidgetVariant = 'bars' | 'progress' | 'ring' | 'timer' | 'number';
@@ -32,7 +34,7 @@ interface WidgetCard {
 
 @Component({
   selector: 'app-home',
-  imports: [RouterLink, CodeWidget],
+  imports: [RouterLink, CodeWidget, SquircleDirective],
   templateUrl: './home.html',
   styleUrl: './home.scss',
 })
@@ -44,6 +46,7 @@ export class Home {
   protected readonly builder = inject(AppBuilderService);
   protected readonly ui = inject(MobileUiService);
   protected readonly starters = inject(StarterAppsService);
+  protected readonly widgetRadius=WIDGET_RADIUS;
 
   protected readonly focusedId = signal<string | null>(null);
   protected readonly buildBanner = computed(() =>

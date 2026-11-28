@@ -64,7 +64,7 @@ it('logs, edits and removes workouts and keeps widget totals in sync', async () 
   expect(app.data.get('workouts')?.[0].value.minutes).toBe(42); expect(widget.textContent).toContain('1 / 3');
   await click(full,'Edit Strength workout'); await fill(full,'Minutes','35'); await click(full,'Save changes');
   expect(app.data.get('workouts')).toHaveLength(1); expect(app.data.get('workouts')?.[0].value.minutes).toBe(35);
-  await click(widget,'+ 30 min workout'); expect(app.data.get('workouts')).toHaveLength(2);
+  await click(widget,'Log a 30-minute workout'); expect(app.data.get('workouts')).toHaveLength(2);
   await click(full,'Remove Strength workout'); expect(app.data.get('workouts')).toHaveLength(1);
   await click(full,'Start session'); await act(async()=>{vi.advanceTimersByTime(125000);}); await click(full,'Finish and log session');
   expect(app.data.get('workouts')?.find(row=>row.value.note==='Timed session').value.minutes).toBe(3);

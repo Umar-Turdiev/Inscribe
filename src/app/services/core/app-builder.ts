@@ -1,5 +1,6 @@
 import { Injectable, Optional, signal } from '@angular/core';
 import { RetrievalService, Evidence } from './retrieval';
+import { suggestPalette } from '../../design/palette';
 import { NavigationEnd, Router } from '@angular/router';
 import { Observable } from 'rxjs';
 import { OperationCancelledError, receiveCancellable, throwIfCancelled, waitCancellable } from './cancellation';
@@ -306,7 +307,8 @@ export class AppBuilderService {
     try {
       await this.router.navigate(['/app', appId]);
       await this.prepareEvidence(intent, null);
-      const candidate = await this.generateAndCheck(appId, `Build this app:\n${intent}\n\nAttached files (use supplied evidence only; names alone are not contents): ${files.join(', ') || 'none'}`);
+      const palette=suggestPalette(intent);
+      const candidate = await this.generateAndCheck(appId, `Build this app:\n${intent}\n\nSuggested widget color pair: base ${palette.color}, edge ${palette.edge}, readable text ${palette.ink}. Use a related base/edge pair rather than a generic black-center vignette. Explicit user colors and named references take priority.\n\nAttached files (use supplied evidence only; names alone are not contents): ${files.join(', ') || 'none'}`);
       const artifact = await this.reviewVisuals(candidate, intent, []);
       this.stage('Saving the app');
       this.saving.set(true);

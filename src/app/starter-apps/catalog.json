@@ -5,8 +5,6 @@
     "title": "Workout tracker",
     "description": "Log workouts, time a session and work toward your weekly goal.",
     "tone": "teal",
-    "background": "#10150e",
-    "foreground": "#eef6e8",
     "accent": "#c9e7aa",
     "collections": [
       {
@@ -31,7 +29,7 @@
         }
       }
     ],
-    "edge": "#70895b"
+    "palette": "workout"
   },
   {
     "id": "starter-reminders",
@@ -39,8 +37,6 @@
     "title": "Smart reminders",
     "description": "Capture reminders in natural language, plan your day and hear what is next.",
     "tone": "violet",
-    "background": "#17151b",
-    "foreground": "#f8eef0",
     "accent": "#ffc7a7",
     "capabilities": [
       "reminders"
@@ -60,7 +56,7 @@
         }
       }
     ],
-    "edge": "#79656c"
+    "palette": "reminders"
   },
   {
     "id": "starter-budget",
@@ -68,8 +64,6 @@
     "title": "Monthly budget",
     "description": "Set a monthly budget, log expenses and see where your money goes.",
     "tone": "rose",
-    "background": "#1c1712",
-    "foreground": "#fff2dc",
     "accent": "#ffcd94",
     "collections": [
       {
@@ -89,7 +83,7 @@
         }
       }
     ],
-    "edge": "#947854"
+    "palette": "budget"
   },
   {
     "id": "starter-focus",
@@ -97,8 +91,6 @@
     "title": "Focus timer",
     "description": "Start a persistent focus timer and track completed sessions.",
     "tone": "blue",
-    "background": "#151713",
-    "foreground": "#f2f3e9",
     "accent": "#dce4c7",
     "collections": [
       {
@@ -126,6 +118,6 @@
         }
       }
     ],
-    "edge": "#6b7566"
+    "palette": "focus"
   }
 ]
