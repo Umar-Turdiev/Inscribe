@@ -4,9 +4,11 @@ This pass applies transparent optics only to the central Inscribe control, its t
 
 ## One geometry and highlight definition
 
-`src/app/design/materials.ts` owns smoothing, corner radii, refraction strength and highlight values. `surface.directive.ts` supplies Angular lifecycle management. `glass-renderer.ts` renders the live background through a native SVG displacement filter where supported. There are no full-page DOM captures, cloned foreground UI, WebGL instances or continuous JavaScript render loops. A small, geometry-only normal map is generated on size changes and cached by dimensions. Unsupported native reference filters retain a transparent surface and the same edge.
+`src/app/design/materials.ts` owns smoothing, corner radii, refraction, blur, brightness and highlight values. `surface.directive.ts` supplies Angular lifecycle management. `glass-renderer.ts` draws matching Lisse edge paths; `glass-scene.ts` runs the actual pinned LiquidGlass WebGL shader on every browser. The old SVG `backdrop-filter: url(...)` implementation is removed because accepting that CSS syntax did not guarantee Safari rendered its distortion.
 
-Specular lighting, Fresnel shine and the LiquidGlass library's edge highlight are zero. Our highlight uses the requested equivalents:
+One library instance/context is shared by all active shell controls and the composer. Its public renderer is driven on demand, without starting the library's full-page capture loop. Host DOM paint is cached on content/layout changes. Opaque sandbox frames provide bounded PNG textures through their existing frame-bound message port, only on request and only when they intersect a glass surface. These images stay in memory for local rendering; they are not persisted, sent to AI or sent to a server. Scrolling composites cached paints and runs the shader; it does not rasterize DOM every scroll frame. Context restoration invalidates the scene; destroying the last control releases the instance, observers and textures.
+
+The centralized controls use refraction 0.25, blur 0.07 and brightness +0.035; the composer uses refraction 0.20, blur 0.05 and the same brightness. Specular lighting, Fresnel shine, chromatic aberration, tint, shadow and the library's edge highlight stay zero. Our highlight uses the requested equivalents:
 
 ```css
 box-shadow: inset 0 1.2px 0 rgba(181,185,202,.34),
@@ -15,7 +17,7 @@ box-shadow: inset 0 1.2px 0 rgba(181,185,202,.34),
 
 It is implemented as two clipped SVG strokes with vertical opacity gradients on the exact same Lisse path as the surface clip. Straight side edges have zero highlight. This avoids the cutouts/side artifacts from combining an arc-shaped CSS shadow with a continuous-corner clip, or subtracting antialiased shadow masks. Geometry uses float layout dimensions instead of rounded DOM sizes.
 
-The controls and composer have no imposed background color, extra blur, specularity or copied text. The old bottom blur strip and drawer footer blur are removed. When chat is open, the existing background blur is applied to the actual workspace, not nested backdrop filters behind an opaque panel. This keeps the composer transparent over the real app.
+The controls and composer have no imposed background color or specularity. The shader applies only the requested subtle blur, refraction and brightness to the actual backdrop texture; foreground icons and input text remain live DOM. The old bottom blur strip and drawer footer blur are removed. When chat is open, the existing background blur is applied to the actual workspace, not nested backdrop filters behind an opaque panel. The shader's source receives the matching 16px softening through a cached three-pass pixel blur, independent of Canvas2D.filter support. This prevents sharp app labels appearing inside Safari's composer while the surrounding workspace is blurred. This keeps the composer transparent over the real app.
 
 ## Widgets
 
@@ -40,4 +42,4 @@ The app host, iframe canvas and outer App wrapper are transparent. The app docum
 
 `--shell-gutter` owns the shared horizontal inset. Shell measures any native scrollbar gutters and positions the controls/composer against the same content rectangle. Frame/root extra horizontal padding is removed. Home scroll position is retained when leaving Home; new app routes start at the top. The visible outer scrollbar is thin, and horizontal page overflow is suppressed.
 
-Run `npm test -- --watch=false`, `npm run test:starters` and `npm run build`. Live checks cover transparent computed backgrounds, native refraction configuration, wheel propagation over the frame, app/control edge coordinates, widget widths and the compact footer.
+Run `npm test -- --watch=false`, `npm run test:starters` and `npm run build`. Live checks cover transparent computed backgrounds, shared shader configuration, wheel propagation over the frame, app/control edge coordinates, widget widths and the compact footer.

@@ -3,6 +3,7 @@ import { ReminderService } from './reminders';
 import { CodeAppManifest } from '../../models/code-app';
 import { CodeAppStore } from './code-app-store';
 import { isRenderedUiSummary, RenderedUiSummary } from './generated-app-design';
+import { registerBackdropFrame } from '../../design/backdrop-frames';
 
 export interface BridgeRequest {
   kind: 'request';
@@ -90,12 +91,23 @@ export class CodeAppBridge {
     let readyTimer: ReturnType<typeof setTimeout> | null = null;
     let windowStart = Date.now();
     let count = 0;
+    let paintSequence = 0;
+    let paintPending: { id: number; resolve: (data: string | null) => void; timer: ReturnType<typeof setTimeout> } | null = null;
+    const backdrop = registerBackdropFrame(frame, () => new Promise<string | null>(resolve => {
+      if (!alive || !loaded || paintPending) { resolve(null); return; }
+      const id = ++paintSequence;
+      const timer = setTimeout(() => { paintPending = null; resolve(null); }, 4000);
+      paintPending = { id, resolve, timer };
+      channel.port1.postMessage({ kind: 'backdrop-capture', id });
+    }));
     const updates = this.store.changes.subscribe((change) => {
       if (alive && change.appId === appId) channel.port1.postMessage({ kind: 'records-changed', collection: change.collection });
     });
     const close = (): void => {
       if (!alive) return;
       alive = false;
+      backdrop.close();
+      if (paintPending) { clearTimeout(paintPending.timer); paintPending.resolve(null); paintPending = null; }
       this.reminders?.stopSpeaking(appId);
       if (readyTimer) clearTimeout(readyTimer);
       updates.unsubscribe();
@@ -132,6 +144,17 @@ export class CodeAppBridge {
         if (readyTimer) clearTimeout(readyTimer);
         readyTimer = null;
         callbacks.ready();
+        backdrop.changed();
+        return;
+      }
+      if (data['kind'] === 'backdrop-dirty') { backdrop.changed(); return; }
+      if (data['kind'] === 'backdrop-image') {
+        if (paintPending && data['id'] === paintPending.id) {
+          const image = data['data'];
+          clearTimeout(paintPending.timer);
+          paintPending.resolve(typeof image === 'string' && image.length <= 2_000_000 && /^[a-zA-Z0-9+/=]+$/.test(image) ? image : null);
+          paintPending = null;
+        }
         return;
       }
       if (data['kind'] === 'runtime-error') {

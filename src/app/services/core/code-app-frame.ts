@@ -32,6 +32,32 @@ const BOOTSTRAP = `
   const report = (error) => port?.postMessage({ kind: 'runtime-error', message: String(error || 'Render error').slice(0, 500) });
   const mountNode = document.getElementById('root');
   const root = createRoot(mountNode, { onUncaughtError: report });
+  // Only requested frames paint into the shell's local glass texture. This is
+  // independent of AI visual review and never persists or transmits screenshots.
+  let backdropWatching = false;
+  let backdropTimer = 0;
+  const backdropDirty = () => {
+    if (!backdropWatching) return;
+    clearTimeout(backdropTimer);
+    backdropTimer = setTimeout(() => port?.postMessage({ kind: 'backdrop-dirty' }), 180);
+  };
+  if (typeof MutationObserver === 'function') {
+    new MutationObserver(backdropDirty).observe(mountNode, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['class', 'style'] });
+  }
+  document.addEventListener('input', backdropDirty, { passive: true });
+  document.addEventListener('change', backdropDirty, { passive: true });
+  async function paintBackdrop(id) {
+    backdropWatching = true;
+    try {
+      const width = Math.max(1, Math.ceil(mountNode.getBoundingClientRect().width));
+      const height = Math.max(1, Math.ceil(Math.max(mountNode.scrollHeight, mountNode.getBoundingClientRect().height)));
+      const png = await capture(mountNode, { width, height, pixelRatio: Math.min(1, 1400 / height, 720 / width),
+        skipFonts: true, fontEmbedCSS: '',
+        filter: node => !(node instanceof Element) || !['SCRIPT', 'IFRAME', 'LINK'].includes(node.tagName) });
+      const data = png.split(',')[1];
+      port?.postMessage({ kind: 'backdrop-image', id, data: data && data.length <= 2000000 ? data : null });
+    } catch { port?.postMessage({ kind: 'backdrop-image', id, data: null }); }
+  }
   let lastFrameHeight = 0;
   function reportFrameSize() {
     if (view === 'widget') return;
@@ -142,6 +168,7 @@ const BOOTSTRAP = `
     port = event.ports[0];
     port.onmessage = (message) => {
       const data = message.data;
+      if (data?.kind === 'backdrop-capture' && Number.isSafeInteger(data.id)) { void paintBackdrop(data.id); return; }
       if (data?.kind === 'records-changed') {
         for (const listener of recordListeners) { try { listener(); } catch (error) { report(error); } }
         return;

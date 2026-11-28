@@ -5,6 +5,7 @@ describe('widget runtime SDK', () => {
   let sdk: any;
   let port: { onmessage: ((event: {data: unknown}) => void) | null; postMessage: ReturnType<typeof vi.fn>; start: ReturnType<typeof vi.fn> };
   let render: ReturnType<typeof vi.fn>;
+  let capture: ReturnType<typeof vi.fn>;
   let listeners: Array<{ target: EventTarget; type: string; callback: EventListenerOrEventListenerObject; capture: boolean }>;
   beforeEach(() => {
     vi.useFakeTimers();
@@ -19,10 +20,11 @@ describe('widget runtime SDK', () => {
     document.documentElement.dataset['css'] = btoa('.home-widget{color:white}');
     document.body.innerHTML = '<style id="app-style"></style><div id="root"></div>';
     render = vi.fn();
+    capture = vi.fn().mockResolvedValue('data:image/png;base64,cGFpbnQ=');
     vi.stubGlobal('requestAnimationFrame', (callback: () => void) => { callback(); return 1; });
     vi.stubGlobal('ResizeObserver', undefined);
     (window as any).InscribeReactRuntime = { React: { createElement: (component: unknown) => component },
-      createRoot: () => ({ render }) };
+      createRoot: () => ({ render }), capture };
     const html = codeAppDocument({ appId: 'test', versionId: 'v1', createdAt: 1, manifest: REFERENCE_MANIFEST,
       source: '', css: '', javascript: '', digest: '', diagnostics: [], hasWidget: true }, '', 'widget');
     const bootstrap = html.match(/<script>([\s\S]*?)<\/script>/)![1];
@@ -59,6 +61,14 @@ describe('widget runtime SDK', () => {
     document.getElementById('root')!.dispatchEvent(event);
     expect(event.defaultPrevented).toBe(false);
     expect(port.postMessage.mock.calls.some(([message]) => message.kind === 'page-scroll')).toBe(false);
+  });
+  it('captures a bounded local glass texture only when the connected host requests it', async () => {
+    expect(capture).not.toHaveBeenCalled();
+    port.onmessage!({ data: { kind: 'backdrop-capture', id: 7 } });
+    await Promise.resolve();
+    expect(capture).toHaveBeenCalledOnce();
+    expect(capture.mock.calls[0][1]).toMatchObject({ skipFonts: true, fontEmbedCSS: '' });
+    expect(port.postMessage).toHaveBeenCalledWith({ kind: 'backdrop-image', id: 7, data: 'cGFpbnQ=' });
   });
   it('sends storage writes and explicit open requests over the existing message port', async () => {
     const write = sdk.put('entries', { label: 'Water', amount: 1 }, 'today');
