@@ -10,6 +10,7 @@ const root = 'src/app/starter-apps';
 const catalog = JSON.parse(await readFile(`${root}/catalog.json`, 'utf8'));
 const common = await readFile(`${root}/common.tsx`, 'utf8');
 const css = await readFile(`${root}/common.css`, 'utf8');
+const widgetLayout = await readFile(`${root}/widget-layout.css`, 'utf8');
 const compiler = await readFile('src/app/services/core/code-app-compiler.ts', 'utf8');
 const sdk = compiler.match(/export const SDK_TYPES = `([\s\S]*?)`;/)?.[1].replace('${EXTENDED_CONTROLS_TYPES}', '');
 if (!sdk) throw new Error('Starter apps need the platform SDK types.');
@@ -31,7 +32,7 @@ for (const entry of catalog) {
   if (errors.length) throw new Error(entry.title + '\n' + errors.map(d => `${d.file?.getLineAndCharacterOfPosition(d.start || 0).line + 1}: ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`).join('\n'));
   const javascript = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None, jsx: ts.JsxEmit.React } }).outputText + '\nInscribe.mount(App, Widget);';
   const extra = await readFile(`${root}/${entry.file}.css`, 'utf8').catch(() => '');
-  const stylesheet = css + `\n.starter{--accent:${entry.accent};--budget-background:${palette.color}}\n` + `\n.home-widget{--widget-background:${palette.color};--widget-foreground:${palette.ink};--widget-edge:${palette.edge};background:transparent}\n` + widgets + compactActions + extra;
+  const stylesheet = css + `\n.starter{--accent:${entry.accent};--budget-background:${palette.color}}\n` + `\n.home-widget{--widget-background:${palette.color};--widget-foreground:${palette.ink};--widget-edge:${palette.edge};background:transparent}\n` + widgets + compactActions + extra + widgetLayout;
   artifacts.push({ appId: entry.id, versionId: 'starter-' + createHash('sha256').update(source + stylesheet).digest('hex').slice(0,12), createdAt: 0,
     manifest: { schemaVersion: 1, sdkVersion: 1, toolchain: 'react-tsx-v1', title: entry.title, description: entry.description, collections: entry.collections,
       ...(entry.capabilities ? { capabilities: entry.capabilities } : {}), widget: { caption: entry.description.slice(0,80), tone: entry.tone, surface: 'solid' }, actions: [{ id: 'open', label: 'Open app', presentation: 'open-app' }] },

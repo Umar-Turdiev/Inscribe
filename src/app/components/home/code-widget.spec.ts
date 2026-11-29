@@ -57,4 +57,18 @@ describe('sandboxed home widget', () => {
     fixture.destroy(); resolve(''); await Promise.resolve(); await Promise.resolve();
     expect(bridge.attach).not.toHaveBeenCalled();
   });
+  it('uses the darkened light-background material for both text fields and buttons', async () => {
+    const fixture = TestBed.createComponent(CodeWidget);
+    fixture.componentRef.setInput('artifact', { ...artifact, css: '.home-widget{--widget-background:#e78f35;--widget-foreground:#fff}' });
+    fixture.detectChanges(); await fixture.whenStable();
+    await vi.waitFor(() => expect(bridge.attach).toHaveBeenCalled());
+    bridge.attach.mock.calls.at(-1)![3].widgetControls([
+      { x: 4, y: 90, width: 90, height: 44, disabled: false, kind: 'field' },
+      { x: 102, y: 90, width: 44, height: 44, disabled: false },
+    ]);
+    fixture.detectChanges();
+    const layer = fixture.nativeElement.querySelector('.widget-glass-layer.on-light');
+    expect(layer).not.toBeNull(); expect(layer.querySelectorAll('.widget-glass-button')).toHaveLength(2);
+    expect(layer.querySelectorAll('.widget-field')).toHaveLength(1); expect(layer.querySelector('canvas')).toBeNull();
+  });
 });

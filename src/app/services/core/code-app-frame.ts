@@ -3,6 +3,7 @@ import { EXTENDED_CONTROLS_BOOTSTRAP, EXTENDED_CONTROLS_STYLE } from './code-app
 import { widgetStyles, widgetAppearance } from './widget-contract';
 import { installAppScrollBridge } from './code-app-scroll';
 import { installWidgetGlass, WIDGET_GLASS_STYLE } from './widget-glass';
+import { luminance } from '../../design/palette';
 
 /** Shared by the sandbox theme and its control-library swatches. */
 export const CODE_APP_ACCENTS = {
@@ -307,7 +308,8 @@ export function codeAppDocument(artifact: CodeAppArtifact, reactRuntime: string,
   const tone = ['teal', 'violet', 'rose', 'orange', 'blue'].includes(artifact.manifest.widget.tone)
     ? artifact.manifest.widget.tone : 'neutral';
   const background = view === 'widget' ? widgetAppearance(artifact.css).background : '';
-  return `<!doctype html><html lang="en" data-view="${view}" data-capture-bg="${background}" data-tone="${tone}" data-css="${css}"><head><meta charset="utf-8">
+  const lightWidget = view === 'widget' && luminance(background) > .22;
+  return `<!doctype html><html lang="en" data-view="${view}" data-widget-light="${lightWidget}" data-capture-bg="${background}" data-tone="${tone}" data-css="${css}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none';">
 <style>${FRAME_STYLE}</style><style id="app-style"></style>${view === 'widget' ? `<style>html,body{width:100%!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important;background:transparent!important}#root{width:100%;height:100%;min-width:0;overflow:hidden}body{color:#fff;font-size:13px}button,input{min-height:44px}button{cursor:pointer}.home-widget button,.home-widget [role="button"]{border-radius:999px!important}</style>` : ''}</head><body><div id="root"></div>

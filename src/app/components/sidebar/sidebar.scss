@@ -192,7 +192,7 @@ app-source-library { margin-bottom: 8px; }
   padding: 0 3px;
   overflow-y: auto;
   background: transparent;
-  color: #eaeaea;
+  color: #fff;
   font: inherit;
   font-size: 16px;
   line-height: 20px;
@@ -203,7 +203,7 @@ app-source-library { margin-bottom: 8px; }
 }
 
 .composer textarea::placeholder {
-  color: #888991;
+  color: #ccc;
 }
 
 .composer-actions {

@@ -42,4 +42,17 @@ describe('widget glass geometry', () => {
     }
     expect(validWidgetGlassControls(Array(9).fill(valid))).toBe(false);
   });
+  it('reports text fields beside their circular action without changing native inputs', async () => {
+    document.body.innerHTML = '<div id="root"><section class="home-widget"><form><input aria-label="Amount"><button>+</button></form></section></div>';
+    const field = document.querySelector('input')!, button = document.querySelector('button')!;
+    vi.spyOn(field, 'getBoundingClientRect').mockReturnValue({ left: 5, top: 90, width: 90, height: 44 } as DOMRect);
+    vi.spyOn(button, 'getBoundingClientRect').mockReturnValue({ left: 103, top: 90, width: 44, height: 44 } as DOMRect);
+    const send = vi.fn(); installWidgetGlass(document, send);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledWith([
+      { x: 5, y: 90, width: 90, height: 44, disabled: false, kind: 'field' },
+      { x: 103, y: 90, width: 44, height: 44, disabled: false },
+    ]));
+    expect(validWidgetGlassControls(send.mock.calls.at(-1)![0])).toBe(true);
+    field.value = '12.50'; expect(field.value).toBe('12.50');
+  });
 });
