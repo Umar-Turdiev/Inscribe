@@ -14,6 +14,7 @@ import { StarterAppsService } from '../../services/core/starter-apps';
 import { SquircleDirective } from '../../design/squircle.directive';
 import { WIDGET_RADIUS } from '../../design/materials';
 import { WidgetRestyleService } from '../../services/core/widget-restyle';
+import { WIDGET_GEOMETRY } from '../../design/widget-geometry';
 
 type WidgetTone = 'teal' | 'violet' | 'rose' | 'orange' | 'blue' | 'neutral';
 type WidgetVariant = 'bars' | 'progress' | 'ring' | 'timer' | 'number';
@@ -38,6 +39,12 @@ interface WidgetCard {
   imports: [RouterLink, CodeWidget, SquircleDirective],
   templateUrl: './home.html',
   styleUrl: './home.scss',
+  host: {
+    '[style.--widget-top.px]': 'widgetGeometry.top',
+    '[style.--widget-side.px]': 'widgetGeometry.side',
+    '[style.--widget-bottom.px]': 'widgetGeometry.bottom',
+    '[style.--widget-min-height.px]': 'widgetGeometry.minCardHeight',
+  },
 })
 export class Home {
   private readonly router = inject(Router);
@@ -49,6 +56,7 @@ export class Home {
   protected readonly starters = inject(StarterAppsService);
   protected readonly widgetRestyle = inject(WidgetRestyleService);
   protected readonly widgetRadius=WIDGET_RADIUS;
+  protected readonly widgetGeometry = WIDGET_GEOMETRY;
 
   protected readonly focusedId = signal<string | null>(null);
   protected readonly buildBanner = computed(() =>

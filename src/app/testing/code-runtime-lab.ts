@@ -8,6 +8,7 @@ import { reviewGeneratedAppDesign } from '../services/core/generated-app-design'
 import { CodeAppStore } from '../services/core/code-app-store';
 import { CodeAppBridge } from '../services/core/code-app-bridge';
 import { codeAppDocument } from '../services/core/code-app-frame';
+import { WIDGET_SAFE_AREA } from '../design/widget-geometry';
 
 @Component({
   standalone: true,
@@ -22,12 +23,13 @@ import { codeAppDocument } from '../services/core/code-app-frame';
     <button type="button" (click)="testWidget()" [disabled]="!appId().trim()">Test widget with isolated records</button>
     <p role="status">{{ status() }}</p>
     @if (inspectionImage()) { <img [src]="inspectionImage()" alt="Captured rendered view" style="display:block;max-width:100%;height:auto" /> }
-    <div #widgetMount style="width:156px;height:180px;background:#315b61;border-radius:20px;overflow:hidden"></div>
+    <div #widgetMount [style.width.px]="widgetSafeArea.width" [style.height.px]="widgetSafeArea.height" style="background:#315b61;border-radius:20px;overflow:hidden"></div>
     @if (snapshot()) { <h2>Isolated test records</h2><pre style="white-space:pre-wrap">{{ snapshot() }}</pre> }
     @if (savedSource()) { <details><summary>Saved source</summary><pre style="white-space:pre-wrap">{{ savedSource() }}</pre></details> }
     </main>`,
 })
 export class CodeRuntimeLab {
+  readonly widgetSafeArea = WIDGET_SAFE_AREA;
   private readonly compiler = inject(CodeAppCompiler);
   private readonly registry = inject(MicroAppRegistryService);
   private readonly builder = inject(AppBuilderService);

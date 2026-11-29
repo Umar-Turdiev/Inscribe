@@ -1,4 +1,5 @@
 import { RenderedUiSummary } from './generated-app-design';
+import { WIDGET_SAFE_AREA } from '../../design/widget-geometry';
 
 export function isWidgetOnlyRequest(request: string): boolean {
   if (/\bboth\b|\bapp\s+and\s+(?:its\s+|the\s+)?widget\b|\bwidget\s+and\s+(?:the\s+|its\s+)?app\b/i.test(request)) return false;
@@ -77,13 +78,18 @@ export function validateWidgetCss(css: string): void {
   visit(sheet.cssRules);
 }
 
+export class WidgetLayoutError extends Error {
+  constructor(message: string, readonly summary: RenderedUiSummary) { super(message); this.name = 'WidgetLayoutError'; }
+}
+
 export function validateWidgetSummary(summary: RenderedUiSummary): void {
   if (summary.documentWidth > summary.viewportWidth + 2 ||
       (summary.contentHeight ?? 0) > (summary.viewportHeight ?? Infinity) + 2) {
-    throw new Error('The home widget overflows its safe area. Simplify Widget content and scoped CSS to fit 128px wide by 150px high without scrolling; preserve the full app.');
+    throw new WidgetLayoutError(`The home widget overflows its safe area: content ${summary.documentWidth}×${summary.contentHeight ?? '?'}px, available ${summary.viewportWidth}×${summary.viewportHeight ?? '?'}px. Fit without scrolling or hiding requested controls; preserve the full app.`,summary);
   }
-  if (summary.controls.some((control) => control.height < 44 || control.width < 44)) {
-    throw new Error('Widget controls need at least 44px touch targets. Adjust only Widget and its scoped CSS.');
+  const small = summary.controls.filter(control => control.height < 43.5 || control.width < 43.5);
+  if (small.length) {
+    throw new WidgetLayoutError(`Widget controls need at least 44px touch targets. Too small: ${small.slice(0,8).map(control => `${JSON.stringify(control.label)} ${control.width}×${control.height}px`).join('; ')}. Available area: ${summary.viewportWidth}×${summary.viewportHeight ?? '?'}px. Wrap controls into rows rather than shrinking them. Three 44px buttons need at least 132px plus gaps in one row. Adjust only Widget and its scoped CSS.`,summary);
   }
 }
 
@@ -91,7 +97,7 @@ export function validateWidgetSummary(summary: RenderedUiSummary): void {
 export const WIDGET_CONTRACT = `Home widgets:
 Define an additional top-level function Widget() in the same TSX file. The host mounts it separately from App().
 The home host supplies two faux-glass modes behind native .home-widget buttons and text fields: normal 6% white tint on dark cards, or a darkened tint on light cards, both with 12px blur and matching edge highlights. Darkened faux glass always uses white text, placeholders and icons. The host adapts to --widget-background. Keep native button and input backgrounds transparent; retain real accessible labels and handlers, and do not add another solid pill, nested glass canvas or decorative ring. Preserve 44px touch targets, compact visual pills and circular icon actions. Only add data-glass-ignore when the user explicitly requests a different material.
-The host renders the app name as a small, centered, tappable label at the BOTTOM of the card, opening the app. There is no top header or open arrow: put the meaningful content first, do not reserve title space above it. Every outer widget has a universal 60px Lisse squircle profile (smoothing 0.65). This shape belongs to the host: keep Widget itself transparent, do not add a nested rounded background, and keep text and controls inside the padded safe area. Your widget content has about 128–190px width and 168–210px height inside a clipped safe area. Design responsively for the smallest size. Do not set a fixed page width/height, use viewport positioning, or make the widget scroll. Keep summaries compact and controls at least 44px tall. Do not duplicate the app title or add nested cards, decorative borders, fake data or record counts as the main summary.
+The host renders the app name as a small, centered, tappable label at the BOTTOM of the card, opening the app. There is no top header or open arrow: put the meaningful content first, do not reserve title space above it. Every outer widget has a universal 60px Lisse squircle profile (smoothing 0.65). This shape belongs to the host: keep Widget itself transparent, do not add a nested rounded background, and keep text and controls inside the padded safe area. The smallest widget content area is ${WIDGET_SAFE_AREA.width}px wide by ${WIDGET_SAFE_AREA.height}px high; larger cards provide more space. Design responsively for that minimum. Do not set a fixed page width/height, use viewport positioning, or make the widget scroll. Every requested quick action must remain present. Three 44px targets cannot share a single row at the minimum width: use two columns and two rows, or another arrangement that fits. A compact 60px ring above two 44px action rows fits; put any goal label inside or beside the ring, not in a stack of extra headings. Avoid default button padding that makes target widths overflow. Keep summaries compact and controls at least 44px wide and tall. Do not duplicate the app title or add nested cards, decorative borders, fake data or record counts as the main summary.
 Compose the main metric deliberately. If the widget's job is one number, amount, percentage or timer, center it horizontally and vertically in the available space above its action, with a quieter nearby label; alternatively use one deliberate side anchor when a real chart or secondary content balances it. Do not default every widget to a top-left text stack or leave a lone metric stranded in a corner. Use flexible metric and footer regions so actions remain inside the safe area. Input text and placeholders need at least 4.5:1 contrast against the actual composited field background, especially on bright cards. Use a dark field with white text on light or vivid backgrounds instead of pale text on a translucent light wash.
 Widget has the same React, UI, and SDK globals and exactly the same saved records as App. sdk.view is 'widget' or 'app'; sdk.openApp() opens only this app. No network, browser storage, parent access or additional permissions.
 Load the actual app collections with sdk.list. Show a useful current metric, progress or next action; calculate periods and defaults exactly as the app does. Subscribe with React.useEffect(() => sdk.onRecordsChanged(reload), []) to refresh after changes. Handle loading, empty states and storage failures. Clean up subscriptions. Share pure helpers when useful, but never mount App inside Widget.

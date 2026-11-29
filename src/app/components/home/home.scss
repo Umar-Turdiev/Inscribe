@@ -66,7 +66,7 @@
 .widget.column-offset {
   transform: translateY(33px);
 }
-.widget.live-widget { min-height: 254px; }
+.widget.live-widget { min-height: var(--widget-min-height); }
 
 .widget.selected {
   z-index: 8;
@@ -145,7 +145,7 @@
 
 .widget-content {
   position: absolute;
-  inset: 24px 16px 62px;
+  inset: var(--widget-top) var(--widget-side) var(--widget-bottom);
   min-width: 0;
   min-height: 0;
   overflow: hidden;

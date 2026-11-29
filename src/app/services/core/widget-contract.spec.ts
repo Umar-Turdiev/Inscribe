@@ -1,4 +1,5 @@
 import { validateWidgetSummary, validateWidgetCss, isWidgetOnlyRequest, isWidgetStyleRequest, widgetStyles, widgetAppearance, WIDGET_CONTRACT } from './widget-contract';
+import { WIDGET_GEOMETRY, WIDGET_SAFE_AREA } from '../../design/widget-geometry';
 
 describe('widget safe area checks', () => {
   it('accepts a scoped ambient edge color without allowing external paint assets', () => {
@@ -17,6 +18,19 @@ describe('widget safe area checks', () => {
   it('rejects small widget controls', () => {
     expect(() => validateWidgetSummary({ ...summary, controls: [{ label: 'Add', width: 30, height: 44 }] })).toThrow('44px');
     expect(() => validateWidgetSummary({ ...summary, controls: [{ label: 'Add', width: 128, height: 32 }] })).toThrow('44px');
+  });
+  it('reports the exact bad controls and measured area instead of sending a generic repair loop', () => {
+    expect(() => validateWidgetSummary({ ...summary, controls:[{label:'100 ml',width:38,height:44},{label:'200 ml',width:44,height:32}] }))
+      .toThrow('"100 ml" 38×44px; "200 ml" 44×32px');
+    expect(() => validateWidgetSummary({...summary,documentWidth:160,contentHeight:180})).toThrow('content 160×180px, available 128×150px');
+  });
+  it('uses the real minimum home safe area without enlarging cards to fit three buttons in one row', () => {
+    expect(WIDGET_GEOMETRY.minCardHeight).toBe(254);
+    expect(WIDGET_SAFE_AREA).toEqual({width:124,height:168});
+    expect(44*3).toBeGreaterThan(WIDGET_SAFE_AREA.width);
+    expect(60+8+44*2+4).toBeLessThanOrEqual(WIDGET_SAFE_AREA.height);
+    expect(WIDGET_CONTRACT).toContain('124px wide by 168px high');
+    expect(WIDGET_CONTRACT).toContain('Every requested quick action must remain present');
   });
   it('limits isolated widget edits to requests about the widget', () => {
     expect(isWidgetOnlyRequest('Add a useful home widget. Keep the full app unchanged.')).toBe(true);
