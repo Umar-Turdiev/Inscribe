@@ -15,6 +15,7 @@ import { CodeAppStore } from './code-app-store';
 import { codeAppDocument } from './code-app-frame';
 import { WIDGET_CONTRACT, WidgetLayoutError, validateWidgetSummary, isWidgetOnlyRequest, isWidgetStyleRequest, validateWidgetCss, widgetStyles, widgetAppearance } from './widget-contract';
 import { WIDGET_SAFE_AREA } from '../../design/widget-geometry';
+import { parsePatchJson } from './patch-json';
 import { AppSurface, VisualFrame, VisualReference, visualReport, parseVisualReview, existingWidgetCss, replaceWidgetCss, changedCssDeclarations } from './visual-feedback';
 import { chatStyleReference } from './chat-target';
 import { GENERATED_APP_BORDER_RULE, GENERATED_APP_DESIGN_CONTEXT, RenderedUiSummary, reviewGeneratedAppDesign } from './generated-app-design';
@@ -70,7 +71,7 @@ Preserve the current light or dark theme, colors, typography, and layout except 
 The source defines function App() with React and UI globals, sdk.list/put/remove and sdk.todayLocal(). It cannot import, fetch, use browser storage, or access the parent window.
 ${WIDGET_CONTRACT}
 ${GENERATED_APP_BORDER_RULE}
-Each find is limited to 4,000 characters and each replace to 6,000 characters. Keep combined replacement text under 8,000 characters. Split changes into small independent rules or code sections; never replace a long stylesheet or component body in one edit. If excerpts are insufficient, return {"needsContext":true} instead of guessing.`;
+Each find is limited to 4,000 characters and each replace to 6,000 characters. Keep combined replacement text under 8,000 characters. Split changes into small independent rules or code sections; never replace a long stylesheet or component body in one edit. If excerpts are insufficient, return {"source":[],"css":[],"needsContext":true} instead of guessing.`;
 
 class PatchRejectedError extends Error {}
 
@@ -558,20 +559,27 @@ export class AppBuilderService {
   private async patchCandidate(candidate: UnpackedPackage, diagnostics: string, cssOnly: boolean, expanded: boolean, allowMetadata = false, outputBudget = 8_192): Promise<UnpackedPackage> {
     const context = cssOnly && !expanded && candidate.source.length > 6_000
       ? candidate.source.slice(-6_000) : patchSourceContext(candidate.source, diagnostics, expanded);
+    const edits = { type: 'ARRAY', items: { type: 'OBJECT', properties: { find: { type: 'STRING' }, replace: { type: 'STRING' } }, required: ['find','replace'] } };
     const response = await this.requestBuilder({
       systemInstruction: PATCH_PROMPT + (allowMetadata
         ? '\nFor this explicit metadata request only, you may also return metadata:{title?:string,description?:string}. Change only the requested metadata. No other manifest fields are editable.' : ''),
       prompt: `Fix these issues only:\n${diagnostics}\n${cssOnly ? 'This is styling only. source MUST be [].' : ''}\n` +
         `Manifest (read-only):\n${JSON.stringify(candidate.manifest)}\nTSX context:\n${context}\nCurrent CSS:\n${candidate.css}`,
       temperature: 0.1, thinkingLevel: 'LOW', maxOutputTokens: outputBudget, responseMimeType: 'application/json',
+      responseSchema: { type: 'OBJECT', required: ['source','css'], properties: { source: edits, css: edits, needsContext: { type: 'BOOLEAN' },
+        ...(allowMetadata ? { metadata: { type: 'OBJECT', properties: { title: {type:'STRING'}, description:{type:'STRING'} } } } : {}),
+      } },
     });
     if (response.finishReason === 'MAX_TOKENS') throw new PatchRejectedError('The patch response was incomplete: its output budget was exhausted before the edits finished.');
     try {
-      const parsed = JSON.parse(response.text.trim().replace(/^```json\s*/i, '').replace(/\s*```$/i, ''));
+      const decoded = parsePatchJson(response.text);
+      const parsed = decoded.value as { source: ExactEdit[]; css: ExactEdit[]; needsContext?: boolean; metadata?: { title?: string; description?: string } };
+      if (decoded.normalized) this.record('info', 'Normalized patch string escapes', 'Code newlines were preserved locally without requesting another model response.');
       if (parsed?.needsContext === true) throw new PatchRejectedError('More source context is needed.');
       if (!parsed || typeof parsed !== 'object' || !Array.isArray(parsed.source) || !Array.isArray(parsed.css) ||
-          Object.keys(parsed).some((key) => key !== 'source' && key !== 'css' && !(allowMetadata && key === 'metadata'))) {
-        throw new Error('Expected only source and css replacement arrays.');
+          parsed.needsContext !== undefined && typeof parsed.needsContext !== 'boolean' ||
+          Object.keys(parsed).some((key) => key !== 'source' && key !== 'css' && key !== 'needsContext' && !(allowMetadata && key === 'metadata'))) {
+        throw new Error('Expected source and css replacement arrays with an optional boolean needsContext flag.');
       }
       if (cssOnly && parsed.source.length) throw new Error('Styling polish cannot change app behavior.');
       for (const [edits, original] of [[parsed.source, candidate.source], [parsed.css, candidate.css]] as const) {

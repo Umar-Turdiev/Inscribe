@@ -198,7 +198,7 @@ describe('builder activity', () => {
     registry.getCodeArtifact.mockResolvedValue(previous);
     Object.assign(compiler,{widgetSource:vi.fn().mockResolvedValue(widget),withWidget:vi.fn(async (_source:string,next:string)=>REFERENCE_SOURCE+'\n'+next)});
     compiler.compile.mockResolvedValue({javascript:'checked',digest:'hash',diagnostics:[],hasWidget:true});
-    gemini.generateText.mockReturnValueOnce(of(JSON.stringify({source:[{find:'<button>100 ml</button>',replace:'<button>100 ml</button><button>200 ml</button><button>500 ml</button>'}],css:[]})))
+    gemini.generateText.mockReturnValueOnce(of(JSON.stringify({source:[{find:'<button>100 ml</button>',replace:'<button>100 ml</button><button>200 ml</button><button>500 ml</button>'}],css:[],needsContext:false})))
       .mockReturnValueOnce(of(JSON.stringify({source:[],css:[{find:'display:flex;gap:4px',replace:'display:grid;grid-template-columns:repeat(2,minmax(44px,1fr));gap:4px'}]})));
     let widgets = 0;
     vi.spyOn(builder,'inspectCandidate').mockImplementation(async (artifact,_log,view) => {
@@ -228,6 +228,22 @@ describe('builder activity', () => {
     await expect(builder.updateCodeApp('water','Add a second button to the home widget','', 'widget')).rejects.toThrow('without progress');
     expect(gemini.generateText).toHaveBeenCalledTimes(2);
     expect(registry.installCodeVersion).not.toHaveBeenCalled();
+  });
+
+  it('applies a code-patch response with raw newlines locally without buying a repair request', async () => {
+    const {builder,gemini,registry,compiler}=setup();
+    const source=REFERENCE_SOURCE+'\nfunction Widget(){return <div className="home-widget"><span className="rate">30%</span></div>}';
+    registry.getCodeArtifact.mockResolvedValue({appId:'water',versionId:'old',manifest:REFERENCE_MANIFEST,source,
+      css:'/* INSCRIBE WIDGET STYLE START */\n.home-widget .rate{\nfont-size:40px;\n}\n/* INSCRIBE WIDGET STYLE END */',
+      javascript:'saved',digest:'hash',hasWidget:true,diagnostics:[]});
+    const raw=JSON.stringify({source:[],css:[{find:'font-size:40px;\n',replace:'font-size:64px;\n'}]}).replace(/\\n/g,'\n');
+    gemini.generateText.mockReturnValue(of(raw));
+    vi.spyOn(builder,'inspectCandidate').mockResolvedValue(null);
+    await builder.updateCodeApp('water','Make the percentage bigger in the widget','', 'widget');
+    expect(gemini.generateText).toHaveBeenCalledTimes(1);
+    expect(compiler.compile).not.toHaveBeenCalled();
+    expect(registry.installCodeVersion).toHaveBeenCalledWith('water',expect.objectContaining({source,css:expect.stringContaining('font-size:64px;\n')}));
+    expect(builder.events().some(event=>event.label==='Normalized patch string escapes')).toBe(true);
   });
 
   it('enlarges a widget percentage with CSS replacements while retaining all app and widget source', async () => {
