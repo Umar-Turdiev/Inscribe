@@ -46,9 +46,13 @@ function primaryRequest(text: string): string {
 export function explicitChatSurface(text: string): ChatSurface | undefined {
   const request = primaryRequest(text);
   if (/\bboth\b.*\b(?:app|widget)\b|\bapp\s+and\s+(?:the\s+)?widget\b|\bwidget\s+and\s+(?:the\s+)?app\b/i.test(request)) return 'both';
-  if (/\b(?:switch|change|move|go)\b.*\bto\s+(?:the\s+)?(?:full\s+)?app\b|\b(?:full|main)\s+app\b/i.test(request)) return 'app';
-  if (/\bwidget\b/i.test(request)) return 'widget';
-  if (/\bapp\b/i.test(request)) return 'app';
+  const exclusive = request.match(/\bonly\b[^.;!\n]{0,60}?\b(widget|app)\b|\b(widget|app)\s+only\b/i);
+  if (exclusive) return (exclusive[1] ?? exclusive[2]).toLowerCase() as EditingSurface;
+  // Later explanations may refer to the paired surface's handlers or data semantics.
+  const clause = request.split(/[.;!\n]/).find(part => /\b(?:widget|app)\b/i.test(part)) ?? request;
+  if (/\b(?:switch|change|move|go)\b.*\bto\s+(?:the\s+)?(?:full\s+)?app\b|\b(?:full|main)\s+app\b/i.test(clause)) return 'app';
+  if (/\bwidget\b/i.test(clause)) return 'widget';
+  if (/\bapp\b/i.test(clause)) return 'app';
   return undefined;
 }
 
