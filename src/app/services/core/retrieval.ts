@@ -18,6 +18,21 @@ export const RETRIEVAL_SETTINGS = new InjectionToken<RetrievalSettings>('retriev
 export const RETRIEVAL_CLIENT = new InjectionToken<(options: RetrievalClientOptions) => RetrievalClient>('retrieval client', {
   providedIn: 'root', factory: () => options => new RetrievalClient(options),
 });
+function sourceDeadline<T>(work: Promise<T>, ms: number): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error('Source service timed out.')), ms);
+    work.then(value => { clearTimeout(timer); resolve(value); }, error => { clearTimeout(timer); reject(error); });
+  });
+}
+export async function fetchSources(input: RequestInfo | URL, init?: RequestInit): Promise<Response> {
+  const controller = new AbortController(), parent = init?.signal;
+  const abort = () => controller.abort();
+  if (parent?.aborted) abort(); else parent?.addEventListener('abort', abort, { once: true });
+  const path = String(input);
+  const timer = setTimeout(abort, init?.method === 'GET' ? 4000 : path.endsWith('/retrieve') ? 8000 : 60000);
+  try { return await fetch(input, { ...init, signal: controller.signal }); }
+  finally { clearTimeout(timer); parent?.removeEventListener('abort', abort); }
+}
 export interface RetrievedContext {
   pack: EvidencePack;
   prompt: string;
@@ -57,6 +72,7 @@ export class RetrievalService {
     if (this.settings.localTenantId && (!loopback || environment.production)) throw new Error('Local retrieval authentication is allowed only on a development loopback server.');
     this.client = this.createClient({
       baseUrl: url.href, localTenantId: this.settings.localTenantId,
+      fetch: fetchSources,
       getIdToken: this.settings.localTenantId ? undefined : async () => {
         if (!this.authReady) this.authReady = this.initializeAuth().catch(error => { this.authReady = null; throw error; });
         return (await this.authReady)();
@@ -84,7 +100,7 @@ export class RetrievalService {
     if (this.refreshPending) return this.refreshPending;
     this.refreshing.set(true);
     this.refreshPending = (async () => {
-      try { await this.getClient().refresh(); this.error.set(''); }
+      try { await sourceDeadline(this.getClient().refresh(), 5000); this.error.set(''); }
       catch { this.error.set('Could not load your saved sources. Try again.'); }
     })().finally(() => { this.refreshing.set(false); this.refreshPending = null; });
     return this.refreshPending;
@@ -132,8 +148,8 @@ export class RetrievalService {
       if (!visible.length) return { pack: empty, prompt: '', elapsedMs: Math.round(performance.now() - started),
         ...(this.error() ? { warning: 'Saved sources could not be loaded. No file contents were provided.' } : {}) };
       report?.(visible.some(source => source.phase === 'indexing') ? 'Reading attached files' : 'Finding relevant sources');
-      const pack = await this.getClient().retrieve({ text, scopes: appId ? ['session', 'app', 'personal'] : ['session', 'personal'],
-        appId: appId ?? undefined, sourceIds: visible.map(source => source.id), budgetTokens: 1600 }, signal);
+      const pack = await sourceDeadline(this.getClient().retrieve({ text, scopes: appId ? ['session', 'app', 'personal'] : ['session', 'personal'],
+        appId: appId ?? undefined, sourceIds: visible.map(source => source.id), budgetTokens: 1600 }, signal), 8000);
       throwIfCancelled(signal);
       const failed = visible.filter(source => ['error', 'unsupported'].includes(source.phase));
       const warning = failed.length ? `${failed.length} file(s) could not be read. Their contents are unavailable.` :

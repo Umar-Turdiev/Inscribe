@@ -4,7 +4,7 @@
   "scripts": {
     "prestart": "node scripts/build-micro-app-toolchain.mjs",
     "ng": "ng",
-    "start": "ng serve",
+    "start": "node scripts/dev.mjs",
     "retrieval:local": "npm --prefix functions/retrieval run start:local",
     "prebuild": "node scripts/build-micro-app-toolchain.mjs",
     "build": "ng build",

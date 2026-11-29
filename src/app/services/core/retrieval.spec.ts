@@ -86,6 +86,18 @@ describe('app-scoped retrieval', () => {
     client.retrieve.mockRejectedValue(new Error('offline'));
     expect((await service.retrieve('notes')).warning).toContain('unavailable');
   });
+  it('bounds a hanging source-library refresh so a file-free build can continue', async () => {
+    vi.useFakeTimers();
+    try {
+      const { service, client } = setup();
+      client.refresh.mockReturnValue(new Promise<void>(() => {}));
+      const request = service.retrieve('Build a counter');
+      await vi.advanceTimersByTimeAsync(5001);
+      const result = await request;
+      expect(result.pack.items).toEqual([]); expect(result.warning).toContain('could not be loaded');
+      expect(service.refreshing()).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
 
   it('refuses local bypass credentials on a remote server', async () => {
     const { service, factory } = setup({ functionUrl: 'https://example.com/retrieval', localTenantId: 'test' });

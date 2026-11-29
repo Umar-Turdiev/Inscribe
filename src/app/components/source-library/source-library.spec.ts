@@ -43,6 +43,8 @@ describe('source library states', () => {
     const fixture = TestBed.createComponent(SourceLibrary); fixture.componentRef.setInput('compact', true); fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.library-empty')).toBeNull();
     expect(fixture.nativeElement.querySelector('.library-loading')).toBeNull();
+    retrieval.error.set('Could not load saved sources.'); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.library-notice')).toBeNull();
   });
   it('separates app files from general files and avoids repeating personal notes in the file list', () => {
     retrieval.sources.set([

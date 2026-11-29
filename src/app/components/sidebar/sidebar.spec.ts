@@ -605,7 +605,7 @@ describe('Sidebar task modes', () => {
     const toggle = pane.querySelector<HTMLButtonElement>('.build-toggle')!;
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
 
-    builder.status.set({ phase: 'building', message: 'Requesting app code · attempt 2 of 3' });
+    builder.status.set({ phase: 'building', message: 'Requesting app code · attempt 2 of 10' });
     fixture.detectChanges();
     expect(pane.querySelector('.build-status')?.textContent).toContain('Writing app code');
     expect(pane.querySelector('.build-status')?.textContent).not.toContain('attempt');

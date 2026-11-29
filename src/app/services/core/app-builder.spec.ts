@@ -25,6 +25,18 @@ describe('builder activity', () => {
   }
 
   const packageText = JSON.stringify({ manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: '' });
+  it('still builds a new app when optional saved sources are unavailable', async () => {
+    const { builder, gemini, compiler, registry } = setup({ retrieve: vi.fn().mockResolvedValue({
+      prompt: '', pack: { items: [], tokenEstimate: 0 }, elapsedMs: 5,
+      warning: 'Saved sources could not be loaded. No file contents were provided.',
+    }) });
+    gemini.generateText.mockReturnValue(of(packageText));
+    compiler.compile.mockResolvedValue({ javascript: 'Inscribe.mount(App);', digest: 'test', diagnostics: [], hasWidget: true });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+    await builder.buildFromContext();
+    expect(registry.createCodeApp).toHaveBeenCalledOnce(); expect(builder.status().phase).toBe('done');
+    expect(builder.events().some(event => event.label === 'Source reading incomplete')).toBe(true);
+  });
 
   it('grounds a scoped app edit in retrieved content and clears that evidence before the next build', async () => {
     const evidence = { ref: 'E1', sourceId: 'lease', sourceName: 'lease.txt', span: { sourceId: 'lease', start: 0, end: 20 }, text: 'Rent is $800.' };
@@ -315,17 +327,21 @@ describe('builder activity', () => {
 
   it('records each failed check and never installs a failed candidate', async () => {
     const { builder, gemini, registry, compiler } = setup();
-    gemini.generateText.mockReturnValueOnce(of(packageText))
-      .mockReturnValueOnce(of(JSON.stringify({ source: [{ find: 'title="Records"', replace: 'title="Entries"' }], css: [] })))
-      .mockReturnValueOnce(of(JSON.stringify({ source: [{ find: 'title="Entries"', replace: 'title="New entries"' }], css: [] })));
+    let calls = 0, title = 'Records';
+    gemini.generateText.mockImplementation(() => {
+      if (!calls++) return of(packageText);
+      const next = 'Repair ' + calls;
+      const patch = { source: [{ find: `title="${title}"`, replace: `title="${next}"` }], css: [] };
+      title = next; return of(JSON.stringify(patch));
+    });
     compiler.compile.mockRejectedValue(new Error('TypeScript check failed:\napp.tsx:4 Bad property.'));
 
     await expect(builder.buildFromContext()).rejects.toThrow('See the activity log');
-    expect(gemini.generateText).toHaveBeenCalledTimes(3);
+    expect(gemini.generateText).toHaveBeenCalledTimes(10);
     expect(registry.createCodeApp).not.toHaveBeenCalled();
     expect(builder.status().phase).toBe('error');
-    expect(builder.events().filter((event) => event.label === 'TypeScript check failed')).toHaveLength(3);
-    expect(builder.events().some((event) => event.label === 'Repair attempt 2 of 3')).toBe(true);
+    expect(builder.events().filter((event) => event.label === 'TypeScript check failed')).toHaveLength(10);
+    expect(builder.events().some((event) => event.label === 'Repair attempt 2 of 10')).toBe(true);
   });
 
   it('repairs a compiler failure with section edits instead of returning another whole app', async () => {
@@ -626,7 +642,7 @@ describe('builder activity', () => {
 
     await expect(builder.updateCodeApp('existing', 'Add a reset button')).rejects.toThrow('saved app, UI, and records were kept');
 
-    expect(gemini.generateText).toHaveBeenCalledTimes(3);
+    expect(gemini.generateText).toHaveBeenCalledTimes(10);
     expect(gemini.generateText.mock.calls.every((call) => call[0].responseMimeType === 'application/json')).toBe(true);
     expect(registry.installCodeVersion).not.toHaveBeenCalled();
     expect(builder.events().some((event) => event.label === 'Full generation fallback')).toBe(false);
@@ -660,7 +676,7 @@ describe('builder activity', () => {
 
     await expect(builder.updateCodeApp('existing', 'Change the Records heading to Entries')).rejects.toThrow('entire file');
     expect(registry.installCodeVersion).not.toHaveBeenCalled();
-    expect(gemini.generateText).toHaveBeenCalledTimes(3);
+    expect(gemini.generateText).toHaveBeenCalledTimes(10);
   });
 
   it('repairs a failed existing-app patch without falling back to regeneration', async () => {
@@ -723,7 +739,7 @@ describe('builder activity', () => {
     const saved = registry.installCodeVersion.mock.calls[0][1];
     expect(saved.css).toContain('font-family:monospace');
     expect(saved.source).toBe(REFERENCE_SOURCE);
-    expect(builder.events().some((event) => event.label === 'Requesting app code · attempt 1 of 3')).toBe(false);
+    expect(builder.events().some((event) => event.label === 'Requesting app code · attempt 1 of 10')).toBe(false);
   });
 
   it('keeps an existing retro theme when fixing a narrow layout', async () => {

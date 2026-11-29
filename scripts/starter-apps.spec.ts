@@ -4,6 +4,8 @@ import * as React from 'react';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
 import { validateManifest, validateRecord } from '../src/app/models/code-app';
+import ts from 'typescript';
+import { resolve } from 'node:path';
 
 const artifacts = JSON.parse(readFileSync('public/micro-app-toolchain/starter-apps.json', 'utf8'));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -57,6 +59,18 @@ beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-27T09:
 it('ships four valid, editable and integrity-checked app/widget artifacts', () => {
   expect(artifacts.map((a:any)=>a.appId)).toEqual(['starter-workout','starter-reminders','starter-budget','starter-focus']);
   for (const app of artifacts) { validateManifest(app.manifest); expect(createHash('sha256').update(app.javascript).digest('hex')).toBe(app.digest); expect(app.hasWidget).toBe(true); expect(app.source.length).toBeLessThan(32000); }
+});
+it('accepts standard async React click handlers as well as zero-argument handlers in UI.Button', () => {
+  const compiler = readFileSync('src/app/services/core/code-app-compiler.ts', 'utf8');
+  const sdk = compiler.match(/export const SDK_TYPES = `([\s\S]*?)`;/)![1].replace('${EXTENDED_CONTROLS_TYPES}', '');
+  const file = resolve('__event-handler.tsx'), types = resolve('__event-sdk.d.ts');
+  const source = `function App(){return <UI.Page><UI.Button onClick={async(e:React.MouseEvent<HTMLButtonElement>)=>{e.preventDefault();e.currentTarget.disabled=true;await sdk.put('entries',{label:'Test',amount:1});}}>Save</UI.Button><UI.Button onClick={()=>undefined}>Cancel</UI.Button></UI.Page>}`;
+  const files: Record<string,string> = { [file]: source, [types]: sdk };
+  const options = { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None, jsx: ts.JsxEmit.React, strict: true, skipLibCheck: true, noEmit: true, types: [] };
+  const host = ts.createCompilerHost(options), original = host.getSourceFile;
+  host.getSourceFile = (name, version, ...args) => files[name] !== undefined ? ts.createSourceFile(name, files[name], version, true) : original(name, version, ...args);
+  const diagnostics = ts.getPreEmitDiagnostics(ts.createProgram([file, types], options, host));
+  expect(diagnostics.map(d => ts.flattenDiagnosticMessageText(d.messageText,'\n'))).toEqual([]);
 });
 it('logs, edits and removes workouts and keeps widget totals in sync', async () => {
   const app = harness('starter-workout'), full = await app.mount(), widget = await app.mount('widget');

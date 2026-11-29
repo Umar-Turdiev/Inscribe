@@ -12,7 +12,7 @@
       @if (source.phase === 'error' || source.phase === 'unsupported') { <small class="detail">{{ source.detail }}</small> }
     </div>
   }
-  @if (retrieval.error()) {
+  @if (retrieval.error() && (!compact() || sources().length)) {
     <div class="library-notice" role="status">
       <p>{{ retrieval.error() }}</p>
       <button type="button" class="retry" [disabled]="retrieval.refreshing()" [attr.aria-busy]="retrieval.refreshing()" (click)="retrieval.refresh()">
@@ -20,7 +20,7 @@
         Retry
       </button>
     </div>
-  } @else if (retrieval.refreshing() && !sources().length) {
+  } @else if (!compact() && retrieval.refreshing() && !sources().length) {
     <div class="library-loading" role="status"><span class="loading-dot" aria-hidden="true"></span>Loading files…</div>
   } @else if (showEmpty()) {
     <div class="library-empty">

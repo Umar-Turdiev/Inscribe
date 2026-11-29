@@ -7,7 +7,7 @@ The Angular shell uses the cloud branch's browser client directly through the `@
 ```sh
 npm ci
 npm --prefix functions/retrieval ci
-npm run retrieval:local
+npm start
 ```
 
 In the ignored `src/environments/environment.ts`, add:
@@ -19,7 +19,7 @@ retrieval: {
 },
 ```
 
-Run `npm start` in another terminal and open `http://localhost:4201`. The explicit local server binds only to loopback, uses temporary memory storage and accepts the development tenant header. Without `GEMINI_API_KEY` in its environment it uses keyword search and makes no embedding calls. Sources disappear when this server stops, even if marked My library. A small file that fits the evidence budget is returned whole without a query embedding.
+With that explicit loopback configuration, `npm start` now starts the local source service when needed and the Angular frontend together. It reuses an existing service on port 8080 and only stops backend processes it started itself. Open `http://localhost:4201`. `npm run retrieval:local` remains available to run the source service separately. Source status requests have a 4-second network deadline and a 5-second refresh deadline; retrieval has an 8-second deadline so optional source failures do not hang ordinary builds. The explicit local server binds only to loopback, uses temporary memory storage and accepts the development tenant header. Without `GEMINI_API_KEY` in its environment it uses keyword search and makes no embedding calls. Sources disappear when this server stops, even if marked My library. A small file that fits the evidence budget is returned whole without a query embedding.
 
 ## Cloud configuration
 

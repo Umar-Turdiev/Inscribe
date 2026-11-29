@@ -18,6 +18,8 @@ import { AppSurface, VisualFrame, VisualReference, visualReport, parseVisualRevi
 import { chatStyleReference } from './chat-target';
 import { GENERATED_APP_BORDER_RULE, GENERATED_APP_DESIGN_CONTEXT, RenderedUiSummary, reviewGeneratedAppDesign } from './generated-app-design';
 
+export const BUILD_ATTEMPT_LIMIT = 10;
+
 export interface BuildStatus {
   phase: 'idle' | 'building' | 'done' | 'error';
   message: string;
@@ -430,6 +432,7 @@ export class AppBuilderService {
 
   private async requestBuilder(request: GeminiTextRequest): Promise<{ text: string; finishReason: string | null }> {
     throwIfCancelled(this.runController?.signal);
+    if (this.debug().generationAttempts >= BUILD_ATTEMPT_LIMIT) throw new Error(`The build reached its ${BUILD_ATTEMPT_LIMIT}-request limit.`);
     this.debug.update((value) => ({ ...value, generationAttempts: value.generationAttempts + 1 }));
     let finishReason: string | null | undefined;
     const context = request.images === undefined ? this.visualContext : [];
@@ -606,7 +609,7 @@ export class AppBuilderService {
     const allowMetadata = /\b(rename|title|description|app name)\b/i.test(request);
     let candidate: UnpackedPackage = { manifest: previous.manifest, source: previous.source, css: previous.css };
     let errorDetail = '';
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < BUILD_ATTEMPT_LIMIT && this.debug().generationAttempts < BUILD_ATTEMPT_LIMIT; attempt++) {
       this.stage(attempt ? 'Repairing the requested edit' : 'Changing only the requested parts');
       try {
         candidate = await this.patchCandidate(candidate,
@@ -631,7 +634,7 @@ export class AppBuilderService {
     const styleOnly = previous.hasWidget && isWidgetStyleRequest(request);
     const existingWidgetCss = previous.css.match(/\/\* INSCRIBE WIDGET STYLE START \*\/([\s\S]*?)\/\* INSCRIBE WIDGET STYLE END \*\//)?.[1].trim() ?? widgetStyles(previous.css);
     let lastError = '';
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < BUILD_ATTEMPT_LIMIT && this.debug().generationAttempts < BUILD_ATTEMPT_LIMIT; attempt++) {
       this.stage(attempt ? 'Refining the home widget' : styleOnly ? 'Updating widget styling' : 'Building the home widget');
       try {
         if (styleOnly) {
@@ -679,7 +682,7 @@ export class AppBuilderService {
     const themeOnly = isThemeModeRequest(request) && !broadRedesign;
     const baseCss = (broadRedesign ? previous.css.replace(/\/\* INSCRIBE VISUAL EDIT START \*\/[\s\S]*?\/\* INSCRIBE VISUAL EDIT END \*\//g, '') : previous.css).trimEnd();
     let lastError: unknown = null;
-    for (let attempt = 1; attempt <= 2; attempt += 1) {
+    for (let attempt = 1; attempt <= BUILD_ATTEMPT_LIMIT && this.debug().generationAttempts < BUILD_ATTEMPT_LIMIT; attempt += 1) {
       try {
         this.stage(attempt === 1
           ? (broadRedesign ? 'Redesigning the app styling' : 'Updating app theme colors')
@@ -689,7 +692,7 @@ export class AppBuilderService {
           systemInstruction: (broadRedesign
             ? 'You are restyling an existing mobile React app without changing its TSX or behavior. Return only a CSS override, no prose or markdown. It will be appended after the current CSS, so change existing selectors without repeating unchanged rules. Use at most 12 focused rules. Make the requested visual direction clearly visible throughout the app, including controls and empty states. Keep mobile readability and touch targets. Do not use @import, url(), external assets, or network resources. Keep the override under 7,000 characters.'
             : 'You are changing only the color theme of an existing mobile React app. Return the smallest CSS override, no prose or markdown. It is appended after the existing CSS. Preserve the exact layout, spacing, typography, sizes, shapes, animation, controls, and behavior. Only change color-related properties and theme variables. Include legible text on all surfaces, buttons, textboxes, selects, placeholders, and focus/disabled states. Use the existing selectors and theme variables. Do not add a global reset or universal selector. Do not use @import, url(), external assets, or network resources. Keep the override under 3,000 characters.') + `\nFor any new or redesigned UI: ${GENERATED_APP_BORDER_RULE}`,
-          prompt: `Visual request: ${request}\n${scope}\nRecent conversation (resolve references only):\n${conversation.slice(-3_200) || 'None'}\nExisting CSS:\n${previous.css}\nTSX for selector context:\n${previous.source.slice(0, 12_000)}${attempt === 2 ? `\nThe previous response failed: ${lastError instanceof Error ? lastError.message : 'incomplete CSS'}. Return a shorter, complete override that fixes this issue.` : ''}`,
+          prompt: `Visual request: ${request}\n${scope}\nRecent conversation (resolve references only):\n${conversation.slice(-3_200) || 'None'}\nExisting CSS:\n${previous.css}\nTSX for selector context:\n${previous.source.slice(0, 12_000)}${attempt > 1 ? `\nThe previous response failed: ${lastError instanceof Error ? lastError.message : 'incomplete CSS'}. Return a shorter, complete override that fixes this issue.` : ''}`,
           temperature: 0.2, thinkingLevel: 'LOW', maxOutputTokens: attempt === 1 ? 8_192 : 12_288, responseMimeType: 'text/plain',
         });
         const raw = response.text;
@@ -786,17 +789,16 @@ export class AppBuilderService {
     let cssOnly = false;
     let expandedContext = false;
     let regenerate = false;
-    const remaining = 3 - this.debug().generationAttempts;
-    for (let attempt = 0; attempt < remaining; attempt += 1) {
+    for (let attempt = 0; attempt < BUILD_ATTEMPT_LIMIT && this.debug().generationAttempts < BUILD_ATTEMPT_LIMIT; attempt += 1) {
       const number = this.debug().generationAttempts + 1;
-      if (attempt) this.record('info', `Repair attempt ${number} of 3`, 'Applying the previous diagnostics to the affected sections.');
+      if (attempt) this.record('info', `Repair attempt ${number} of ${BUILD_ATTEMPT_LIMIT}`, 'Applying the previous diagnostics to the affected sections.');
       try {
         if (previousCandidate?.source && !regenerate) {
-          this.stage(`${designRepairPending ? 'Polishing affected sections' : 'Repairing affected sections'} · attempt ${number} of 3`);
+          this.stage(`${designRepairPending ? 'Polishing affected sections' : 'Repairing affected sections'} · attempt ${number} of ${BUILD_ATTEMPT_LIMIT}`);
           previousCandidate = await this.patchCandidate(previousCandidate, previousError, cssOnly, expandedContext);
         } else {
           if (attempt) this.record('info', 'Full generation fallback', 'No usable package or safe patch was available.');
-          this.stage(`Requesting app code · attempt ${number} of 3`);
+          this.stage(`Requesting app code · attempt ${number} of ${BUILD_ATTEMPT_LIMIT}`);
           const response = await this.requestBuilder({
             systemInstruction: BUILDER_PROMPT,
             prompt: attempt ? `${prompt}\n\nPrevious attempt failed. Repair these diagnostics:\n${previousError.slice(0, 4_000)}\n\nPrevious candidate:\n${previousCandidate ? this.formatCandidate(previousCandidate) : 'No complete package was parsed. Regenerate a shorter package using the required markers.'}` : prompt,
@@ -872,7 +874,7 @@ export class AppBuilderService {
     }
     if (designFallback) return this.completeArtifact(designFallback);
     if (serviceError) throw serviceError;
-    throw new Error('I could not finish a working app after three attempts. Existing apps and saved data were kept. See the activity log for the failed check.');
+    throw new Error(`I could not finish a working app after ${BUILD_ATTEMPT_LIMIT} attempts. Existing apps and saved data were kept. See the activity log for the failed check.`);
   }
 
   private completeArtifact(artifact: CodeAppArtifact): CodeAppArtifact {
