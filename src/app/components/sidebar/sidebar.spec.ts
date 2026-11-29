@@ -256,6 +256,16 @@ describe('Sidebar task modes', () => {
     await vi.waitFor(() => expect(sidebar.isSending()).toBe(false));
     expect(builder.updateCodeApp).toHaveBeenCalledWith('budget', 'Make this bigger', expect.any(String), 'widget');
   });
+  it('answers a background-open request using host navigation without starting an app-only or widget build', async () => {
+    const {sidebar,ui}=targetFixture(); sidebar.selectAppTarget('water','app');
+    gemini.generateText.mockReturnValue(of(JSON.stringify({mode:'app_update',appId:'water',target:'app',message:'Updating'})));
+    sidebar.draft.set('i want when i press just anyehere not the 3 buttons on the widget i can just open the app'); sidebar.send();
+    await vi.waitFor(()=>expect(sidebar.isSending()).toBe(false));
+    expect(ui.editingSubject()).toMatchObject({appId:'water',surface:'widget'});
+    expect(builder.updateCodeApp).not.toHaveBeenCalled();
+    expect(sidebar.messages().map((message:any)=>message.text).join(' ')).toContain('no code build is needed');
+    expect(gemini.generateText).not.toHaveBeenCalled();
+  });
 
   it('lets a new explicit app name override the selection and a stale router answer', async () => {
     const { sidebar, ui } = targetFixture(); sidebar.selectAppTarget('budget', 'widget');

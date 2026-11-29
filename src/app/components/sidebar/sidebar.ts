@@ -7,6 +7,7 @@ import { GeminiService, GeminiTurn } from '../../services/core/gemini';
 import { ContextService } from '../../services/core/context';
 import { RetrievalService, Evidence, EVIDENCE_RULES } from '../../services/core/retrieval';
 import { BuildLayout, INTAKE_LAYOUT_PROMPT, safeBuildLayout } from '../../services/core/build-layout';
+import { isWidgetBackgroundOpenRequest } from '../../services/core/widget-navigation';
 import { SourceLibrary } from '../source-library/source-library';
 import { SurfaceDirective } from '../../design/surface.directive';
 import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
@@ -503,6 +504,10 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
 `.trim();
 
     try {
+      if (mode !== 'build' && discussionId && this.registry.getApp(discussionId)?.runtimeKind === 'react-v1' && isWidgetBackgroundOpenRequest(text)) {
+        await this.handleEditRequest(text, history, discussionId, null, 'widget');
+        return;
+      }
       if (!appId && mode === 'auto' && this.isBuildConfirmation(text) && this.hasPreparedIdea()) {
         await this.buildFromLatestIntent();
         return;
@@ -1091,6 +1096,10 @@ Additional constraint for this call:
       const target: ChatSurface = surface ?? (isWidgetOnlyRequest(userText) ? 'widget' : 'app');
       this.bindTurnTarget(appId, target);
       this.mobileUi.rememberApp(appId, target === 'widget' ? 'widget' : 'app');
+      if (target === 'widget' && isWidgetBackgroundOpenRequest(userText)) {
+        await this.streamAssistantMessage('Tap the widget background or chart to open the app. Its buttons keep their quick actions. This uses the built-in widget navigation, so no code build is needed.');
+        return;
+      }
       this.activity.set('Updating app code...');
       this.setPending('solving');
       try {
