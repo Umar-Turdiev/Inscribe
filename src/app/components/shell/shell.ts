@@ -13,10 +13,11 @@ import { RetrievalService } from '../../services/core/retrieval';
 import { ReminderService } from '../../services/core/reminders';
 import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
 import { PersonalNotes } from '../source-library/personal-notes';
+import { ThinkingOrbComponent } from '../thinking-orb/thinking-orb';
 
 @Component({
   selector: 'app-shell',
-  imports: [Sidebar, RouterOutlet, BuildActivity, SourceLibrary, PersonalNotes],
+  imports: [Sidebar, RouterOutlet, BuildActivity, SourceLibrary, PersonalNotes, ThinkingOrbComponent],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
 })
@@ -40,6 +41,7 @@ export class Shell {
   private gutterResize:ResizeObserver|null=null;
   private gutterFrame=0;
   private homeScroll=0;
+  private seenBuildRun = 0;
   private activeModal: 'assistant' | 'sources' | null = null;
   private previousFocus: HTMLElement | null = null;
   private focusFrame = 0;
@@ -65,6 +67,13 @@ export class Shell {
 
   constructor() {
     inject(ReminderService).start();
+    effect(() => {
+      const run = this.appBuilder.buildRunId();
+      if (run && run !== this.seenBuildRun) {
+        this.seenBuildRun = run;
+        this.ui.closeAssistant(); this.ui.closeSources(); this.ui.arranging.set(false);
+      }
+    });
     effect(() => {
       const nextModal = this.ui.assistantOpen() ? 'assistant' : this.ui.sourcesOpen() ? 'sources' : null;
       if (nextModal === this.activeModal) return;

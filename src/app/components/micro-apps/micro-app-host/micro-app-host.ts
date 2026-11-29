@@ -8,10 +8,12 @@ import { CodeAppCompiler } from '../../../services/core/code-app-compiler';
 import { codeAppDocument } from '../../../services/core/code-app-frame';
 import { AppBuilderService } from '../../../services/core/app-builder';
 import { UINode } from '../../../models/ui-node';
+import { BuildScaffold } from '../../build-scaffold/build-scaffold';
+import { BuildActivity } from '../../build-activity/build-activity';
 
 @Component({
   selector: 'app-micro-app-host',
-  imports: [UiRuntimeShell],
+  imports: [UiRuntimeShell, BuildScaffold, BuildActivity],
   templateUrl: './micro-app-host.html',
   styleUrl: './micro-app-host.scss',
 })
@@ -35,6 +37,17 @@ export class MicroAppHost {
   readonly runtimeKind = signal<'legacy-ui' | 'react-v1'>('legacy-ui');
   readonly frameStatus = signal<'loading' | 'ready' | 'error'>('loading');
   readonly frameError = signal('');
+  protected readonly detailsOpen = signal(false);
+  protected readonly buildLabel = computed(() => {
+    const status = this.builder.status();
+    const layout = this.builder.buildLayout();
+    if (status.message.startsWith('Requesting app code') && !this.builder.previewCandidate()) {
+      if (this.builder.buildStreamPhase() === 'styles') return 'Styling your app';
+      const section = layout?.sections.find(item => item.state === 'coding');
+      return section ? `Building ${section.label}` : layout ? 'Building your app' : 'Planning your layout';
+    }
+    return status.message.replace(/ · attempt \d+ of \d+$/, '').replace(/^Requesting app code/, 'Writing app code');
+  });
   readonly isPending = computed(() => !!this.appId() && this.appId() === this.builder.pendingAppId() &&
     (this.builder.status().phase === 'building' || this.builder.status().phase === 'error'));
   readonly previewing = computed(() => this.isPending() && this.builder.status().phase === 'building' &&
@@ -63,7 +76,7 @@ export class MicroAppHost {
       const phase = this.builder.status().phase;
       const candidate = pending && phase === 'building' ? this.builder.previewCandidate() : null;
       const previewId = pending && phase === 'building' ? this.builder.previewDataId() : null;
-      this.appTitle.set(candidate?.manifest.title ?? app?.title ?? (pending ? 'Making your app' : 'Micro App'));
+      this.appTitle.set(candidate?.manifest.title ?? app?.title ?? (pending ? this.builder.buildLayout()?.title ?? 'Making your app' : 'Micro App'));
       this.runtimeKind.set(app?.runtimeKind === 'react-v1' || pending ? 'react-v1' : 'legacy-ui');
       this.layout.set(id && app?.runtimeKind !== 'react-v1' ? this.registry.getLayout(id) : null);
       const key = candidate && previewId ? `preview:${candidate.versionId}:${previewId}` :
@@ -107,8 +120,10 @@ export class MicroAppHost {
       frame.setAttribute('sandbox', 'allow-scripts');
       frame.setAttribute('scrolling','no');
       frame.setAttribute('title', artifact.manifest.title);
+      if (preview) { frame.setAttribute('inert',''); frame.tabIndex = -1; }
       frame.className = 'code-app-frame';
       frame.style.cssText = 'display:block;width:100%;height:calc(100dvh - 190px);min-height:0;border:0;border-radius:0;background:transparent';
+      if (preview) frame.style.pointerEvents = 'none';
       this.closeBridge = this.bridge.attach(frame, dataId, artifact.manifest, {
         ready: () => { this.frameStatus.set('ready'); this.sendViewportHeight(); },
         error: (message) => { this.frameError.set(message); this.frameStatus.set('error'); },

@@ -36,29 +36,7 @@
 .code-app-content { min-width: 0; min-height: 400px; }
 .frame-message { color: #e0e0e7; font-size: 14px; padding: 0 8px; }
 
-.live-status {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  min-height: 44px;
-  margin: -8px 0 16px;
-  padding: 10px 14px;
-  border-radius: 16px;
-  background: #1c1c1c;
-  color: #f6f6f7;
-  font-size: 13px;
-  font-weight: 650;
-}
-
-.live-status small { margin-left: auto; color: #b4b4ba; font-size: 12px; font-weight: 400; }
-.live-pulse { width: 7px; height: 7px; border-radius: 50%; background: #b6d7f7; box-shadow: 0 0 10px #b6d7f7a0; }
-.preview-note { margin: 0 4px 12px; color: #b4b4ba; font-size: 12px; }
-.waiting-app { display: grid; place-items: center; gap: 16px; min-height: 48dvh; padding: 28px; text-align: center; color: #b4b4ba; font-size: 14px; }
-.waiting-app p { max-width: 260px; }
-.waiting-orbit { width: 48px; height: 48px; border: 2px solid #55545e; border-top-color: #d2d2d7; border-radius: 50%; animation: orbit 1.8s linear infinite; }
-@keyframes orbit { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .waiting-orbit { animation: none; } }
+.build-toolbar{display:flex;align-items:center;gap:6px;min-height:44px;margin:0 0 8px;color:#c4c4c8}.build-status{flex:1;min-width:0;font-size:13px;line-height:1.4}.build-toolbar button{display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;border:0;border-radius:50%;background:rgb(255 255 255 / 6%);color:#ddd;cursor:pointer}.build-toolbar button:disabled{opacity:.4;cursor:default}.build-toolbar svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.build-toolbar button:focus-visible{outline:2px solid #eee;outline-offset:2px}.preview-note{margin:0 0 8px;color:#96969e;font-size:12px}.waiting-app{color:#999;font-size:13px;line-height:1.5}.waiting-app p{margin:12px 0 18px}
 
 .missing-app {
   padding: 26px;

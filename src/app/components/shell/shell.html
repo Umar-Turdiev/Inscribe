@@ -66,9 +66,11 @@
       }
     </button>
 
-    <button #inscribeButton class="inscribe-control" type="button" [class.liquid-press]="liquidPulse() === 'center'" [attr.aria-label]="ui.assistantOpen() ? 'Close Inscribe' : 'Ask Inscribe'" [attr.aria-expanded]="ui.assistantOpen()" (pointerdown)="pressControl('center')" (pointerup)="releaseControl('center')" (pointercancel)="releaseControl('center')" (pointerleave)="releaseControl('center')" (blur)="releaseControl('center')" (click)="onInscribeButton()">
+    <button #inscribeButton class="inscribe-control" type="button" [class.liquid-press]="liquidPulse() === 'center'" [attr.aria-label]="ui.assistantOpen() ? 'Close Inscribe' : buildStatus().phase === 'building' ? 'Open build activity' : 'Ask Inscribe'" [attr.aria-expanded]="ui.assistantOpen()" [attr.aria-busy]="buildStatus().phase === 'building'" (pointerdown)="pressControl('center')" (pointerup)="releaseControl('center')" (pointercancel)="releaseControl('center')" (pointerleave)="releaseControl('center')" (blur)="releaseControl('center')" (click)="onInscribeButton()">
       @if (ui.assistantOpen()) {
         <svg class="inscribe-close-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6 18 18M18 6 6 18" /></svg>
+      } @else if (buildStatus().phase === 'building') {
+        <app-thinking-orb state="solving" aria-hidden="true" />
       } @else {
         <span class="dot-field" aria-hidden="true">
           @for (dot of dots; track $index) {

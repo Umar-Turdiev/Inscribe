@@ -12,6 +12,10 @@ import { ContextService } from './services/core/context';
 import { RETRIEVAL_SETTINGS } from './services/core/retrieval';
 import { StarterAppsService } from './services/core/starter-apps';
 import { signal } from '@angular/core';
+import { Shell } from './components/shell/shell';
+import { GeminiService } from './services/core/gemini';
+import { Observable } from 'rxjs';
+import { OperationCancelledError } from './services/core/cancellation';
 
 @Component({ selector: 'app-thinking-orb', template: '' })
 class StubThinkingOrb {
@@ -24,6 +28,8 @@ describe('App', () => {
       imports: [App],
       providers: [provideRouter(routes), { provide: RETRIEVAL_SETTINGS, useValue: {} },
         { provide: StarterAppsService, useValue: { ensureInstalled: vi.fn().mockResolvedValue(undefined), installing: signal(false), error: signal('') } }],
+    }).overrideComponent(Shell, {
+      remove: { imports: [ThinkingOrbComponent] }, add: { imports: [StubThinkingOrb] },
     }).overrideComponent(Sidebar, {
       remove: { imports: [ThinkingOrbComponent] },
       add: { imports: [StubThinkingOrb] },
@@ -95,7 +101,7 @@ describe('App', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(opener));
   });
 
-  it('keeps chat open while navigating to the building app', async () => {
+  it('closes chat for a new build and keeps a manually reopened activity chat open', async () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const ui = TestBed.inject(MobileUiService);
@@ -104,16 +110,21 @@ describe('App', () => {
     builder.pendingAppId.set('app-building');
     builder.status.set({ phase: 'building', message: 'Checking TypeScript' });
     ui.openAssistant();
+    builder.buildRunId.set(1);
     fixture.detectChanges();
     await router.navigateByUrl('/app/app-building');
     fixture.detectChanges();
     await fixture.whenStable();
 
-    expect(ui.assistantOpen()).toBe(true);
+    expect(ui.assistantOpen()).toBe(false);
     expect(fixture.nativeElement.querySelector('app-micro-app-host')).not.toBeNull();
     expect(fixture.nativeElement.querySelector('.app-heading button')).toBeNull();
     expect(fixture.nativeElement.querySelectorAll('.bottom-bar [aria-label="Back to widgets"]')).toHaveLength(1);
-    expect(fixture.nativeElement.querySelector('.workspace').hasAttribute('inert')).toBe(true);
+    expect(fixture.nativeElement.querySelector('.workspace').hasAttribute('inert')).toBe(false);
+    expect(fixture.nativeElement.querySelector('.inscribe-control app-thinking-orb')).not.toBeNull();
+    ui.openAssistant(); fixture.detectChanges();
+    builder.status.set({ phase: 'building', message: 'Writing the next section' }); fixture.detectChanges();
+    expect(ui.assistantOpen()).toBe(true);
   });
 
   it('prevents Sources from starting a second build while chat is building', async () => {
@@ -138,5 +149,21 @@ describe('App', () => {
     expect(panel.querySelector('.add-source')).not.toBeNull();
     expect(panel.querySelector('.build-source')).toBeNull();
     expect(panel.textContent).not.toContain('YOUR SPACE');
+  });
+  it('moves a new build onto its planned app layout, closes chat, shows the button orb and can stop from the page', async () => {
+    const fixture = TestBed.createComponent(App); await fixture.whenStable();
+    const builder = TestBed.inject(AppBuilderService), ui = TestBed.inject(MobileUiService);
+    vi.spyOn(TestBed.inject(GeminiService),'generateText').mockReturnValue(new Observable(() => undefined));
+    TestBed.inject(ContextService).addIntent('Build a counter', {title:'Counter',sections:[{id:'count',kind:'metric',label:'Count'}]});
+    ui.openAssistant(); fixture.detectChanges();
+    const work = builder.buildFromContext(); const stopped = expect(work).rejects.toBeInstanceOf(OperationCancelledError);
+    await vi.waitFor(() => { fixture.detectChanges(); expect(fixture.nativeElement.querySelector('app-build-scaffold')).not.toBeNull(); });
+    expect(ui.assistantOpen()).toBe(false);
+    expect(TestBed.inject(Router).url).toBe('/app/'+builder.pendingAppId());
+    expect(fixture.nativeElement.querySelector('.inscribe-control app-thinking-orb')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.scaffold h2').textContent).toBe('Count');
+    expect(fixture.nativeElement.querySelector('.code-app-content iframe')).toBeNull();
+    fixture.nativeElement.querySelector('[aria-label="Stop building"]').click();
+    await stopped; expect(builder.status().phase).toBe('idle');
   });
 });
