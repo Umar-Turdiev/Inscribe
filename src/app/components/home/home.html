@@ -6,6 +6,7 @@
 
   @if (starters.installing() && !cards().length) { <p role="status">Opening your apps…</p> }
   @if (starters.error()) { <div class="build-banner" role="alert"><span>{{ starters.error() }}</span><button type="button" (click)="starters.ensureInstalled()">Retry</button></div> }
+  @if (widgetRestyle.error()) { <div class="build-banner" role="alert"><span>Widget colors could not be updated.</span><button type="button" (click)="widgetRestyle.applyOnce()">Retry</button></div> }
 
   @if (buildBanner()) {
     <button class="build-banner" type="button" (click)="openBuild()">
@@ -37,15 +38,6 @@
         [style.--widget-foreground]="card.appearance?.foreground"
         [style.--widget-edge]="card.appearance?.edge"
       >
-        <div class="widget-header">
-          <button class="widget-title" type="button" (click)="focus(card)" [attr.aria-label]="'Show ' + card.title + ' actions'">
-            {{ card.title }}
-          </button>
-          <button class="widget-open" type="button" (click)="openCard(card, $event)" [attr.aria-label]="'Open ' + card.title">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
-          </button>
-        </div>
-
         @if (card.artifact?.hasWidget) {
           <div class="widget-content" [class.inactive]="ui.arranging()" [attr.inert]="ui.arranging() ? '' : null">
             <app-code-widget [artifact]="card.artifact!" (openApp)="openCard(card)" />
@@ -86,6 +78,10 @@
           }
         </button>
         }
+
+        <button class="widget-title" type="button" (click)="openCard(card)" (contextmenu)="$event.preventDefault(); focus(card)" [attr.aria-label]="'Open ' + card.title">
+          {{ card.title }}
+        </button>
 
         @if (ui.arranging()) {
           <div class="arrange-controls">

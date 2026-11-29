@@ -23,7 +23,7 @@ The controls have no imposed background color or specularity. Their shader appli
 
 ## Widgets
 
-Every outer widget uses a 60px Lisse squircle with smoothing 0.65, controlled by `SquircleDirective`. Its ambient colored rim follows that same curve; it is a non-glass surface. The grid stays in two staggered columns. Explicit `width:100%` prevents minimum height and aspect ratio from forcing a wider card than its column. Header spacing and footer insets leave at least the existing 150px content height. Single actions have intrinsic width and a 44px hit area with a smaller visible pill. The amount field and circular add button flex together inside the footer.
+Every outer widget uses a 60px Lisse squircle with smoothing 0.65, controlled by `SquircleDirective`. Its ambient colored rim follows that same curve; it is a non-glass surface. The grid stays in two staggered columns. Explicit `width:100%` prevents minimum height and aspect ratio from forcing a wider card than its column. Content starts 24px from the top with 16px side insets; the small centered name button occupies the bottom, opening the app with a 44px target. There is no top title or chevron. Single actions have intrinsic width and a 44px hit area with a smaller visible pill. The amount field and circular add button flex together inside the safe area.
 
 `palette.ts` is the single source for the exact approved pairs:
 
@@ -34,7 +34,7 @@ Every outer widget uses a 60px Lisse squircle with smoothing 0.65, controlled by
 | Budget | `rgb(231,143,53)` | `#f7ecdd` |
 | Reminders | `rgb(23,21,27)` | `#964b66` |
 
-Budget text is explicitly white. Other text uses derived light/dark contrast. The widget content layer stays transparent. `suggestPalette` uses approved intent families and deterministic related base/brighter-edge pairs for other themes. New builds receive a suggested pair; explicit user colors and named references win. Existing app edits are not automatically recolored by this suggestion.
+These four original pairs are protected, including user-edited versions of the original apps. Budget text is explicitly white. Other text uses derived light/dark contrast. The widget content layer stays transparent. `suggestPalette` chooses a saturated colored center and luminous related edge from a varied family, avoiding occupied neighboring pairs when possible. It does not map every habit/health app to workout teal or default to orange/brown. Explicit user colors and named references win. A one-time CSS-only retrofit updates the installed custom widgets, with compact replaceable overrides and their original source, app CSS and records intact. Later edits and builds are not automatically recolored.
 
 ## Scrolling and alignment
 

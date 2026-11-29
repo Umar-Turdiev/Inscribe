@@ -13,6 +13,7 @@ import { widgetAppearance } from '../../services/core/widget-contract';
 import { StarterAppsService } from '../../services/core/starter-apps';
 import { SquircleDirective } from '../../design/squircle.directive';
 import { WIDGET_RADIUS } from '../../design/materials';
+import { WidgetRestyleService } from '../../services/core/widget-restyle';
 
 type WidgetTone = 'teal' | 'violet' | 'rose' | 'orange' | 'blue' | 'neutral';
 type WidgetVariant = 'bars' | 'progress' | 'ring' | 'timer' | 'number';
@@ -46,6 +47,7 @@ export class Home {
   protected readonly builder = inject(AppBuilderService);
   protected readonly ui = inject(MobileUiService);
   protected readonly starters = inject(StarterAppsService);
+  protected readonly widgetRestyle = inject(WidgetRestyleService);
   protected readonly widgetRadius=WIDGET_RADIUS;
 
   protected readonly focusedId = signal<string | null>(null);
@@ -77,7 +79,9 @@ export class Home {
   }
 
   constructor() {
-    void this.starters.ensureInstalled();
+    void this.starters.ensureInstalled().then(() => {
+      if (!this.starters.error() && this.builder.status().phase !== 'building') void this.widgetRestyle.applyOnce();
+    });
     effect(() => {
       this.registry.revision();
       for (const app of this.registry.apps()) {

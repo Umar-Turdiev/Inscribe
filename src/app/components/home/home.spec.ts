@@ -88,6 +88,17 @@ describe('generated widget previews', () => {
     expect(fixture.nativeElement.querySelector('.quick-drawer')).toBeNull();
   });
 
+  it('puts the app-name button after content, opens the app and keeps quick actions on its context menu', () => {
+    const fixture = TestBed.createComponent(Home); fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const title = element.querySelector('.widget-title') as HTMLButtonElement;
+    expect(element.querySelector('.widget-header,.widget-open')).toBeNull();
+    expect(title.previousElementSibling?.classList.contains('widget-preview')).toBe(true);
+    title.click(); expect(router.navigate).toHaveBeenCalledWith(['/app','app-one']);
+    title.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true})); fixture.detectChanges();
+    expect(element.querySelector('.quick-drawer')?.textContent).toContain('Ask Inscribe');
+  });
+
   it('offers a way back to an in-progress build from home', () => {
     const builder = TestBed.inject(AppBuilderService) as any;
     builder.status.set({ phase: 'building', message: 'Checking TypeScript' });
