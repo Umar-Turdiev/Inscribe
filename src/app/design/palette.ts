@@ -38,15 +38,24 @@ export const PALETTES = {
   reminders:createPalette('rgb(23, 21, 27)','#964b66'),
   clear:createPalette('#2c302e','#949d95'),
 };
-export function suggestPalette(seed: string): MaterialPalette {
-  const text=seed.toLowerCase();
-  if(/workout|fitness|water|health|habit/.test(text)) return PALETTES.workout;
-  if(/budget|expense|money|spend|finance/.test(text)) return PALETTES.budget;
-  if(/focus|timer|study/.test(text)) return PALETTES.focus;
-  if(/remind|memory|task|todo/.test(text)) return PALETTES.reminders;
-  let hash=2166136261;for(const char of text)hash=Math.imul(hash^char.charCodeAt(0),16777619)>>>0;
-  const families=[166,32,345,84,18,48],hue=(families[hash%families.length]+(hash>>>8)%17-8+360)%360;
-  const vivid=hash%3===0,base=hsl(hue,vivid?.68:.45,vivid?.54:.22);
-  const edge=vivid?hex((rgb(base)!).map(v=>v+(255-v)*.8)):hsl((hue+5)%360,.42,.58);
-  return createPalette(base,edge);
+/** Saturated colored centers and luminous related edges, without an orange/brown default. */
+export const WIDGET_PALETTES = {
+  jade:createPalette('#14574c','#59e7ba'),
+  iris:createPalette('#453075','#ba9aff'),
+  lagoon:createPalette('#125663','#67e0e9'),
+  berry:createPalette('#712b53','#ff92c7'),
+  cobalt:createPalette('#273d79','#8cafff'),
+  fern:createPalette('#365627','#b8eb74'),
+  cherry:createPalette('#752b49','#ff8eae'),
+  ocean:createPalette('#194f6d','#80d5ff'),
+};
+export function sameColor(a: string, b: string): boolean {
+  const first=rgb(a),second=rgb(b);
+  return !!first && !!second && first.every((channel,index)=>channel===second[index]);
+}
+export function suggestPalette(seed: string, used: string[] = []): MaterialPalette {
+  let hash=2166136261;for(const char of seed.toLowerCase())hash=Math.imul(hash^char.charCodeAt(0),16777619)>>>0;
+  const choices=Object.values(WIDGET_PALETTES),start=((hash^(hash>>>16))>>>0)%choices.length;
+  return Array.from({length:choices.length},(_,offset)=>choices[(start+offset)%choices.length])
+    .find(palette=>!used.some(color=>sameColor(color,palette.color))) ?? choices[start];
 }

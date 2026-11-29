@@ -13,7 +13,7 @@ import { CodeAppCompiler } from './code-app-compiler';
 import { CodeAppBridge } from './code-app-bridge';
 import { CodeAppStore } from './code-app-store';
 import { codeAppDocument } from './code-app-frame';
-import { WIDGET_CONTRACT, validateWidgetSummary, isWidgetOnlyRequest, isWidgetStyleRequest, validateWidgetCss, widgetStyles } from './widget-contract';
+import { WIDGET_CONTRACT, validateWidgetSummary, isWidgetOnlyRequest, isWidgetStyleRequest, validateWidgetCss, widgetStyles, widgetAppearance } from './widget-contract';
 import { AppSurface, VisualFrame, VisualReference, visualReport, parseVisualReview, existingWidgetCss, replaceWidgetCss, changedCssDeclarations } from './visual-feedback';
 import { chatStyleReference } from './chat-target';
 import { GENERATED_APP_BORDER_RULE, GENERATED_APP_DESIGN_CONTEXT, RenderedUiSummary, reviewGeneratedAppDesign } from './generated-app-design';
@@ -316,8 +316,10 @@ export class AppBuilderService {
     try {
       await this.router.navigate(['/app', appId]);
       await this.prepareEvidence(intent, null);
-      const palette=suggestPalette(intent);
-      const candidate = await this.generateAndCheck(appId, `Build this app:\n${intent}\n\nSuggested widget color pair: base ${palette.color}, edge ${palette.edge}, readable text ${palette.ink}. Use a related base/edge pair rather than a generic black-center vignette. Explicit user colors and named references take priority.\n\nAttached files (use supplied evidence only; names alone are not contents): ${files.join(', ') || 'none'}`);
+      const neighbors = await Promise.all(this.registry.apps().slice(0, 24).map(app => this.registry.getCodeArtifact(app.id).catch(() => null)));
+      const usedColors = neighbors.filter(app => app?.hasWidget).map(app => widgetAppearance(app!.css).background);
+      const palette=suggestPalette(intent, usedColors);
+      const candidate = await this.generateAndCheck(appId, `Build this app:\n${intent}\n\nSuggested widget color pair: base ${palette.color}, edge ${palette.edge}, readable text ${palette.ink}. Use a saturated colored center and luminous related edge light; avoid dull gray or muddy fills. Existing neighboring widget backgrounds: ${usedColors.join(', ') || 'none'}; choose a distinct pair instead of repeating them. Do not default to orange/brown, neon lime, or the workout teal for every habit/health app. Explicit user colors and named references take priority. The host supplies a small centered app-name button at the bottom, with no top header or arrow; put the useful content first.\n\nAttached files (use supplied evidence only; names alone are not contents): ${files.join(', ') || 'none'}`);
       const artifact = await this.reviewVisuals(candidate, intent, []);
       this.stage('Saving the app');
       this.saving.set(true);

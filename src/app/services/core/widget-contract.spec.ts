@@ -5,7 +5,7 @@ describe('widget safe area checks', () => {
     expect(widgetAppearance('.home-widget{--widget-background:#151713;--widget-foreground:#f2f3e9;--widget-edge:#6b7566}')).toEqual({ background:'#151713', foreground:'#f2f3e9', edge:'#6b7566' });
     expect(widgetAppearance('.home-widget{--widget-edge:url(https://example.com/paint)}').edge).toBeUndefined();
     expect(WIDGET_CONTRACT).toContain('edges brighter');
-    expect(WIDGET_CONTRACT).toContain('Do not repeat blue/purple');
+    expect(WIDGET_CONTRACT).toContain('never the automatic palette for every card');
   });
   const summary = { viewportWidth: 128, documentWidth: 128, viewportHeight: 150, contentHeight: 150,
     controls: [{ label: 'Add cup', width: 128, height: 44 }], unlabeledInputs: 0, headings: [] };

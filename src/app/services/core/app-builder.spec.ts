@@ -9,7 +9,7 @@ describe('builder activity', () => {
   function setup(retrieval?: any) {
     const context = { items: () => [{ kind: 'intent', text: 'Build a notes app' }] };
     const gemini = { generateText: vi.fn(), lastUsage: () => null, lastFinishReason: () => 'STOP' };
-    const registry = { createCodeApp: vi.fn().mockResolvedValue({}), getCodeArtifact: vi.fn(), installCodeVersion: vi.fn().mockResolvedValue(undefined) };
+    const registry = { apps: () => [], createCodeApp: vi.fn().mockResolvedValue({}), getCodeArtifact: vi.fn(), installCodeVersion: vi.fn().mockResolvedValue(undefined) };
     const compiler = { compile: vi.fn() };
     const bridge = {};
     const store = { deleteApp: vi.fn().mockResolvedValue(undefined), copyAppRecords: vi.fn().mockResolvedValue(undefined) };

@@ -1,4 +1,4 @@
-import { PALETTES, suggestPalette, createPalette, luminance, contrastInk } from './palette';
+import { PALETTES, WIDGET_PALETTES, suggestPalette, createPalette, luminance, contrastInk } from './palette';
 describe('approved palette pairs',()=>{
   it('keeps the four requested colors exact and the budget text white',()=>{
     expect([PALETTES.workout.color,PALETTES.workout.edge]).toEqual(['rgb(11, 65, 63)','#57cfa4']);
@@ -17,9 +17,18 @@ describe('approved palette pairs',()=>{
       expect((Math.max(a,b)+.05)/(Math.min(a,b)+.05)).toBeGreaterThanOrEqual(4.5);
     }
   });
-  it('uses approved intent families and recovers from invalid paint values',()=>{
-    expect(suggestPalette('weekly expenses')).toBe(PALETTES.budget);
-    expect(suggestPalette('focus timer')).toBe(PALETTES.focus);
+  it('avoids occupied pairs instead of mapping every habit or health app to teal',()=>{
+    const used: string[] = [];
+    for (const title of ['habit tracker','water tally','daily mood','fitness','timer','counter','journal','budget']) {
+      const palette = suggestPalette(title,used);
+      expect(used).not.toContain(palette.color);
+      expect(luminance(palette.color)).toBeLessThan(.1);
+      used.push(palette.color);
+    }
+    expect(used).toHaveLength(Object.keys(WIDGET_PALETTES).length);
+    expect(suggestPalette('habit tracker',used)).toEqual(suggestPalette('habit tracker'));
+  });
+  it('recovers from invalid paint values',()=>{
     expect(createPalette('url(https://example.com/image)').color).toBe('#3f4743');
     expect(contrastInk('rgb(11, 65, 63)')).toBe('#faf8f3');
   });

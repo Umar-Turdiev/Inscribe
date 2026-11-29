@@ -6,6 +6,7 @@ import { act } from 'react';
 import { validateManifest, validateRecord } from '../src/app/models/code-app';
 import ts from 'typescript';
 import { resolve } from 'node:path';
+import { PALETTES } from '../src/app/design/palette';
 
 const artifacts = JSON.parse(readFileSync('public/micro-app-toolchain/starter-apps.json', 'utf8'));
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
@@ -59,6 +60,12 @@ beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-27T09:
 it('ships four valid, editable and integrity-checked app/widget artifacts', () => {
   expect(artifacts.map((a:any)=>a.appId)).toEqual(['starter-workout','starter-reminders','starter-budget','starter-focus']);
   for (const app of artifacts) { validateManifest(app.manifest); expect(createHash('sha256').update(app.javascript).digest('hex')).toBe(app.digest); expect(app.hasWidget).toBe(true); expect(app.source.length).toBeLessThan(32000); }
+});
+it('keeps the original four widget base, edge and text colors exact', () => {
+  for (const key of ['workout','reminders','budget','focus'] as const) {
+    const artifact = artifacts.find((app:any)=>app.appId===`starter-${key}`);
+    expect(artifact.css).toContain(`--widget-background:${PALETTES[key].color};--widget-foreground:${PALETTES[key].ink};--widget-edge:${PALETTES[key].edge}`);
+  }
 });
 it('accepts standard async React click handlers as well as zero-argument handlers in UI.Button', () => {
   const compiler = readFileSync('src/app/services/core/code-app-compiler.ts', 'utf8');
