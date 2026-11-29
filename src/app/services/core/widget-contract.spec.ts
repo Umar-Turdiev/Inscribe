@@ -1,5 +1,5 @@
-import { validateWidgetSummary, validateWidgetCss, isWidgetOnlyRequest, isWidgetStyleRequest, widgetStyles, widgetAppearance, WIDGET_CONTRACT } from './widget-contract';
-import { WIDGET_GEOMETRY, WIDGET_SAFE_AREA } from '../../design/widget-geometry';
+import { validateWidgetSummary, validateWidgetCss, isWidgetOnlyRequest, isWidgetStyleRequest, widgetStyles, widgetAppearance, widgetContentInset, WIDGET_CONTRACT } from './widget-contract';
+import { WIDGET_GEOMETRY, WIDGET_SAFE_AREA, widgetSafeAreaFor } from '../../design/widget-geometry';
 
 describe('widget safe area checks', () => {
   it('accepts a scoped ambient edge color without allowing external paint assets', () => {
@@ -28,11 +28,21 @@ describe('widget safe area checks', () => {
   });
   it('uses the real minimum home safe area and fits three buttons in one row without enlarging cards', () => {
     expect(WIDGET_GEOMETRY.minCardHeight).toBe(254);
-    expect(WIDGET_SAFE_AREA).toEqual({width:140,height:168});
-    expect(44*3 + 4*2).toBeLessThanOrEqual(WIDGET_SAFE_AREA.width);
+    expect(WIDGET_GEOMETRY.side).toBe(16);
+    expect(WIDGET_SAFE_AREA).toEqual({width:124,height:168});
+    expect(widgetSafeAreaFor(8)).toEqual({width:140,height:168});
+    expect(44*3 + 4*2).toBeLessThanOrEqual(widgetSafeAreaFor(8).width);
     expect(112+8+44).toBeLessThanOrEqual(WIDGET_SAFE_AREA.height);
-    expect(WIDGET_CONTRACT).toContain('140px wide by 168px high');
+    expect(WIDGET_CONTRACT).toContain('124px wide by 168px high');
     expect(WIDGET_CONTRACT).toContain('Every requested quick action must remain present');
+  });
+  it('keeps existing widgets inset and accepts a bounded opt-in on this widget root only', () => {
+    expect(widgetContentInset('.home-widget{color:white}')).toBe(16);
+    expect(widgetContentInset('.home-widget{--widget-content-inset:8px}')).toBe(8);
+    expect(widgetContentInset('.home-widget{--widget-content-inset:8px}.home-widget{--widget-content-inset:16px}')).toBe(16);
+    for (const css of ['.app{--widget-content-inset:8px}', '.home-widget .row{--widget-content-inset:8px}', '.home-widget{--widget-content-inset:0px}', '.home-widget{--widget-content-inset:url(https://bad.test)}']) {
+      expect(widgetContentInset(css)).toBe(16);
+    }
   });
   it('limits isolated widget edits to requests about the widget', () => {
     expect(isWidgetOnlyRequest('Add a useful home widget. Keep the full app unchanged.')).toBe(true);

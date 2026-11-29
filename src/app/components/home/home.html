@@ -37,6 +37,7 @@
         [style.background]="card.appearance?.background"
         [style.--widget-foreground]="card.appearance?.foreground"
         [style.--widget-edge]="card.appearance?.edge"
+        [style.--widget-side.px]="card.contentInset"
       >
         @if (card.artifact?.hasWidget) {
           <div class="widget-content" [class.inactive]="ui.arranging()" [attr.inert]="ui.arranging() ? '' : null">

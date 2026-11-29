@@ -8,7 +8,8 @@ import { reviewGeneratedAppDesign } from '../services/core/generated-app-design'
 import { CodeAppStore } from '../services/core/code-app-store';
 import { CodeAppBridge } from '../services/core/code-app-bridge';
 import { codeAppDocument } from '../services/core/code-app-frame';
-import { WIDGET_SAFE_AREA } from '../design/widget-geometry';
+import { WIDGET_SAFE_AREA, widgetSafeAreaFor } from '../design/widget-geometry';
+import { widgetContentInset } from '../services/core/widget-contract';
 
 @Component({
   standalone: true,
@@ -21,15 +22,16 @@ import { WIDGET_SAFE_AREA } from '../design/widget-geometry';
     <button type="button" (click)="inspectSaved('widget')" [disabled]="!appId().trim()">Inspect saved widget</button>
     <button type="button" (click)="openSaved()" [disabled]="!appId().trim()">Open saved app</button>
     <button type="button" (click)="testWidget()" [disabled]="!appId().trim()">Test widget with isolated records</button>
+    <button type="button" (click)="useWideControls()" [disabled]="!appId().trim()">Use wide widget controls</button>
     <p role="status">{{ status() }}</p>
     @if (inspectionImage()) { <img [src]="inspectionImage()" alt="Captured rendered view" style="display:block;max-width:100%;height:auto" /> }
-    <div #widgetMount [style.width.px]="widgetSafeArea.width" [style.height.px]="widgetSafeArea.height" style="background:#315b61;border-radius:20px;overflow:hidden"></div>
+    <div #widgetMount [style.width.px]="widgetSafeArea().width" [style.height.px]="widgetSafeArea().height" style="background:#315b61;border-radius:20px;overflow:hidden"></div>
     @if (snapshot()) { <h2>Isolated test records</h2><pre style="white-space:pre-wrap">{{ snapshot() }}</pre> }
     @if (savedSource()) { <details><summary>Saved source</summary><pre style="white-space:pre-wrap">{{ savedSource() }}</pre></details> }
     </main>`,
 })
 export class CodeRuntimeLab {
-  readonly widgetSafeArea = WIDGET_SAFE_AREA;
+  readonly widgetSafeArea = signal(WIDGET_SAFE_AREA);
   private readonly compiler = inject(CodeAppCompiler);
   private readonly registry = inject(MicroAppRegistryService);
   private readonly builder = inject(AppBuilderService);
@@ -57,6 +59,7 @@ export class CodeRuntimeLab {
       if (this.testId) await this.store.deleteApp(this.testId);
       const artifact = await this.registry.getCodeArtifact(this.appId().trim());
       if (!artifact?.hasWidget) throw new Error('This saved app has no widget component.');
+      this.widgetSafeArea.set(widgetSafeAreaFor(widgetContentInset(artifact.css)));
       this.savedSource.set(artifact.source);
       const id = `widget-test-${crypto.randomUUID()}`;
       this.testId = id;
@@ -88,6 +91,18 @@ export class CodeRuntimeLab {
 
   setAppId(event: Event): void {
     this.appId.set((event.target as HTMLInputElement).value);
+  }
+
+  async useWideControls(): Promise<void> {
+    try {
+      const artifact = await this.registry.getCodeArtifact(this.appId().trim());
+      if (!artifact?.hasWidget) throw new Error('This saved app has no widget component.');
+      if (widgetContentInset(artifact.css) !== 8) await this.registry.installCodeVersion(artifact.appId, {
+        ...artifact, versionId: crypto.randomUUID(), createdAt: Date.now(),
+        css: artifact.css + '\n.home-widget{--widget-content-inset:8px}',
+      });
+      this.status.set('Wide controls enabled for this widget only. App source and records unchanged.');
+    } catch (error: unknown) { this.status.set(error instanceof Error ? error.message : 'Could not configure the widget.'); }
   }
 
   async install(): Promise<void> {

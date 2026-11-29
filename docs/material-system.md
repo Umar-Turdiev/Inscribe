@@ -23,7 +23,7 @@ The controls have no imposed background color or specularity. Their shader appli
 
 ## Widgets
 
-Every outer widget uses a 60px Lisse squircle with smoothing 0.65, controlled by `SquircleDirective`. Its ambient colored rim follows that same curve; it is a non-glass surface. The grid stays in two staggered columns. Explicit `width:100%` prevents minimum height and aspect ratio from forcing a wider card than its column. Content starts 24px from the top with 8px side insets; the small centered name button occupies the bottom, opening the app with a 44px target. There is no top title or chevron. Single actions have intrinsic width and a 44px hit area with a smaller visible pill. The amount field and circular add button flex together inside the safe area.
+Every outer widget uses a 60px Lisse squircle with smoothing 0.65, controlled by `SquircleDirective`. Its ambient colored rim follows that same curve; it is a non-glass surface. The grid stays in two staggered columns. Explicit `width:100%` prevents minimum height and aspect ratio from forcing a wider card than its column. Content starts 24px from the top with standard 16px side insets; the small centered name button occupies the bottom, opening the app with a 44px target. There is no top title or chevron. Only widgets that need wider controls may opt into an 8px inset with `--widget-content-inset:8px` on `.home-widget`. This does not reduce padding across the rest of the grid, and builder checks use the chosen inset. Single actions have intrinsic width and a 44px hit area with a smaller visible pill. The amount field and circular add button flex together inside the safe area.
 
 `palette.ts` is the single source for the exact approved pairs:
 
