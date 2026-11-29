@@ -131,6 +131,12 @@ export class Home {
     void this.router.navigate(['/app', card.id]);
   }
 
+  protected openCardBackground(card: WidgetCard, event: MouseEvent): void {
+    if (this.ui.arranging() || !(event.target instanceof Element) ||
+        event.target.closest('button,input,textarea,select,a,label,[role="button"],[role="slider"],[contenteditable]')) return;
+    this.openCard(card,event);
+  }
+
   protected runAction(card: WidgetCard, action: string): void {
     if (action === 'Ask Inscribe') {
       this.closeDrawer();

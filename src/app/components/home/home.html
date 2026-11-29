@@ -22,6 +22,7 @@
         [appSquircle]="widgetRadius"
         [squircleEdge]="card.appearance?.edge"
         class="widget"
+        (click)="openCardBackground(card, $event)"
         [class.selected]="focusedId() === card.id"
         [class.dimmed]="focusedId() !== null && focusedId() !== card.id"
         [class.column-offset]="$index % 2 === 1"

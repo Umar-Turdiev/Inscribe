@@ -4,6 +4,7 @@ import { widgetStyles, widgetAppearance } from './widget-contract';
 import { installAppScrollBridge } from './code-app-scroll';
 import { installWidgetGlass, WIDGET_GLASS_STYLE } from './widget-glass';
 import { luminance } from '../../design/palette';
+import { installWidgetNavigation } from './widget-navigation';
 
 /** Shared by the sandbox theme and its control-library swatches. */
 export const CODE_APP_ACCENTS = {
@@ -252,10 +253,7 @@ const BOOTSTRAP = `
     if (view === 'widget' && typeof widget !== 'function') { report('Widget component is unavailable.'); return; }
     root.render(React.createElement(view === 'widget' ? widget : component));
     if (view === 'widget') {
-      document.addEventListener('click', (event) => {
-        if (event.defaultPrevented || event.target.closest('button,input,textarea,select,a,label,[role="button"],[role="slider"],[contenteditable],[data-widget-interactive]')) return;
-        void sdk.openApp().catch(report);
-      });
+      (${installWidgetNavigation.toString()})(document, () => sdk.openApp(), report);
     }
     connected.then(() => requestAnimationFrame(reportFrameSize));
     connected.then(() => setTimeout(async () => {

@@ -98,6 +98,17 @@ describe('generated widget previews', () => {
     title.dispatchEvent(new MouseEvent('contextmenu',{bubbles:true,cancelable:true})); fixture.detectChanges();
     expect(element.querySelector('.quick-drawer')?.textContent).toContain('Ask Inscribe');
   });
+  it('opens from the outer card padding without duplicating button navigation or opening during arrangement', () => {
+    const fixture=TestBed.createComponent(Home);fixture.detectChanges();
+    const element=fixture.nativeElement as HTMLElement;
+    (element.querySelector('.widget') as HTMLElement).click();
+    expect(router.navigate).toHaveBeenCalledTimes(1);
+    (element.querySelector('.widget-title') as HTMLElement).click();
+    expect(router.navigate).toHaveBeenCalledTimes(2);
+    (fixture.componentInstance as any).ui.arranging.set(true);
+    (element.querySelector('.widget') as HTMLElement).click();
+    expect(router.navigate).toHaveBeenCalledTimes(2);
+  });
 
   it('offers a way back to an in-progress build from home', () => {
     const builder = TestBed.inject(AppBuilderService) as any;
