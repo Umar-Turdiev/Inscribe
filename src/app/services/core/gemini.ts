@@ -2,6 +2,7 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable, inject, signal } from '@angular/core';
 import { Observable, TimeoutError, catchError, map, throwError, timeout } from 'rxjs';
 import { environment } from '../../../environments/environment';
+import { GeminiStreamDecoder } from './gemini-stream';
 
 export type GeminiRole = 'system' | 'user' | 'assistant';
 export type GeminiMode = 'chat' | 'builder';
@@ -51,6 +52,8 @@ export interface GeminiTextRequest {
   responseMimeType?: string;
   responseSchema?: unknown;
   onResponse?: (metadata: { usage: GeminiUsage | null; finishReason: string | null }) => void;
+  onText?: (accumulated: string) => void;
+  onStreamUnavailable?: () => Promise<void>;
 }
 
 export interface GeminiUsage {
@@ -88,6 +91,7 @@ export class GeminiService {
   private readonly http = inject(HttpClient);
   readonly lastUsage = signal<GeminiGenerateResponse['usageMetadata'] | null>(null);
   readonly lastFinishReason = signal<string | null>(null);
+  private readonly bufferedModels = new Set<string>();
 
   generateText(request: GeminiTextRequest): Observable<string> {
     const apiKey = environment.gemini.apiKey?.trim();
@@ -141,6 +145,7 @@ export class GeminiService {
       };
     }
 
+    if (request.onText) return this.streamText(endpoint, body, request, model);
     return this.http.post<GeminiGenerateResponse>(endpoint, body).pipe(
       timeout({ first: 120_000 }),
       map((response) => {
@@ -158,5 +163,60 @@ export class GeminiService {
       }),
       catchError((error: unknown) => throwError(() => describeGeminiFailure(error, model))),
     );
+  }
+
+  private streamText(endpoint: string, body: Record<string, unknown>, request: GeminiTextRequest, model: string): Observable<string> {
+    return new Observable(observer => {
+      const controller = new AbortController();
+      let timedOut = false, fallback: { unsubscribe(): void } | undefined;
+      const timer = setTimeout(() => { timedOut = true; controller.abort(); },120_000);
+      const buffered = async () => {
+        clearTimeout(timer);
+        await request.onStreamUnavailable?.();
+        if (observer.closed) return;
+        fallback = this.generateText({ ...request, onText: undefined, onStreamUnavailable: undefined }).subscribe({
+          next: text => { request.onText?.(text); observer.next(text); }, error: error => observer.error(error), complete: () => observer.complete(),
+        });
+      };
+      void (async () => {
+        try {
+          if (this.bufferedModels.has(model)) { await buffered(); return; }
+          const response = await fetch(endpoint.replace(':generateContent?',':streamGenerateContent?alt=sse&'), {
+            method: 'POST', headers: { 'Content-Type':'application/json', Accept:'text/event-stream' }, body: JSON.stringify(body), signal: controller.signal,
+          });
+          if ([400,404,405,501].includes(response.status)) { this.bufferedModels.add(model); await buffered(); return; }
+          if (!response.ok) throw new HttpErrorResponse({ status: response.status });
+          let text = '', usage: GeminiUsage | null = null, finishReason: string | null = null, lastUpdate = -Infinity;
+          const accept = (value: unknown) => {
+            const chunk = value as GeminiGenerateResponse & { error?: { code?: number } };
+            if (chunk.error) throw new HttpErrorResponse({ status: chunk.error.code ?? 500 });
+            const delta = chunk.candidates?.[0]?.content?.parts?.filter(part => !part.thought).map(part => part.text ?? '').join('') ?? '';
+            text += delta;
+            if (chunk.usageMetadata) usage = { ...(usage ?? {}), ...chunk.usageMetadata };
+            if (chunk.candidates?.[0]?.finishReason) finishReason = chunk.candidates[0].finishReason!;
+            if (delta && performance.now() - lastUpdate > 80) { request.onText?.(text); lastUpdate = performance.now(); }
+          };
+          if (response.headers.get('content-type')?.includes('text/event-stream')) {
+            if (!response.body) throw new Error('Streaming response body unavailable.');
+            const reader = response.body.getReader(), decoder = new TextDecoder(), events = new GeminiStreamDecoder();
+            while (true) {
+              const next = await reader.read();
+              for (const value of events.push(decoder.decode(next.value, { stream: !next.done }),next.done)) accept(value);
+              if (next.done) break;
+            }
+          } else {
+            this.bufferedModels.add(model);
+            const value = await response.json();
+            for (const chunk of Array.isArray(value) ? value : [value]) accept(chunk);
+          }
+          if (observer.closed) return;
+          request.onText?.(text); this.lastUsage.set(usage); this.lastFinishReason.set(finishReason);
+          request.onResponse?.({ usage, finishReason }); observer.next(text.trim()); observer.complete();
+        } catch (error) {
+          if (!observer.closed) observer.error(describeGeminiFailure(timedOut ? new TimeoutError() : error,model));
+        } finally { clearTimeout(timer); }
+      })();
+      return () => { clearTimeout(timer); controller.abort(); fallback?.unsubscribe(); };
+    });
   }
 }

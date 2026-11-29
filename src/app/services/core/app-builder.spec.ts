@@ -25,6 +25,26 @@ describe('builder activity', () => {
   }
 
   const packageText = JSON.stringify({ manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: '' });
+  it('publishes streamed layout sections before generation finishes without compiling unfinished code', async () => {
+    const { builder, gemini, compiler, registry } = setup();
+    let progress!: (text: string) => void, finish!: (text: string) => void;
+    gemini.generateText.mockImplementation(request => new Observable(observer => {
+      progress = request.onText!;
+      finish = text => { observer.next(text); observer.complete(); };
+    }));
+    compiler.compile.mockResolvedValue({ javascript:'code',digest:'test',diagnostics:[],hasWidget:true });
+    vi.spyOn(builder,'inspectCandidate').mockResolvedValue(null);
+    const work = builder.buildFromContext();
+    await vi.waitFor(() => expect(progress).toBeTypeOf('function'));
+    progress('<<<INSCRIBE_LAYOUT>>>\n{"title":"Counter","columns":1}\n{"id":"count","kind":"metric","label":"Count"}\n<<<INSCRIBE_MANIFEST>>>\n{}\n<<<INSCRIBE_TSX>>>\n// INSCRIBE_SECTION: count\nfunction App(){');
+    expect(builder.buildLayout()?.title).toBe('Counter'); expect(builder.buildLayout()?.sections[0].state).toBe('coding');
+    expect(compiler.compile).not.toHaveBeenCalled(); expect(registry.createCodeApp).not.toHaveBeenCalled();
+    finish(packageText); await work;
+    expect(registry.createCodeApp).toHaveBeenCalledOnce();
+    const layout = builder.buildLayout();
+    progress('<<<INSCRIBE_LAYOUT>>>\n{"title":"Late result"}\n');
+    expect(builder.buildLayout()).toBe(layout);
+  });
   it('still builds a new app when optional saved sources are unavailable', async () => {
     const { builder, gemini, compiler, registry } = setup({ retrieve: vi.fn().mockResolvedValue({
       prompt: '', pack: { items: [], tokenEstimate: 0 }, elapsedMs: 5,

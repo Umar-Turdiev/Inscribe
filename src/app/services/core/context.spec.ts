@@ -37,4 +37,11 @@ describe('attachment lifecycle', () => {
     context.addFiles([file], { scope: 'personal' });
     expect(retrieval.ingestFile).toHaveBeenLastCalledWith(file, context.items().at(-1)!.id, { scope: 'personal' });
   });
+  it('keeps a validated layout outline with its build intent', () => {
+    const context = new ContextService();
+    context.addIntent('Build a counter', { title:'Counter', columns:1, sections:[{id:'count',kind:'metric',label:'Count'}] });
+    expect(context.items()[0].blueprint?.sections[0].label).toBe('Count');
+    context.addIntent('Build another app', { title:'Bad', sections:'invalid' });
+    expect(context.items()[1].blueprint).toBeUndefined();
+  });
 });

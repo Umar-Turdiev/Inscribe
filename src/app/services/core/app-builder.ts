@@ -17,6 +17,7 @@ import { WIDGET_CONTRACT, validateWidgetSummary, isWidgetOnlyRequest, isWidgetSt
 import { AppSurface, VisualFrame, VisualReference, visualReport, parseVisualReview, existingWidgetCss, replaceWidgetCss, changedCssDeclarations } from './visual-feedback';
 import { chatStyleReference } from './chat-target';
 import { GENERATED_APP_BORDER_RULE, GENERATED_APP_DESIGN_CONTEXT, RenderedUiSummary, reviewGeneratedAppDesign } from './generated-app-design';
+import { BuildLayout, BUILD_LAYOUT_PROMPT, safeBuildLayout, streamedBuildLayout } from './build-layout';
 
 export const BUILD_ATTEMPT_LIMIT = 10;
 
@@ -223,7 +224,7 @@ const BUILDER_PROMPT = `You build complete small React + TypeScript micro-apps f
 Design rules for every generated app:
 ${GENERATED_APP_DESIGN_CONTEXT}
 
-Return exactly these four markers, each on its own line, in this order:
+After the requested layout outline, return these package markers, each on its own line, in this order:
 ${PACKAGE_MARKERS.manifest}
 <one small JSON manifest object>
 ${PACKAGE_MARKERS.source}
@@ -272,6 +273,11 @@ export class AppBuilderService {
   readonly pendingAppId = signal<string | null>(null);
   readonly finishedAppId = signal<string | null>(null);
   readonly saving = signal(false);
+  readonly buildRunId = signal(0);
+  readonly buildLayout = signal<BuildLayout | null>(null);
+  readonly buildStreamPhase = signal<'layout' | 'code' | 'styles'>('layout');
+  private fallbackLayoutRequested = false;
+  private sawStreamOutline = false;
   private runController: AbortController | null = null;
   private startedAt = 0;
   private clock: ReturnType<typeof setInterval> | null = null;
@@ -299,13 +305,14 @@ export class AppBuilderService {
 
   async buildFromContext(): Promise<void> {
     const items = this.context.items();
-    const intent = items.filter((item) => item.kind === 'intent' && item.text?.trim())
-      .map((item) => item.text!.trim()).at(-1);
+    const intentItem = items.filter(item => item.kind === 'intent' && item.text?.trim()).at(-1);
+    const intent = intentItem?.text?.trim();
     if (!intent) throw new Error('Add an intent summary in chat before building.');
     const files = items.filter((item) => item.kind === 'file')
       .map((item) => item.name).slice(0, 10);
     const appId = `app-${crypto.randomUUID()}`;
     this.beginRun('Starting a new app', appId);
+    if (intentItem?.blueprint) this.buildLayout.set(intentItem.blueprint);
     try {
       await this.router.navigate(['/app', appId]);
       await this.prepareEvidence(intent, null);
@@ -340,6 +347,8 @@ export class AppBuilderService {
     try {
       const previous = await waitCancellable(this.registry.getCodeArtifact(appId), this.runController?.signal);
       if (!previous) throw new Error('Current working app is unavailable.');
+      const widgetOnly = target === 'widget' || !target && isWidgetOnlyRequest(request);
+      if (!widgetOnly && this.router.url.split('?')[0] !== `/app/${appId}`) await this.router.navigate(['/app', appId]);
       await this.prepareEvidence(request, appId);
       await this.copyPreviewRecords(appId, previous.manifest);
       const views: AppSurface[] = target === 'app' ? ['app'] : target === 'widget' ? ['widget'] : target === 'both' ? ['app', 'widget'] : isWidgetOnlyRequest(request) ? ['widget'] :
@@ -402,6 +411,10 @@ export class AppBuilderService {
     this.evidenceContext = '';
     this.sourceEvidence.set([]);
     this.previewCandidate.set(null);
+    this.buildLayout.set(null);
+    this.buildStreamPhase.set('layout');
+    this.fallbackLayoutRequested = false;
+    this.sawStreamOutline = false;
     this.previewDataId.set(`preview-${crypto.randomUUID()}`);
     this.pendingAppId.set(targetId);
     this.finishedAppId.set(null);
@@ -409,6 +422,7 @@ export class AppBuilderService {
     this.events.set([]);
     this.debug.set({ validationError: null, diagnostics: [], generationAttempts: 0, elapsedMs: 0, promptTokens: null, outputTokens: null, thinkingTokens: null, cachedTokens: null, usageRequests: 0 });
     this.status.set({ phase: 'building', message: label });
+    this.buildRunId.update(value => value + 1);
     this.record('info', label);
     this.clock = setInterval(() => this.elapsedMs.set(Math.round(performance.now() - this.startedAt)), 1000);
   }
@@ -781,6 +795,8 @@ export class AppBuilderService {
   }
 
   private async generateAndCheck(appId: string, prompt: string): Promise<CodeAppArtifact> {
+    const run = this.runController;
+    if (this.buildLayout()) prompt += `\nStarting layout outline (keep section IDs aligned with the implementation):\n${JSON.stringify(this.buildLayout())}`;
     let previousError = '';
     let previousCandidate: UnpackedPackage | null = null;
     let serviceError: GeminiRequestError | null = null;
@@ -798,12 +814,17 @@ export class AppBuilderService {
           previousCandidate = await this.patchCandidate(previousCandidate, previousError, cssOnly, expandedContext);
         } else {
           if (attempt) this.record('info', 'Full generation fallback', 'No usable package or safe patch was available.');
+          this.buildStreamPhase.set('layout');
+          this.buildLayout.update(layout => layout ? { ...layout, sections: layout.sections.map(section => ({ ...section, state: 'planned' })) } : null);
           this.stage(`Requesting app code · attempt ${number} of ${BUILD_ATTEMPT_LIMIT}`);
           const response = await this.requestBuilder({
-            systemInstruction: BUILDER_PROMPT,
+            systemInstruction: `${BUILDER_PROMPT}\n${BUILD_LAYOUT_PROMPT}`,
             prompt: attempt ? `${prompt}\n\nPrevious attempt failed. Repair these diagnostics:\n${previousError.slice(0, 4_000)}\n\nPrevious candidate:\n${previousCandidate ? this.formatCandidate(previousCandidate) : 'No complete package was parsed. Regenerate a shorter package using the required markers.'}` : prompt,
             temperature: 0.15, topP: 0.8, maxOutputTokens: 16_000, responseMimeType: 'text/plain',
+            onText: text => { if (this.runController === run && !run?.signal.aborted) this.updateLayout(text); },
+            onStreamUnavailable: () => this.runController === run && !run?.signal.aborted ? this.prepareBufferedLayout(prompt) : Promise.resolve(),
           });
+          this.updateLayout(response.text);
           this.record('success', 'Code received', `${response.text.length.toLocaleString()} characters returned by the model${response.finishReason === 'MAX_TOKENS' ? ' (output limit reached)' : ''}.`);
           if (response.finishReason === 'MAX_TOKENS') throw new Error('The model reached its output limit before finishing the package. Generate shorter code.');
           this.stage('Checking app format');
@@ -826,6 +847,7 @@ export class AppBuilderService {
         };
         this.stage('Checking app startup');
         const rendered = await this.inspectCandidate(artifact, true);
+        this.previewCandidate.set(artifact);
         if (artifact.hasWidget) {
           this.stage('Checking the home widget');
           await this.inspectCandidate(artifact, true, 'widget');
@@ -838,7 +860,7 @@ export class AppBuilderService {
         artifact.designReview = findings;
         if (findings.length) this.record('info', 'Design review found issues', findings.map((finding) => finding.message).join(' '));
         else this.record('success', 'Design checks passed', 'No supported design pattern warnings were found.');
-        if (findings.some((finding) => finding.severity === 'refine') && this.debug().generationAttempts < 3 && !designRepairPending) {
+        if (findings.some((finding) => finding.severity === 'refine') && this.debug().generationAttempts < BUILD_ATTEMPT_LIMIT && !designRepairPending) {
           designFallback = artifact;
           designRepairPending = true;
           const refinements = findings.filter((finding) => finding.severity === 'refine');
@@ -891,6 +913,44 @@ export class AppBuilderService {
       usageComplete: metrics.usageRequests === metrics.generationAttempts,
     };
     return artifact;
+  }
+
+  private updateLayout(text: string): void {
+    if (!this.runController || this.runController.signal.aborted || this.status().phase !== 'building') return;
+    const received = streamedBuildLayout(text), before = this.buildLayout();
+    const layout = received && !text.includes(PACKAGE_MARKERS.manifest) && before?.sections.length
+      ? { ...received, sections: [...received.sections, ...before.sections.filter(section => !received.sections.some(item => item.id === section.id))] }
+      : received;
+    this.buildStreamPhase.set(text.includes(PACKAGE_MARKERS.css) ? 'styles' : text.includes(PACKAGE_MARKERS.source) ? 'code' : 'layout');
+    if (layout && JSON.stringify(layout) !== JSON.stringify(this.buildLayout())) {
+      const previous = this.buildLayout()?.sections.find(section => section.state === 'coding')?.id;
+      this.buildLayout.set(layout);
+      if (!this.sawStreamOutline && layout.sections.length) {
+        this.sawStreamOutline = true;
+        this.record('info', 'Layout received', 'The planned interface is appearing on your app screen.');
+      }
+      const current = layout.sections.find(section => section.state === 'coding');
+      if (current && current.id !== previous) this.record('info', `Building ${current.label}`);
+    }
+  }
+
+  private async prepareBufferedLayout(prompt: string): Promise<void> {
+    if (this.fallbackLayoutRequested) return;
+    this.fallbackLayoutRequested = true;
+    this.record('info', 'Using planned layout', 'This endpoint buffers app code. The outline stays visible until the checked app arrives.');
+    if (this.buildLayout()) return;
+    const run = this.runController;
+    this.stage('Planning the app layout');
+    try {
+      const result = await this.requestBuilder({ mode: 'builder', thinkingLevel: 'LOW', maxOutputTokens: 1200, responseMimeType: 'application/json',
+        systemInstruction: 'Return only a compact JSON layout outline: {"title":"App name","accent":"#aabbcc","columns":1,"sections":[{"id":"summary","kind":"metric","label":"Summary","span":1}]}. Use 2 to 6 actual planned UI sections. Kinds: metric, form, list, chart, canvas, actions, text. No values, records, HTML or code. Follow the requested style.',
+        prompt: prompt.slice(0,3000),
+      });
+      const layout = safeBuildLayout(JSON.parse(result.text));
+      if (layout && this.runController === run && !run?.signal.aborted) this.buildLayout.set(layout);
+      this.record('info', 'Layout planned', 'This endpoint buffers code; the planned layout stays visible until the checked app arrives.');
+    } catch { /* A layout preview must never prevent a working app from building. */ }
+    if (this.runController === run && !run?.signal.aborted) this.stage('Building the app');
   }
 
   private formatCandidate(candidate: UnpackedPackage): string {

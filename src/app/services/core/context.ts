@@ -1,6 +1,7 @@
 import { Injectable, Optional } from '@angular/core';
 import { signal } from '@angular/core';
 import { RetrievalService, ContextScope } from './retrieval';
+import { BuildLayout, safeBuildLayout } from './build-layout';
 
 export type ContextItemKind = 'file' | 'intent';
 
@@ -25,6 +26,7 @@ export interface ContextItem {
   sizeLabel?: string;
   text?: string;
   seed: number;
+  blueprint?: BuildLayout;
 }
 
 @Injectable({
@@ -43,7 +45,7 @@ export class ContextService {
     next.forEach((item, index) => { void (target ? this.retrieval?.ingestFile(incoming[index], item.id, target) : this.retrieval?.ingestFile(incoming[index], item.id)); });
   }
 
-  addIntent(text: string): void {
+  addIntent(text: string, blueprint?: unknown): void {
     const trimmed = text.trim();
     if (!trimmed) {
       return;
@@ -61,6 +63,8 @@ export class ContextService {
       seed: stamp % 997,
     };
 
+    const plan = safeBuildLayout(blueprint);
+    if (plan) item.blueprint = plan;
     this.pushItems([item]);
   }
 

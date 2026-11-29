@@ -6,6 +6,7 @@ import { OperationCancelledError, receiveCancellable, throwIfCancelled, waitCanc
 import { GeminiService, GeminiTurn } from '../../services/core/gemini';
 import { ContextService } from '../../services/core/context';
 import { RetrievalService, Evidence, EVIDENCE_RULES } from '../../services/core/retrieval';
+import { BuildLayout, INTAKE_LAYOUT_PROMPT, safeBuildLayout } from '../../services/core/build-layout';
 import { SourceLibrary } from '../source-library/source-library';
 import { SurfaceDirective } from '../../design/surface.directive';
 import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
@@ -35,6 +36,7 @@ interface IntakeResponse {
   type: 'follow_up' | 'summary';
   message: string;
   summary?: string;
+  blueprint?: BuildLayout;
 }
 
 interface RoutedAssistantResponse {
@@ -44,6 +46,7 @@ interface RoutedAssistantResponse {
   appId?: string;
   target?: 'app' | 'widget' | 'both';
   reference?: string;
+  blueprint?: BuildLayout;
 }
 
 interface EditAgentResponse {
@@ -58,7 +61,7 @@ type PendingPhase = 'planning' | 'thinking' | 'solving' | 'searching';
 
 const TODAY_ISO = new Date().toISOString().slice(0, 10);
 
-const INTAKE_SYSTEM_PROMPT = `
+const INTAKE_SYSTEM_PROMPT = `${INTAKE_LAYOUT_PROMPT}
 You are an intent-intake assistant for a micro-app builder.
 Today is ${TODAY_ISO}.
 
@@ -85,7 +88,7 @@ Rules:
 ${ASSISTANT_CONVERSATION_STYLE}
 `.trim();
 
-const ROUTER_SYSTEM_PROMPT = `
+const ROUTER_SYSTEM_PROMPT = `${INTAKE_LAYOUT_PROMPT}
 You are the route-aware assistant for Inscribe.
 Today is ${TODAY_ISO}.
 
@@ -444,9 +447,8 @@ export class Sidebar {
         return;
       }
       this.followUpCount = 0;
-      await this.streamAssistantMessage(intake.message);
-      this.context.addIntent(intake.summary!);
-      await this.streamAssistantMessage(intake.summary!, true);
+      this.pushMessage('assistant', intake.message);
+      this.addBuildIntent(intake.summary!, intake.blueprint);
       await this.buildFromLatestIntent();
     } catch (err: unknown) {
       if (err instanceof OperationCancelledError) return;
@@ -514,6 +516,9 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
           mode: { type: 'STRING', enum: ['chat', 'intake_follow_up', 'intake_summary', 'app_update', 'context_switch'] }, message: { type: 'STRING' },
           summary: { type: 'STRING' }, appId: { type: 'STRING', ...(this.registry.apps().length ? { enum: this.registry.apps().map(item => item.id) } : {}) }, target: { type: 'STRING', enum: ['app', 'widget', 'both'] },
           reference: { type: 'STRING', description: 'Exact target-identifying words from the current message, e.g. the finance app. Empty for vague follow-ups.' },
+          blueprint: { type: 'OBJECT', properties: { title: { type: 'STRING' }, columns: { type: 'INTEGER' }, sections: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
+            id: { type: 'STRING' }, kind: { type: 'STRING', enum: ['metric','form','list','chart','canvas','actions','text'] }, label: { type: 'STRING' }, span: { type: 'INTEGER' },
+          }, required: ['id','kind','label'] } } }, required: ['title','sections'] },
         }, required: ['mode', 'message'] },
         temperature: 0.2,
         topP: 0.9,
@@ -549,14 +554,13 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
 
       if (routed.mode === 'intake_summary') {
         this.clearTurnTarget();
-        await this.streamAssistantMessage(routed.message);
         if (!routed.summary) {
           await this.streamAssistantMessage('Summary was missing. Please retry.');
           return;
         }
         this.followUpCount = 0;
-        this.context.addIntent(routed.summary);
-        await this.streamAssistantMessage(routed.summary, true);
+        this.pushMessage('assistant', routed.message);
+        this.addBuildIntent(routed.summary, routed.blueprint);
         await this.buildFromLatestIntent();
         return;
       }
@@ -743,6 +747,7 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
         type: parsed.type,
         message: parsed.message,
         summary: parsed.summary,
+        blueprint: safeBuildLayout(parsed.blueprint) ?? undefined,
       };
     } catch {
       return null;
@@ -812,6 +817,7 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
         mode,
         message,
         summary: parsed['summary'] as string | undefined,
+        blueprint: safeBuildLayout(parsed['blueprint']) ?? undefined,
         appId: typeof parsed['appId'] === 'string' ? parsed['appId'] : undefined,
         reference: typeof parsed['reference'] === 'string' ? parsed['reference'].slice(0, 160) : undefined,
         target: ['app', 'widget', 'both'].includes(String(parsed['target'])) ? parsed['target'] as 'app' | 'widget' | 'both' : undefined,
@@ -1031,11 +1037,13 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
       this.setPending('solving');
       this.buildLogVisible.set(true);
       await this.appBuilder.buildFromContext();
-      await this.streamAssistantMessage('Built a new app from your request.');
+      this.pushMessage('assistant', 'Built a new app from your request.');
+      this.scrollToBottom();
     } catch (error: unknown) {
       if (error instanceof OperationCancelledError) return;
       const message = error instanceof Error ? error.message : 'Failed to build app.';
-      await this.streamAssistantMessage(message);
+      this.pushMessage('assistant', message);
+      this.scrollToBottom();
     }
   }
 
@@ -1044,7 +1052,6 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
     this.setPending('planning');
     const summary = await this.summarizeRequestForBuild(text, history);
     this.context.addIntent(summary);
-    await this.streamAssistantMessage(summary, true);
     await this.buildFromLatestIntent();
   }
 
@@ -1269,7 +1276,11 @@ Additional constraint for this call:
 
     this.followUpCount = 0;
     await this.streamAssistantMessage(parsed.message);
-    this.context.addIntent(parsed.summary);
-    await this.streamAssistantMessage(parsed.summary, true);
+    this.addBuildIntent(parsed.summary, parsed.blueprint);
+  }
+
+  private addBuildIntent(summary: string, blueprint?: BuildLayout): void {
+    if (blueprint) this.context.addIntent(summary, blueprint);
+    else this.context.addIntent(summary);
   }
 }
