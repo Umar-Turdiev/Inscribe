@@ -121,10 +121,17 @@ const BOOTSTRAP = `
         return { text: element.textContent.trim().slice(0, 120), fontSize: parseFloat(getComputedStyle(element).fontSize) || 0,
           width: Math.round(rect.width), height: Math.round(rect.height) };
       });
+    const overflow = view === 'widget' ? [...mountNode.querySelectorAll('*')].filter(visible).flatMap(element => {
+      const rect = element.getBoundingClientRect(), style = getComputedStyle(element);
+      if (rect.left >= -2 && rect.top >= -2 && rect.right <= innerWidth + 2 && rect.bottom <= innerHeight + 2) return [];
+      const selector = element.tagName.toLowerCase() + (typeof element.className === 'string' ? '.' + element.className.trim().split(/\\s+/).filter(Boolean).join('.') : '');
+      return [{ selector: selector.slice(0,160), x: Math.round(rect.left), y: Math.round(rect.top), width: Math.round(rect.width), height: Math.round(rect.height),
+        display: style.display.slice(0,160), minWidth: style.minWidth.slice(0,160), padding: style.padding.slice(0,160), gap: style.gap.slice(0,160) }];
+    }).slice(0,12) : [];
     return { viewportWidth: innerWidth, documentWidth: Math.max(document.documentElement.scrollWidth, mountNode.scrollWidth),
       viewportHeight: innerHeight, contentHeight: mountNode.scrollHeight,
       text,
-      controls, unlabeledInputs,
+      controls, overflow, unlabeledInputs,
       headings: [...document.querySelectorAll('h1,h2,h3')].filter(visible).slice(0, 20)
         .map((element) => String(element.textContent || '').trim().slice(0, 80)) };
   }

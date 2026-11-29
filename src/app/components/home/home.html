@@ -16,7 +16,7 @@
     </button>
   }
 
-  <div class="widget-grid">
+  <div class="widget-layout"><div class="widget-grid">
     @for (card of cards(); track card.id) {
       <article
         [appSquircle]="widgetRadius"
@@ -92,7 +92,7 @@
         }
       </article>
     }
-  </div>
+  </div></div>
 
   @if (focusedCard(); as selected) {
     <button class="drawer-dismiss" type="button" aria-label="Close quick actions" (click)="closeDrawer()"></button>

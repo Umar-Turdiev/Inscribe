@@ -36,6 +36,7 @@
 .build-banner:active { transform: scale(.99); }
 .build-banner:focus-visible { outline: 2px solid #d2d3d9; outline-offset: 2px; }
 
+.widget-layout { container-type: inline-size; }
 .widget-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -402,7 +403,7 @@
 .preview-description { font-size: 24px; line-height: 1.08; font-weight: 550; letter-spacing: -.045em; text-wrap: balance; }
 .preview-link { margin-top: auto; color: #c4c8c9; font-size: 12px; display: flex; align-items: center; gap: 8px; }
 
-@media (max-width: 359px) {
+@container (max-width: 323px) {
   .widget-grid { grid-template-columns: minmax(0, 1fr); justify-items: center; }
   .widget { width: min(100%, 250px); }
   .widget.column-offset { transform: none; }

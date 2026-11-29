@@ -28,6 +28,7 @@ export interface RenderedUiSummary {
   viewportHeight?: number;
   contentHeight?: number;
   controls: Array<{ label: string; width: number; height: number }>;
+  overflow?: Array<{ selector: string; x: number; y: number; width: number; height: number; display: string; minWidth: string; padding: string; gap: string }>;
   unlabeledInputs: number;
   headings: string[];
   text?: Array<{ text: string; fontSize: number; width: number; height: number }>;
@@ -50,6 +51,9 @@ export function isRenderedUiSummary(value: unknown): value is RenderedUiSummary 
       Number.isFinite(item.screenshot.width) && item.screenshot.width > 0 && item.screenshot.width <= 680 &&
       Number.isFinite(item.screenshot.height) && item.screenshot.height > 0 && item.screenshot.height <= 1400) &&
     typeof item.documentWidth === 'number' && Number.isFinite(item.documentWidth) &&
+    (item.overflow === undefined || Array.isArray(item.overflow) && item.overflow.length <= 12 && item.overflow.every(entry =>
+      entry && ['x','y','width','height'].every(key => Number.isFinite(entry[key as 'x'])) &&
+      ['selector','display','minWidth','padding','gap'].every(key => typeof entry[key as 'selector'] === 'string' && entry[key as 'selector'].length <= 160))) &&
     typeof item.unlabeledInputs === 'number' && item.unlabeledInputs >= 0 && item.unlabeledInputs <= 100 &&
     Array.isArray(item.controls) && item.controls.length <= 50 &&
     item.controls.every((control) => !!control && typeof control.label === 'string' && control.label.length <= 80 &&

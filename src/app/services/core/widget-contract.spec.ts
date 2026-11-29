@@ -23,13 +23,15 @@ describe('widget safe area checks', () => {
     expect(() => validateWidgetSummary({ ...summary, controls:[{label:'100 ml',width:38,height:44},{label:'200 ml',width:44,height:32}] }))
       .toThrow('"100 ml" 38×44px; "200 ml" 44×32px');
     expect(() => validateWidgetSummary({...summary,documentWidth:160,contentHeight:180})).toThrow('content 160×180px, available 128×150px');
+    expect(() => validateWidgetSummary({...summary,documentWidth:160,overflow:[{selector:'div.actions',x:4,y:120,width:156,height:44,display:'grid',minWidth:'156px',padding:'0px 6px',gap:'4px'}]}))
+      .toThrow('div.actions: x=4, y=120, 156×44px, min-width=156px, padding=0px 6px');
   });
-  it('uses the real minimum home safe area without enlarging cards to fit three buttons in one row', () => {
+  it('uses the real minimum home safe area and fits three buttons in one row without enlarging cards', () => {
     expect(WIDGET_GEOMETRY.minCardHeight).toBe(254);
-    expect(WIDGET_SAFE_AREA).toEqual({width:124,height:168});
-    expect(44*3).toBeGreaterThan(WIDGET_SAFE_AREA.width);
-    expect(60+8+44*2+4).toBeLessThanOrEqual(WIDGET_SAFE_AREA.height);
-    expect(WIDGET_CONTRACT).toContain('124px wide by 168px high');
+    expect(WIDGET_SAFE_AREA).toEqual({width:140,height:168});
+    expect(44*3 + 4*2).toBeLessThanOrEqual(WIDGET_SAFE_AREA.width);
+    expect(112+8+44).toBeLessThanOrEqual(WIDGET_SAFE_AREA.height);
+    expect(WIDGET_CONTRACT).toContain('140px wide by 168px high');
     expect(WIDGET_CONTRACT).toContain('Every requested quick action must remain present');
   });
   it('limits isolated widget edits to requests about the widget', () => {
