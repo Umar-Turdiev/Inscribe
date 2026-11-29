@@ -4,6 +4,7 @@ import { REFERENCE_MANIFEST, REFERENCE_SOURCE } from '../../testing/reference-co
 import { AppBuilderService, PACKAGE_MARKERS, applyExactEdits, isVisualEditRequest, unpackGeneratedPackage, patchSourceContext, isExplicitRedesign, isThemeModeRequest, validateThemeColors, requestsLayoutOrTypography } from './app-builder';
 import { GeminiRequestError, describeGeminiFailure } from './gemini';
 import { OperationCancelledError } from './cancellation';
+import { WidgetLayoutError } from './widget-contract';
 
 describe('builder activity', () => {
   function setup(retrieval?: any) {
@@ -186,6 +187,47 @@ describe('builder activity', () => {
       css: expect.stringContaining(previous.css), hasWidget: true,
     }));
     expect(gemini.generateText.mock.calls[0][0].responseMimeType).toBe('text/plain');
+  });
+
+  it('adds quick actions with section edits, then repairs only the latest candidate CSS using exact failing dimensions', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    const widget = 'function Widget(){return <div className="home-widget"><div className="actions"><button>100 ml</button></div></div>}';
+    const edited = widget.replace('<button>100 ml</button>','<button>100 ml</button><button>200 ml</button><button>500 ml</button>');
+    const css = '.home-widget .actions{display:flex;gap:4px}';
+    const previous = {appId:'water',versionId:'old',manifest:REFERENCE_MANIFEST,source:REFERENCE_SOURCE+'\n'+widget,css:`/* INSCRIBE WIDGET STYLE START */\n${css}\n/* INSCRIBE WIDGET STYLE END */`,javascript:'saved',digest:'hash',diagnostics:[],hasWidget:true};
+    registry.getCodeArtifact.mockResolvedValue(previous);
+    Object.assign(compiler,{widgetSource:vi.fn().mockResolvedValue(widget),withWidget:vi.fn(async (_source:string,next:string)=>REFERENCE_SOURCE+'\n'+next)});
+    compiler.compile.mockResolvedValue({javascript:'checked',digest:'hash',diagnostics:[],hasWidget:true});
+    gemini.generateText.mockReturnValueOnce(of(JSON.stringify({source:[{find:'<button>100 ml</button>',replace:'<button>100 ml</button><button>200 ml</button><button>500 ml</button>'}],css:[]})))
+      .mockReturnValueOnce(of(JSON.stringify({source:[],css:[{find:'display:flex;gap:4px',replace:'display:grid;grid-template-columns:repeat(2,minmax(44px,1fr));gap:4px'}]})));
+    let widgets = 0;
+    vi.spyOn(builder,'inspectCandidate').mockImplementation(async (artifact,_log,view) => {
+      if (artifact.versionId!=='old' && view==='widget' && ++widgets===1) throw new WidgetLayoutError('Too small: "100 ml" 38×44px. Available area: 124×168px.',{
+        viewportWidth:124,viewportHeight:168,documentWidth:124,contentHeight:168,controls:[{label:'100 ml',width:38,height:44}],unlabeledInputs:0,headings:[],
+      });
+      return null;
+    });
+    await builder.updateCodeApp('water','Add 100 ml, 200 ml and 500 ml quick add buttons to the widget','', 'widget');
+    expect(gemini.generateText).toHaveBeenCalledTimes(2);
+    const repair = gemini.generateText.mock.calls[1][0];
+    expect(repair.prompt).toContain(edited);
+    expect(repair.prompt).toContain('38×44px');
+    expect(repair.prompt).toContain('source MUST be []');
+    expect(repair.prompt).not.toContain('function App(');
+    expect(registry.installCodeVersion).toHaveBeenCalledWith('water',expect.objectContaining({source:REFERENCE_SOURCE+'\n'+edited,manifest:previous.manifest}));
+  });
+
+  it('stops identical no-op widget responses without spending all ten requests or saving anything', async () => {
+    const {builder,gemini,registry,compiler}=setup();
+    const widget='function Widget(){return <button>100 ml</button>}';
+    registry.getCodeArtifact.mockResolvedValue({appId:'water',versionId:'old',manifest:REFERENCE_MANIFEST,
+      source:REFERENCE_SOURCE+'\n'+widget,css:'.home-widget{color:white}',javascript:'saved',digest:'hash',hasWidget:true,diagnostics:[]});
+    Object.assign(compiler,{widgetSource:vi.fn().mockResolvedValue(widget)});
+    gemini.generateText.mockReturnValue(of(JSON.stringify({source:[],css:[]})));
+    vi.spyOn(builder,'inspectCandidate').mockResolvedValue(null);
+    await expect(builder.updateCodeApp('water','Add a second button to the home widget','', 'widget')).rejects.toThrow('without progress');
+    expect(gemini.generateText).toHaveBeenCalledTimes(2);
+    expect(registry.installCodeVersion).not.toHaveBeenCalled();
   });
 
   it('enlarges a widget percentage with CSS replacements while retaining all app and widget source', async () => {

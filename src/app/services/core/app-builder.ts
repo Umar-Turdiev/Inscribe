@@ -13,7 +13,8 @@ import { CodeAppCompiler } from './code-app-compiler';
 import { CodeAppBridge } from './code-app-bridge';
 import { CodeAppStore } from './code-app-store';
 import { codeAppDocument } from './code-app-frame';
-import { WIDGET_CONTRACT, validateWidgetSummary, isWidgetOnlyRequest, isWidgetStyleRequest, validateWidgetCss, widgetStyles, widgetAppearance } from './widget-contract';
+import { WIDGET_CONTRACT, WidgetLayoutError, validateWidgetSummary, isWidgetOnlyRequest, isWidgetStyleRequest, validateWidgetCss, widgetStyles, widgetAppearance } from './widget-contract';
+import { WIDGET_SAFE_AREA } from '../../design/widget-geometry';
 import { AppSurface, VisualFrame, VisualReference, visualReport, parseVisualReview, existingWidgetCss, replaceWidgetCss, changedCssDeclarations } from './visual-feedback';
 import { chatStyleReference } from './chat-target';
 import { GENERATED_APP_BORDER_RULE, GENERATED_APP_DESIGN_CONTEXT, RenderedUiSummary, reviewGeneratedAppDesign } from './generated-app-design';
@@ -648,46 +649,65 @@ export class AppBuilderService {
     const end = '/* INSCRIBE WIDGET STYLE END */';
     const baseCss = previous.css.replace(/\/\* INSCRIBE WIDGET STYLE START \*\/[\s\S]*?\/\* INSCRIBE WIDGET STYLE END \*\//g, '').trimEnd();
     const styleOnly = previous.hasWidget && isWidgetStyleRequest(request);
-    const existingWidgetCss = previous.css.match(/\/\* INSCRIBE WIDGET STYLE START \*\/([\s\S]*?)\/\* INSCRIBE WIDGET STYLE END \*\//)?.[1].trim() ?? widgetStyles(previous.css);
-    let lastError = '';
+    let currentCss = existingWidgetCss(previous.css);
+    const initialWidget = !styleOnly && previous.hasWidget ? await waitCancellable(this.compiler.widgetSource(previous.source), this.runController?.signal) : null;
+    let candidate: UnpackedPackage | null = initialWidget ? { manifest: previous.manifest, source: initialWidget, css: currentCss } : null;
+    let lastError = '', layoutRepair = false, rejectedPatches = 0;
+    const failed = new Set<string>();
     for (let attempt = 0; attempt < BUILD_ATTEMPT_LIMIT && this.debug().generationAttempts < BUILD_ATTEMPT_LIMIT; attempt++) {
-      this.stage(attempt ? 'Refining the home widget' : styleOnly ? 'Updating widget styling' : 'Building the home widget');
+      const rawGeneration = !styleOnly && (!candidate || rejectedPatches >= 2 && !layoutRepair);
+      this.stage(attempt ? layoutRepair ? 'Repairing widget layout' : 'Repairing widget sections' : styleOnly ? 'Updating widget styling' : candidate ? 'Changing requested widget sections' : 'Building the home widget');
       try {
         if (styleOnly) {
-          const candidate = await this.patchCandidate({ manifest: previous.manifest, source: previous.source, css: existingWidgetCss },
-            `Change only the existing home widget styling for this user request: ${request}\n` +
-            `Keep Widget, its record calculations and App source unchanged. Apply the requested size or positioning change visibly; there is no 48px or 52px font limit. Update existing clamp/media rules when needed and preserve unrelated styling.\n` +
-            `Recent conversation (resolve references only):\n${conversation.slice(-3_200) || 'None'}${lastError ? `\nPrevious styling edit failed: ${lastError}` : ''}`,
-            true, attempt > 0, false, attempt ? 12_288 : 8_192);
-          validateWidgetCss(candidate.css);
-          this.record('success', 'Widget styling received', 'Only widget CSS changed; the widget logic and full app source were kept.');
-          return await this.checkEditedArtifact(previous, previous.source, `${baseCss}\n${start}\n${candidate.css}\n${end}`, request);
+          const patched = await this.patchCandidate({ manifest: previous.manifest, source: previous.source, css: currentCss },
+            `Change only the existing home widget styling for this user request: ${request}\n${WIDGET_CONTRACT}\n` +
+            `Keep Widget, its record calculations and App source unchanged. Apply the requested size or positioning change visibly; update existing clamp/media rules when needed and preserve unrelated styling.\n` +
+            `Recent conversation (resolve references only):\n${conversation.slice(-3_200) || 'None'}${lastError ? `\nThe CURRENT candidate failed: ${lastError}. Repair this candidate rather than restarting.` : ''}`,
+            true, attempt > 0, false, 6_144);
+          currentCss = patched.css;
+        } else if (!rawGeneration && candidate) {
+          candidate = await this.patchCandidate(candidate,
+            `Widget request: ${request}\n${WIDGET_CONTRACT}\n` +
+            `The editable source is ONLY function Widget(). Return small exact replacements; preserve its existing design, helpers, data semantics and every requested action. Do not replace the whole function. Type event parameters explicitly.\n` +
+            `Recent conversation (resolve references only):\n${conversation.slice(-3_200) || 'None'}\n` +
+            (attempt === 0 ? `Read-only full app for SDK/record/helper semantics (not editable):\n${previous.source}\n` : '') +
+            (lastError ? `The CURRENT candidate failed: ${lastError}. ${layoutRepair ? 'The code compiled; repair only CSS layout. Do not rewrite event handlers or drop controls.' : 'Repair this candidate, not the old saved widget.'}` : ''),
+            layoutRepair, true, false, 6_144);
+          rejectedPatches = 0;
+          currentCss = candidate.css;
+        } else {
+          if (candidate) this.record('info', 'Widget section fallback', 'Exact patches could not be applied; only Widget may be regenerated.');
+          const response = await this.requestBuilder({
+            mode: 'builder', thinkingLevel: 'LOW', temperature: 0.1, maxOutputTokens: 8_192, responseMimeType: 'text/plain',
+            systemInstruction: `You build only the home widget for an existing Inscribe app. ${WIDGET_CONTRACT}\n${GENERATED_APP_BORDER_RULE}\nReturn exactly ${PACKAGE_MARKERS.source} on its own line, then raw TSX defining only function Widget(), then ${PACKAGE_MARKERS.css}, raw scoped CSS, then ${PACKAGE_MARKERS.end}. No JSON, markdown or imports. Put all widget-only helpers inside Widget. Read the existing app for record semantics; it will remain unchanged. Type every event parameter explicitly (for example e: React.MouseEvent<HTMLButtonElement>). Use at most 6,000 TSX characters.`,
+            prompt: `Widget request: ${request}\nRecent conversation (resolve references only):\n${conversation.slice(-3_200) || 'None'}\nRead-only manifest:\n${JSON.stringify(previous.manifest)}\nRead-only full app:\n${previous.source}\nCurrent widget:\n${candidate?.source ?? 'None'}\nCurrent widget CSS:\n${currentCss}${lastError ? `\nPrevious failure: ${lastError}` : ''}`,
+          });
+          const raw = response.text.trim(), sourceAt = raw.indexOf(PACKAGE_MARKERS.source), cssAt = raw.indexOf(PACKAGE_MARKERS.css), endAt = raw.indexOf(PACKAGE_MARKERS.end);
+          if (response.finishReason === 'MAX_TOKENS' || sourceAt !== 0 || cssAt <= sourceAt || endAt <= cssAt || raw.slice(endAt + PACKAGE_MARKERS.end.length).trim()) {
+            throw new Error('The widget response was incomplete. Return only the requested TSX/CSS sections and end marker.');
+          }
+          candidate = { manifest: previous.manifest, source: raw.slice(PACKAGE_MARKERS.source.length,cssAt).trim(), css: raw.slice(cssAt + PACKAGE_MARKERS.css.length,endAt).trim() };
+          currentCss = candidate.css;
+          rejectedPatches = 0;
+          this.record('success', 'Widget code received', 'Only the widget component and its scoped CSS changed; the full app and records were kept.');
         }
-        const response = await this.requestBuilder({
-          mode: 'builder', thinkingLevel: 'LOW', temperature: 0.1, maxOutputTokens: attempt ? 12_288 : 8_192,
-          responseMimeType: 'text/plain',
-          systemInstruction: `You build only the home widget for an existing Inscribe app. ${WIDGET_CONTRACT}\n${GENERATED_APP_BORDER_RULE}\nReturn exactly ${PACKAGE_MARKERS.source} on its own line, then raw TSX defining only function Widget(), then ${PACKAGE_MARKERS.css}, raw scoped CSS, then ${PACKAGE_MARKERS.end}. No JSON, markdown or imports. Put all widget-only helpers inside Widget. Read the existing app for record semantics; it will remain unchanged. Type every event parameter explicitly (for example e: any). Use at most 6,000 TSX characters.`,
-          prompt: `Widget request: ${request}\nRecent conversation (resolve references only):\n${conversation.slice(-3_200) || 'None'}\nRead-only manifest:\n${JSON.stringify(previous.manifest)}\nRead-only full app and current widget:\n${previous.source}\nExisting CSS:\n${previous.css}${lastError ? `\nPrevious widget failed validation: ${lastError}. Return a complete corrected Widget and scoped CSS.` : ''}`,
-        });
-        const raw = response.text.trim();
-        const sourceAt = raw.indexOf(PACKAGE_MARKERS.source);
-        const cssAt = raw.indexOf(PACKAGE_MARKERS.css);
-        const endAt = raw.indexOf(PACKAGE_MARKERS.end);
-        if (response.finishReason === 'MAX_TOKENS' || sourceAt !== 0 || cssAt <= sourceAt || endAt <= cssAt || raw.slice(endAt + PACKAGE_MARKERS.end.length).trim()) {
-          throw new Error('The widget response was incomplete. Return only the requested TSX/CSS sections and end marker.');
-        }
-        const widget = raw.slice(PACKAGE_MARKERS.source.length, cssAt).trim();
-        const widgetCss = raw.slice(cssAt + PACKAGE_MARKERS.css.length, endAt).trim();
-        if (widget.length > 8_000) throw new Error('Keep the widget component under 8,000 characters.');
-        validateWidgetCss(widgetCss);
-        const source = await waitCancellable(this.compiler.withWidget(previous.source, widget), this.runController?.signal);
-        const css = baseCss + `\n${start}\n${widgetCss}\n${end}`;
-        this.record('success', 'Widget code received', 'Only the widget component and its scoped CSS changed; the full app and records were kept.');
-        return await this.checkEditedArtifact(previous, source, css, request);
+        if (candidate && candidate.source.length > 8_000) throw new Error('Keep the widget component under 8,000 characters.');
+        validateWidgetCss(currentCss);
+        const source = styleOnly ? previous.source : await waitCancellable(this.compiler.withWidget(previous.source, candidate!.source), this.runController?.signal);
+        return await this.checkEditedArtifact(previous, source, `${baseCss}\n${start}\n${currentCss}\n${end}`, request);
       } catch (error: unknown) {
         if (error instanceof OperationCancelledError || error instanceof GeminiRequestError) throw error;
         lastError = error instanceof Error ? error.message : 'Widget validation failed.';
+        layoutRepair = error instanceof WidgetLayoutError || layoutRepair && !/TypeScript|Runtime startup|Return only function Widget/.test(lastError);
+        if (error instanceof WidgetLayoutError) {
+          const summary = error.summary;
+          this.visualContext = [...this.visualContext.filter(frame => frame.view !== 'widget' || frame.purpose === 'style-reference'), { view: 'widget', summary, purpose: 'edit-target' }];
+        }
+        if (error instanceof PatchRejectedError) rejectedPatches++;
         this.record('error', 'Widget needs repair', lastError);
+        const fingerprint = `${styleOnly ? previous.source : candidate?.source ?? ''}\0${currentCss}\0${lastError}`;
+        if (failed.has(fingerprint)) throw new Error(`The model repeated the same invalid widget without progress. The saved app and records were kept. ${lastError}`);
+        failed.add(fingerprint);
       }
     }
     throw new Error(`Could not finish this widget. The saved app and records were kept. ${lastError}`);
@@ -975,8 +995,8 @@ export class AppBuilderService {
     const frame = document.createElement('iframe');
     frame.setAttribute('sandbox', 'allow-scripts');
     frame.setAttribute('aria-hidden', 'true');
-    frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:375px;height:667px;visibility:hidden';
-    if (view === 'widget') { frame.style.width = '128px'; frame.style.height = '150px'; }
+    frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:375px;height:667px;border:0;visibility:hidden';
+    if (view === 'widget') { frame.style.width = WIDGET_SAFE_AREA.width + 'px'; frame.style.height = WIDGET_SAFE_AREA.height + 'px'; }
     const testId = `test-${crypto.randomUUID()}`;
     let close: () => void = () => undefined;
     let summary: RenderedUiSummary | null = null;
