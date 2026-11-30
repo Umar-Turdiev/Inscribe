@@ -36,7 +36,6 @@
     "@angular/router": "^21.1.0",
     "@lisse/core": "0.7.3",
     "@omnedia/ngx-orb": "^4.0.1",
-    "@ybouane/liquidglass": "1.0.3",
     "firebase": "12.4.0",
     "html-to-image": "1.11.13",
     "ogl": "^1.0.11",

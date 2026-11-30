@@ -1,11 +1,10 @@
 import { generatePath, getLayoutSize } from '@lisse/core';
 import { CORNERS, GLASS_EDGES, GlassPreset, cornerPath } from './materials';
 import { MATERIAL_STYLE } from './material-style';
-import { attachGlassScene } from './glass-scene';
 
-export interface SurfaceOptions { preset?:GlassPreset;radius?:number;refraction?:boolean }
+export interface SurfaceOptions { preset?:GlassPreset;radius?:number }
 const NS='http://www.w3.org/2000/svg';
-/** Transparent shell surfaces with the library's shared WebGL refraction and Lisse edges. */
+/** Lightweight translucent surfaces with our own Lisse top/bottom edges. */
 export function attachGlass(element:HTMLElement,options:SurfaceOptions={}):()=>void{
   const doc=element.ownerDocument;
   let style=doc.getElementById('inscribe-materials');
@@ -23,18 +22,14 @@ export function attachGlass(element:HTMLElement,options:SurfaceOptions={}):()=>v
     defs.append(gradient);const path=make('path');path.setAttribute('fill','none');path.setAttribute('stroke','url(#'+gradient.id+')');path.setAttribute('stroke-width',String(edge.width*2));path.setAttribute('clip-path','url(#'+clip.id+')');svg.append(path);return{path,gradient};
   });
   const preset=options.preset??'control';
-  let currentRadius=0;
-  const refracts=options.refraction!==false;
-  element.dataset['glassState']=refracts?'transparent':'translucent';element.dataset['glassDistortion']=refracts?'loading':'none';
-  if(!refracts)layer.style.backgroundColor='var(--faux-glass-bg, rgb(65 65 65 / 24%))';
-  const scene=refracts?attachGlassScene(element,layer,preset,()=>currentRadius):{update(){},close(){}};
+  element.dataset['glassState']='translucent';element.dataset['glassDistortion']='none';
+  layer.style.backgroundColor='var(--faux-glass-bg, rgb(65 65 65 / 24%))';
   const update=()=>{
     const size=getLayoutSize(element),width=size.width||element.offsetWidth,height=size.height||element.offsetHeight;if(!width||!height)return;
     const radius=Math.min(options.radius??(preset==='composer'?CORNERS.composer:CORNERS.control),width/2,height/2),path=generatePath(width,height,{radius,smoothing:CORNERS.smoothing});
     svg.setAttribute('viewBox',`0 0 ${width} ${height}`);outline.setAttribute('d',path);layer.style.clipPath=cornerPath(width,height,radius);
     paths.forEach((edge,index)=>{edge.path.setAttribute('d',path);edge.gradient.setAttribute('y1',String(index===0?0:height-radius));edge.gradient.setAttribute('y2',String(index===0?radius:height));});
-    currentRadius=radius;scene.update();
   };
   let resize:ResizeObserver|null=null;if(typeof ResizeObserver==='function'){resize=new ResizeObserver(update);resize.observe(element);}update();
-  return()=>{scene.close();resize?.disconnect();svg.remove();layer.remove();element.classList.remove('material-surface');delete element.dataset['glassState'];delete element.dataset['glassDistortion'];element.style.position=position;};
+  return()=>{resize?.disconnect();svg.remove();layer.remove();element.classList.remove('material-surface');delete element.dataset['glassState'];delete element.dataset['glassDistortion'];element.style.position=position;};
 }

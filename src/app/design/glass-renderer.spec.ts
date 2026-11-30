@@ -1,15 +1,15 @@
 import { attachGlass } from './glass-renderer';
 import { MATERIAL_STYLE } from './material-style';
-import { GLASS_HIGHLIGHT, GLASS_PRESETS } from './materials';
+import { GLASS_HIGHLIGHT } from './materials';
 
 describe('transparent shell glass',()=>{
   let cleanups:Array<()=>void>;
   beforeEach(()=>{cleanups=[];});
   afterEach(()=>{cleanups.forEach(close=>close());document.body.replaceChildren();vi.restoreAllMocks();});
   function target(){const element=document.createElement('button');element.textContent='Action';Object.defineProperties(element,{offsetWidth:{value:132},offsetHeight:{value:58}});document.body.append(element);return element;}
-  it('keeps the requested top/bottom highlights separate from disabled library lighting',()=>{
+  it('keeps the requested top/bottom highlights without library lighting',()=>{
     const element=target();cleanups.push(attachGlass(element));
-    expect(element.dataset['glassState']).toBe('transparent');
+    expect(element.dataset['glassState']).toBe('translucent');
     const layer=element.querySelector<HTMLElement>('.material-backdrop')!;
     expect(layer.style.clipPath).toContain('path(');expect(layer.getAttribute('aria-hidden')).toBe('true');
     expect(getComputedStyle(element).backgroundColor).toBe('rgba(0, 0, 0, 0)');
@@ -20,7 +20,6 @@ describe('transparent shell glass',()=>{
     expect(element.querySelectorAll('linearGradient')).toHaveLength(2);
     expect(MATERIAL_STYLE).not.toContain('box-shadow:inset');
     expect(GLASS_HIGHLIGHT).toContain('inset 0 1.2px 0');expect(GLASS_HIGHLIGHT).toContain('inset 0 -0.9px 0');
-    for(const preset of Object.values(GLASS_PRESETS)){expect(preset.specular).toBe(0);expect(preset.edgeHighlight).toBe(0);}
   });
   it('allocates no canvas, starts no render loop and leaves unrelated DOM changes alone',async()=>{
     const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext');
@@ -37,7 +36,7 @@ describe('transparent shell glass',()=>{
   });
   it('keeps a lightweight translucent composer with matching edges and no shader canvas',()=>{
     const element=target();element.innerHTML='<textarea></textarea>';
-    cleanups.push(attachGlass(element,{preset:'composer',refraction:false}));
+    cleanups.push(attachGlass(element,{preset:'composer'}));
     expect(element.dataset['glassDistortion']).toBe('none');
     expect(element.querySelector('canvas')).toBeNull();
     expect(element.querySelectorAll('svg.material-highlight>path')).toHaveLength(2);

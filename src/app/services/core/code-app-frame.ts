@@ -5,6 +5,7 @@ import { installAppScrollBridge } from './code-app-scroll';
 import { installWidgetGlass, WIDGET_GLASS_STYLE } from './widget-glass';
 import { luminance } from '../../design/palette';
 import { installWidgetNavigation } from './widget-navigation';
+import { GLASS_BUTTON_STYLE } from '../../design/faux-glass';
 
 /** Shared by the sandbox theme and its control-library swatches. */
 export const CODE_APP_ACCENTS = {
@@ -303,6 +304,7 @@ html[data-view=app] :is(input,textarea,select){color-scheme:dark}
 input.inscribe-input:read-only:not(:disabled),textarea.inscribe-input:read-only:not(:disabled){background:#1d1e23;color:#c1c3cc}
 .inscribe-input:disabled{opacity:.45;cursor:not-allowed;background:#1b1c20;box-shadow:none}
 ${EXTENDED_CONTROLS_STYLE}
+${GLASS_BUTTON_STYLE}
 :focus-visible{outline:2px solid var(--inscribe-accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.inscribe-button:enabled:active{transform:none}}`;
 

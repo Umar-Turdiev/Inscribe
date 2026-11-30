@@ -45,7 +45,7 @@ export function installWidgetGlass(doc: Document, send: (controls: WidgetGlassCo
 }
 
 export const WIDGET_GLASS_STYLE = `
-html[data-widget-glass] .home-widget button:not([data-glass-ignore]){background:transparent!important;color:var(--widget-foreground,#fff)!important;box-shadow:none!important}
+html[data-widget-glass] .home-widget button:not([data-glass-ignore]){background:transparent!important;color:var(--widget-foreground,#fff)!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 html[data-widget-glass] .home-widget button:not([data-glass-ignore])::before{background:transparent!important;box-shadow:none!important}
 html[data-widget-light=true] .home-widget input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]){background:rgb(35 25 18 / 78%)!important;color:#fff!important;caret-color:#fff!important}
 html[data-widget-light=true] .home-widget input::placeholder{color:#fff!important;opacity:1!important}

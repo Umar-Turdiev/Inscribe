@@ -6,6 +6,7 @@ import { codeAppDocument } from '../../services/core/code-app-frame';
 import { WidgetGlassControl } from '../../services/core/widget-glass';
 import { widgetAppearance } from '../../services/core/widget-contract';
 import { luminance } from '../../design/palette';
+import { FAUX_GLASS } from '../../design/faux-glass';
 
 /** A widget gets its own opaque-origin sandbox and the owning app's existing storage grant. */
 @Component({
@@ -22,11 +23,9 @@ import { luminance } from '../../design/palette';
   styles: `:host{display:block;position:relative;width:100%;height:100%;min-height:0;overflow:hidden}
     .canvas{position:relative;z-index:1;width:100%;height:100%}.failed{display:none}
     .widget-glass-layer{position:absolute;inset:0;z-index:0;pointer-events:none}
-    .widget-glass-button{position:absolute;border:0;border-radius:999px;pointer-events:none;background:rgb(255 255 255 / 6%);
-      -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
-      box-shadow:inset 0 1.2px 0 rgba(181,185,202,.34),inset 0 -.9px 0 rgba(150,154,173,.42)}
-    .on-light .widget-glass-button{background:rgb(0 0 0 / 56%);
-      box-shadow:inset 0 0 0 1px rgb(255 255 255 / 24%),inset 0 1.2px 0 rgb(255 255 255 / 62%),inset 0 -.9px 0 rgb(255 255 255 / 42%)}
+    .widget-glass-button{position:absolute;border:0;border-radius:999px;pointer-events:none;background:${FAUX_GLASS.normal};
+      -webkit-backdrop-filter:blur(${FAUX_GLASS.blur});backdrop-filter:blur(${FAUX_GLASS.blur});box-shadow:${FAUX_GLASS.edge}}
+    .on-light .widget-glass-button{background:${FAUX_GLASS.dark};box-shadow:${FAUX_GLASS.darkEdge}}
     button{width:100%;min-height:44px;border:0;border-radius:16px;color:white;background:#ffffff20;font:inherit}`,
 })
 export class CodeWidget {
