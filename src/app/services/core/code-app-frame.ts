@@ -240,10 +240,11 @@ const BOOTSTRAP = `
     Stack: ({ children, gap, className, style }) => React.createElement('div', {
       className: 'inscribe-stack ' + (className || ''), style: { gap: gap ?? 12, ...style },
     }, children),
-    Button: ({ children, variant, size, className, loading, ...props }) => React.createElement('button', {
+    Button: ({ children, variant, size, className, loading, tint, style, ...props }) => React.createElement('button', {
       ...props, disabled: props.disabled || loading, 'aria-busy': loading || undefined,
       type: props.type || 'button', className: 'inscribe-button ' + (className || ''),
       'data-variant': variant || 'default', 'data-size': size || 'default',
+      'data-glass-tinted': tint ? 'true' : undefined, style: tint ? { ...style, '--glass-tint': tint } : style,
     }, loading ? React.createElement('span', { className: 'inscribe-spinner', 'aria-hidden': true }) : null, children),
     Input: (props) => React.createElement('input', {
       ...props, 'aria-label': props['aria-label'] || props.placeholder || undefined,

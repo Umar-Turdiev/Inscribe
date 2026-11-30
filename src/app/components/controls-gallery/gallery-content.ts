@@ -3,7 +3,7 @@ import { CODE_APP_ACCENTS } from '../../services/core/code-app-frame';
 import { scrollToGalleryComponent } from './gallery-navigation';
 
 export const GALLERY_COMPONENTS = [
-  { id: 'button', name: 'Button', code: '<UI.Button variant="glass" loading={saving} onClick={save}>{saving ? "Saving…" : "Save changes"}</UI.Button>\n<UI.Button variant="glass-dark" onClick={save}>On a light surface</UI.Button>\n<UI.Button variant="glass" size="icon" aria-label="Add item" onClick={add}>+</UI.Button>' },
+  { id: 'button', name: 'Button', code: '<UI.Button variant="glass" tint="var(--inscribe-accent)" loading={saving} onClick={save}>{saving ? "Saving…" : "Save changes"}</UI.Button>\n<UI.Button variant="glass-dark" tint="#8ddbd1" onClick={save}>On a light surface</UI.Button>\n<UI.Button variant="glass" tint="#e9a6b5" size="icon" aria-label="Add item" onClick={add}>+</UI.Button>' },
   { id: 'input', name: 'Input', code: '<label>Email<UI.Input type="email" value={email} onChange={e => setEmail(e.target.value)} aria-invalid={invalid} aria-describedby="email-error" /></label>' },
   { id: 'textarea', name: 'Textarea', code: '<label>Notes<UI.Textarea value={notes} onChange={e => setNotes(e.target.value)} /></label>' },
   { id: 'select', name: 'Dropdown', code: '<label>Workspace<UI.Select value={workspace} options={options} onChange={e => setWorkspace(e.target.value)} /></label>' },
@@ -61,16 +61,16 @@ function ButtonPreview() {
   }
   return <div className="button-preview">
     <div className="button-row">
-      <UI.Button variant="glass" onClick={() => setClicks(clicks + 1)}>Continue</UI.Button>
-      <UI.Button variant="glass" onClick={() => setClicks(clicks + 1)}>Secondary</UI.Button>
-      <UI.Button variant="glass" size="icon" aria-label="Add item" onClick={() => setClicks(clicks + 1)}>+</UI.Button>
+      <UI.Button variant="glass" tint="var(--inscribe-accent)" onClick={() => setClicks(clicks + 1)}>Continue</UI.Button>
+      <UI.Button variant="glass" tint="${CODE_APP_ACCENTS.rose}" onClick={() => setClicks(clicks + 1)}>Rose</UI.Button>
+      <UI.Button variant="glass" tint="var(--inscribe-accent)" size="icon" aria-label="Add item" onClick={() => setClicks(clicks + 1)}>+</UI.Button>
     </div>
     <div className="button-row">
       <UI.Button variant="glass" disabled>Disabled</UI.Button>
-      <UI.Button variant="glass" aria-pressed={pinned} onClick={() => setPinned(!pinned)}>{pinned ? 'Pinned' : 'Pin'}</UI.Button>
-      <UI.Button variant="glass" loading={saving} onClick={savePreview}>{saving ? 'Saving…' : saved ? 'Saved' : 'Save'}</UI.Button>
+      <UI.Button variant="glass" tint="var(--inscribe-accent)" aria-pressed={pinned} onClick={() => setPinned(!pinned)}>{pinned ? 'Pinned' : 'Pin'}</UI.Button>
+      <UI.Button variant="glass" tint="var(--inscribe-accent)" loading={saving} onClick={savePreview}>{saving ? 'Saving…' : saved ? 'Saved' : 'Save'}</UI.Button>
     </div>
-    <div className="glass-light-preview"><UI.Button variant="glass-dark" onClick={() => setClicks(clicks + 1)}>Darkened glass</UI.Button><UI.Button variant="glass-dark" size="icon" aria-label="Add on light background" onClick={() => setClicks(clicks + 1)}>+</UI.Button></div>
+    <div className="glass-light-preview"><UI.Button variant="glass-dark" tint="var(--inscribe-accent)" onClick={() => setClicks(clicks + 1)}>Darkened glass</UI.Button><UI.Button variant="glass-dark" tint="var(--inscribe-accent)" size="icon" aria-label="Add on light background" onClick={() => setClicks(clicks + 1)}>+</UI.Button></div>
     <output className="interaction" role="status">{clicks ? clicks + (clicks === 1 ? ' click' : ' clicks') : ''}</output>
   </div>;
 }

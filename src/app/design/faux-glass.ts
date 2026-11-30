@@ -3,6 +3,10 @@ export const FAUX_GLASS = {
   blur: '12px',
   normal: 'rgb(255 255 255 / 6%)',
   dark: 'rgb(0 0 0 / 56%)',
+  tint: 36,
+  tintPressed: 40,
+  darkTint: 14,
+  darkTintBase: 70,
   edge: 'inset 0 1.2px 0 rgba(181,185,202,.34),inset 0 -.9px 0 rgba(150,154,173,.42)',
   darkEdge: 'inset 0 0 0 1px rgb(255 255 255 / 24%),inset 0 1.2px 0 rgb(255 255 255 / 62%),inset 0 -.9px 0 rgb(255 255 255 / 42%)',
 } as const;
@@ -12,5 +16,10 @@ export const GLASS_BUTTON_STYLE = `
 .inscribe-button[data-variant=glass-dark]{--button-bg:${FAUX_GLASS.dark};box-shadow:${FAUX_GLASS.darkEdge}}
 .inscribe-button[data-variant=glass][aria-pressed=true]{--button-bg:rgb(255 255 255 / 12%)}
 .inscribe-button[data-variant=glass-dark][aria-pressed=true]{--button-bg:rgb(0 0 0 / 66%)}
+.inscribe-button[data-variant=glass][data-glass-tinted=true]{--button-bg:color-mix(in srgb,var(--glass-tint) ${FAUX_GLASS.tint}%,transparent)}
+.inscribe-button[data-variant=glass][data-glass-tinted=true][aria-pressed=true]{--button-bg:color-mix(in srgb,var(--glass-tint) ${FAUX_GLASS.tintPressed}%,transparent)}
+.inscribe-button[data-variant=glass-dark][data-glass-tinted=true]{--button-bg:color-mix(in srgb,var(--glass-tint) ${FAUX_GLASS.darkTint}%,rgb(0 0 0 / ${FAUX_GLASS.darkTintBase}%))}
+.inscribe-button[data-variant=glass-dark][data-glass-tinted=true][aria-pressed=true]{--button-bg:color-mix(in srgb,var(--glass-tint) ${FAUX_GLASS.darkTint}%,rgb(0 0 0 / 78%))}
+@media(hover:hover) and (pointer:fine){.inscribe-button[data-variant=glass][data-glass-tinted=true][aria-pressed=true]:enabled:hover:not(:active){background:var(--button-bg)}}
 .inscribe-button:is([data-variant=glass],[data-variant=glass-dark])[data-size=icon]{width:44px;height:44px;padding:0;flex-shrink:0;font-size:22px;font-weight:400}
 `;
