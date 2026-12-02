@@ -12,7 +12,7 @@ export interface CodeAppManifest {
   title: string;
   description: string;
   collections: RecordCollection[];
-  capabilities?: Array<'reminders'>;
+  capabilities?: Array<'reminders' | 'f1-calendar'>;
   widget: {
     caption: string;
     tone: 'teal' | 'violet' | 'rose' | 'orange' | 'blue' | 'neutral';
@@ -68,7 +68,7 @@ export function validateManifest(value: unknown): CodeAppManifest {
     throw new Error('Invalid record collections.');
   }
   const names = new Set<string>();
-  if (manifest.capabilities !== undefined && (!Array.isArray(manifest.capabilities) || manifest.capabilities.length > 1 || manifest.capabilities.some(item => item !== 'reminders'))) {
+  if (manifest.capabilities !== undefined && (!Array.isArray(manifest.capabilities) || manifest.capabilities.length > 2 || new Set(manifest.capabilities).size !== manifest.capabilities.length || manifest.capabilities.some(item => !['reminders', 'f1-calendar'].includes(item)))) {
     throw new Error('Unsupported app capability.');
   }
   for (const item of manifest.collections) {

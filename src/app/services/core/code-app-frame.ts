@@ -165,7 +165,7 @@ const BOOTSTRAP = `
       const timeout = setTimeout(() => {
         pending.delete(id);
         reject(new Error('App storage timed out.'));
-      }, op === 'reminders.speak' ? 180000 : op === 'reminders.enableNotifications' ? 60000 : 10000);
+      }, op === 'calendar.f1' ? 60000 : op === 'reminders.speak' ? 180000 : op === 'reminders.enableNotifications' ? 60000 : 10000);
       pending.set(id, { resolve, reject, timeout });
       port.postMessage({ kind: 'request', id, op, payload });
     }));
@@ -208,6 +208,7 @@ const BOOTSTRAP = `
   });
   window.React = React;
   window.sdk = Object.freeze({
+    calendar: Object.freeze({ f1: () => call('calendar.f1', {}) }),
     reminders: Object.freeze({
       status: () => call('reminders.status', {}),
       enableNotifications: () => call('reminders.enableNotifications', {}),

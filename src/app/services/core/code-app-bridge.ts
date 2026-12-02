@@ -1,4 +1,5 @@
 import { Injectable, Optional } from '@angular/core';
+import { F1CalendarService } from './f1-calendar';
 import { ReminderService } from './reminders';
 import { CodeAppManifest } from '../../models/code-app';
 import { CodeAppStore } from './code-app-store';
@@ -27,7 +28,7 @@ export interface BridgeCallbacks {
 
 @Injectable({ providedIn: 'root' })
 export class CodeAppBridge {
-  constructor(private readonly store: CodeAppStore, @Optional() private readonly reminders: ReminderService | null = null) {}
+  constructor(private readonly store: CodeAppStore, @Optional() private readonly reminders: ReminderService | null = null, @Optional() private readonly calendar: F1CalendarService | null = null) {}
 
   async dispatch(appId: string, manifest: CodeAppManifest, message: unknown, openApp?: () => void): Promise<unknown> {
     if (!message || typeof message !== 'object') throw new Error('Invalid app request.');
@@ -41,6 +42,10 @@ export class CodeAppBridge {
       throw new Error('Invalid app request.');
     }
     const payload = request.payload as Record<string, unknown>;
+    if (request.op === 'calendar.f1') {
+      if (!manifest.capabilities?.includes('f1-calendar') || !this.calendar) throw new Error('F1 calendar access is not granted to this app.');
+      return this.calendar.get();
+    }
     if (request.op.startsWith('reminders.')) {
       if (!manifest.capabilities?.includes('reminders') || !this.reminders) throw new Error('Reminder access is not granted to this app.');
       switch (request.op) {

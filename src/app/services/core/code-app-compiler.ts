@@ -40,6 +40,9 @@ declare const sdk: {
   put<T extends object = Record<string, AppValue>>(collection: string, value: T, id?: string): Promise<AppRecord<T>>;
   remove(collection: string, id: string): Promise<void>;
   todayLocal(): string;
+  readonly calendar: {
+    f1(): Promise<{ races: Array<{ id: string; season: number; round: number; name: string; location: string; circuit: string; timeZone: string; raceDate: string; startsAt: number | null; endsAt: number | null; url: string }>; fetchedAt: number; stale: boolean; warning?: string; source: string }>;
+  };
   readonly reminders: {
     status(): Promise<{ notifications: string; speech: boolean }>;
     enableNotifications(): Promise<{ notifications: string; speech: boolean }>;

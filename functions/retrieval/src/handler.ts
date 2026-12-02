@@ -1,3 +1,4 @@
+import { F1CalendarService } from './f1-calendar';
 import type { Request, Response } from '@google-cloud/functions-framework';
 import { AuthError, TenantResolver } from './auth';
 import { Caller, KnowledgeService, RequestError } from './knowledge-service';
@@ -33,6 +34,7 @@ type Route = (caller: Caller, body: Record<string, unknown>) => Promise<unknown>
 // travels in X-Session-Id. A route that returns nothing answers 204.
 export function createHandler(options: HandlerOptions): RetrievalHandler {
   const { service, resolveTenant, corsOrigins } = options;
+  const calendar = new F1CalendarService();
   const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
 
   const routes: Record<string, Route> = {
@@ -83,6 +85,12 @@ export function createHandler(options: HandlerOptions): RetrievalHandler {
       return;
     }
     try {
+      // Public schedule contains no user or tenant data.
+      if (req.method === 'GET' && req.path === '/f1-calendar') {
+        try { res.status(200).json(await calendar.get()); }
+        catch { res.status(503).json({ error: 'The official F1 calendar is unavailable. Please retry.' }); }
+        return;
+      }
       const route = routes[`${req.method} ${req.path}`];
       if (!route)
         throw new HttpError(404, `No route for ${req.method} ${req.path}.`);
