@@ -19,12 +19,12 @@ describe('built-in app installation', () => {
     const service = new StarterAppsService(registry as any, compiler as any);
     return { service, registry, compiler, fetch, apps };
   }
-  it('installs four apps once while preserving existing apps and order', async () => {
+  it('installs all bundled apps once while preserving existing apps and order', async () => {
     const { service, registry, apps } = setup();
     await Promise.all([service.ensureInstalled(), service.ensureInstalled()]);
-    expect(registry.createCodeApp).toHaveBeenCalledTimes(4);
+    expect(registry.createCodeApp).toHaveBeenCalledTimes(STARTER_IDS.length);
     expect(apps().map(app => app.id)).toEqual(['custom', ...STARTER_IDS]);
-    await service.ensureInstalled(); expect(registry.createCodeApp).toHaveBeenCalledTimes(4);
+    await service.ensureInstalled(); expect(registry.createCodeApp).toHaveBeenCalledTimes(STARTER_IDS.length);
   });
   it('keeps deleted apps deleted and never replaces a user-edited starter', async () => {
     const { service, registry, apps } = setup();
@@ -45,6 +45,6 @@ describe('built-in app installation', () => {
     const { service, registry, compiler } = setup();
     compiler.verifyJavascript.mockResolvedValueOnce(false);
     await service.ensureInstalled(); expect(registry.createCodeApp).not.toHaveBeenCalled(); expect(service.error()).toBeTruthy();
-    await service.ensureInstalled(); expect(registry.createCodeApp).toHaveBeenCalledTimes(4);
+    await service.ensureInstalled(); expect(registry.createCodeApp).toHaveBeenCalledTimes(STARTER_IDS.length);
   });
 });

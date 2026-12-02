@@ -18,7 +18,7 @@ const widgets = `.home-widget{display:flex;flex-direction:column;gap:5px;height:
 const compactActions = `.home-widget>button{align-self:center;width:fit-content;padding:0 14px;min-height:44px;background:transparent;position:relative;isolation:isolate}.home-widget>button::before{content:'';position:absolute;inset:5px 0;border-radius:999px;background:var(--widget-foreground);z-index:-1;pointer-events:none}.home-widget .widget-quick{width:calc(100% - 8px);align-self:center;gap:8px}.home-widget .widget-amount{position:relative;display:block;flex:1;min-width:0;height:44px}.home-widget .widget-amount>span{position:absolute;left:9px;top:0;height:44px;display:flex;align-items:center;font-size:12px;pointer-events:none;opacity:.8}.home-widget .widget-amount input{width:100%;padding-left:22px;padding-right:7px}`;
 const artifacts = [];
 for (const entry of catalog) {
-  const palette = PALETTES[entry.palette];
+  const palette = entry.colors || PALETTES[entry.palette];
   const source = common + '\n' + await readFile(`${root}/${entry.file}.tsx`, 'utf8');
   if (source.length > 32000) throw new Error(`${entry.title} source exceeds the edit limit.`);
   const file = resolve('__starter-app.tsx'), types = resolve('__starter-sdk.d.ts');
@@ -32,7 +32,8 @@ for (const entry of catalog) {
   if (errors.length) throw new Error(entry.title + '\n' + errors.map(d => `${d.file?.getLineAndCharacterOfPosition(d.start || 0).line + 1}: ${ts.flattenDiagnosticMessageText(d.messageText, '\n')}`).join('\n'));
   const javascript = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None, jsx: ts.JsxEmit.React } }).outputText + '\nInscribe.mount(App, Widget);';
   const extra = await readFile(`${root}/${entry.file}.css`, 'utf8').catch(() => '');
-  const stylesheet = css + `\n.starter{--accent:${entry.accent};--budget-background:${palette.color}}\n` + `\n.home-widget{--widget-background:${palette.color};--widget-foreground:${palette.ink};--widget-edge:${palette.edge};background:transparent}\n` + widgets + compactActions + extra + widgetLayout;
+  const crafted = entry.modern ? await readFile(`${root}/crafted.css`, 'utf8') : '';
+  const stylesheet = css + `\n.starter{--accent:${entry.accent};--budget-background:${palette.color}}\n` + `\n.home-widget{--widget-background:${palette.color};--widget-foreground:${palette.ink};--widget-edge:${palette.edge};background:transparent}\n` + widgets + compactActions + crafted + extra + widgetLayout;
   artifacts.push({ appId: entry.id, versionId: 'starter-' + createHash('sha256').update(source + stylesheet).digest('hex').slice(0,12), createdAt: 0,
     manifest: { schemaVersion: 1, sdkVersion: 1, toolchain: 'react-tsx-v1', title: entry.title, description: entry.description, collections: entry.collections,
       ...(entry.capabilities ? { capabilities: entry.capabilities } : {}), widget: { caption: entry.description.slice(0,80), tone: entry.tone, surface: 'solid' }, actions: [{ id: 'open', label: 'Open app', presentation: 'open-app' }] },

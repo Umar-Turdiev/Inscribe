@@ -119,5 +119,124 @@
       }
     ],
     "palette": "focus"
+  },
+  {
+    "id": "starter-race",
+    "file": "race",
+    "title": "F1 countdown",
+    "description": "The next Formula 1 race, automatically updated from the official calendar.",
+    "tone": "rose",
+    "accent": "#ff443b",
+    "collections": [],
+    "modern": true,
+    "capabilities": [
+      "f1-calendar"
+    ],
+    "colors": {
+      "color": "#71090f",
+      "edge": "#ff241b",
+      "ink": "#ffffff"
+    }
+  },
+  {
+    "id": "starter-market",
+    "file": "market",
+    "title": "Market math",
+    "description": "Convert pounds and grams and calculate your plate price, including tax.",
+    "tone": "teal",
+    "accent": "#72e2d4",
+    "collections": [
+      {
+        "name": "rates",
+        "fields": {
+          "price": "number",
+          "tax": "number"
+        }
+      },
+      {
+        "name": "quotes",
+        "fields": {
+          "grams": "number",
+          "cents": "number",
+          "at": "number"
+        }
+      }
+    ],
+    "modern": true,
+    "colors": {
+      "color": "#154944",
+      "edge": "#72e2d4",
+      "ink": "#ffffff"
+    }
+  },
+  {
+    "id": "starter-fuel",
+    "file": "fuel",
+    "title": "Daily fuel",
+    "description": "Log meals and workouts with one-tap shortcuts and daily calorie totals.",
+    "tone": "teal",
+    "accent": "#ccf76d",
+    "collections": [
+      {
+        "name": "entries",
+        "fields": {
+          "kind": "string",
+          "label": "string",
+          "kcal": "number",
+          "minutes": "number",
+          "activity": "string",
+          "day": "string",
+          "at": "number"
+        }
+      },
+      {
+        "name": "shortcuts",
+        "fields": {
+          "kind": "string",
+          "label": "string",
+          "kcal": "number",
+          "minutes": "number",
+          "activity": "string",
+          "pinned": "boolean"
+        }
+      },
+      {
+        "name": "settings",
+        "fields": {
+          "kg": "number",
+          "goal": "number"
+        }
+      }
+    ],
+    "modern": true,
+    "colors": {
+      "color": "#334b14",
+      "edge": "#c2ef63",
+      "ink": "#ffffff"
+    }
+  },
+  {
+    "id": "starter-reflex",
+    "file": "reflex",
+    "title": "Quick reflex",
+    "description": "Catch as many targets as you can in five seconds.",
+    "tone": "blue",
+    "accent": "#d3fa4f",
+    "collections": [
+      {
+        "name": "rounds",
+        "fields": {
+          "score": "number",
+          "averageMs": "number",
+          "at": "number"
+        }
+      }
+    ],
+    "modern": true,
+    "colors": {
+      "color": "#263575",
+      "edge": "#93a2ff",
+      "ink": "#ffffff"
+    }
   }
 ]

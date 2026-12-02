@@ -3,7 +3,7 @@ import { MicroAppRegistryService } from './micro-app-registry';
 import { CodeAppCompiler } from './code-app-compiler';
 import { CodeAppArtifact, validateManifest } from '../../models/code-app';
 
-export const STARTER_IDS = ['starter-workout', 'starter-reminders', 'starter-budget', 'starter-focus'];
+export const STARTER_IDS = ['starter-workout', 'starter-reminders', 'starter-budget', 'starter-focus', 'starter-race', 'starter-market', 'starter-fuel', 'starter-reflex'];
 const INSTALLED_KEY = 'inscribe.starter-apps.installed.';
 
 @Injectable({ providedIn: 'root' })

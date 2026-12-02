@@ -28,6 +28,7 @@ function harness(id: string) {
     remove: vi.fn(async (name: string, id: string) => { data.set(name,(data.get(name)||[]).filter(row => row.id !== id)); listeners.forEach(listener => listener()); }),
     onRecordsChanged: (listener: () => void) => { listeners.add(listener); return () => listeners.delete(listener); },
     openApp: vi.fn().mockResolvedValue(undefined),
+    calendar: { f1: vi.fn().mockResolvedValue({ races: [{id:'abu-2026',season:2026,round:23,name:'Abu Dhabi Grand Prix',location:'Abu Dhabi',circuit:'Yas Marina Circuit',timeZone:'Asia/Dubai',raceDate:'2026-12-06',startsAt:Date.parse('2026-12-06T13:00:00Z'),endsAt:Date.parse('2026-12-06T15:00:00Z'),url:'https://www.formula1.com/en/racing/2026/united-arab-emirates'}], fetchedAt:Date.now(),stale:false,source:'https://www.formula1.com/en/racing'}) },
     reminders: { status: vi.fn().mockResolvedValue({ notifications:'unavailable', speech:false }), speak: vi.fn().mockResolvedValue(undefined), stopSpeaking: vi.fn().mockResolvedValue(undefined), enableNotifications: vi.fn().mockResolvedValue({notifications:'denied'}) },
   };
   let App: any, Widget: any;
@@ -57,8 +58,8 @@ async function fill(container: HTMLElement, label: string, value: string) {
 afterEach(async () => { await act(async () => roots.forEach(root => root.unmount())); roots=[]; document.body.replaceChildren(); vi.useRealTimers(); });
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-27T09:00:00')); });
 
-it('ships four valid, editable and integrity-checked app/widget artifacts', () => {
-  expect(artifacts.map((a:any)=>a.appId)).toEqual(['starter-workout','starter-reminders','starter-budget','starter-focus']);
+it('ships eight valid, editable and integrity-checked app/widget artifacts', () => {
+  expect(artifacts.map((a:any)=>a.appId)).toEqual(['starter-workout','starter-reminders','starter-budget','starter-focus','starter-race','starter-market','starter-fuel','starter-reflex']);
   for (const app of artifacts) { validateManifest(app.manifest); expect(createHash('sha256').update(app.javascript).digest('hex')).toBe(app.digest); expect(app.hasWidget).toBe(true); expect(app.source.length).toBeLessThan(32000); }
 });
 it('keeps the original four widget base, edge and text colors exact', () => {
@@ -131,4 +132,60 @@ it('creates one next occurrence for a completed repeating reminder', async () =>
   const widget = await app.mount('widget'); await click(widget,'✓  Mark done');
   expect(app.data.get('reminders')).toHaveLength(2); expect(app.data.get('reminders')?.filter(row=>!row.value.completed)).toHaveLength(1);
   expect(app.data.get('reminders')?.find(row=>!row.value.completed).value.dueAt).toBe(Date.now()+86400000);
+});
+
+it('converts exact pounds to grams, taxes integer cents and shares saved rates with the widget', async () => {
+  const app=harness('starter-market'), full=await app.mount(), widget=await app.mount('widget');
+  await fill(full,'Price per pound ($)','20'); await fill(full,'Sales tax (%)','8.5'); await click(full,'Save rates');
+  await fill(full,'Weight','1'); expect(full.textContent).toContain('453.6 g'); expect(full.textContent).toContain('$21.70');
+  await fill(widget,'Pounds to calculate','0.5'); expect(widget.textContent).toContain('$10.85');
+  await fill(full,'Weight unit','g'); expect(Number((full.querySelector('[aria-label="Weight"]') as HTMLInputElement).value)).toBeCloseTo(453.5924,3);
+  await click(full,'Save plate'); expect(app.data.get('quotes')?.[0].value.cents).toBe(2170);
+  await fill(full,'Price per pound ($)','30'); await click(full,'Save rates'); expect(widget.textContent).toContain('$16.28');
+  await fill(full,'Sales tax (%)','101'); await click(full,'Save rates'); expect(full.textContent).toContain('0 to 100%'); expect(app.data.get('rates')?.[0].value.tax).toBe(8.5);
+});
+it('does not fabricate a tax rate and retains rate inputs when saving fails', async () => {
+  const app=harness('starter-market'), full=await app.mount(), widget=await app.mount('widget');
+  expect(widget.textContent).toContain('Set price & tax');
+  await fill(full,'Price per pound ($)','19.99'); await fill(full,'Sales tax (%)','0'); app.sdk.put.mockRejectedValueOnce(new Error('disk full')); await click(full,'Save rates');
+  expect(full.textContent).toContain('could not be saved'); expect((full.querySelectorAll('input')[1] as HTMLInputElement).value).toBe('19.99');
+  await click(full,'Save rates'); expect(app.data.get('rates')?.[0].value).toEqual({price:19.99,tax:0});
+});
+it('logs food and estimated workouts with real saved widget shortcuts and day isolation', async () => {
+  const app=harness('starter-fuel'), full=await app.mount(), widget=await app.mount('widget');
+  await fill(full,'Meal name','My breakfast'); await fill(full,'Calories (kcal)','420'); await click(full,'Save shortcut'); await click(full,'Log meal');
+  expect(app.data.get('entries')?.[0].value.kcal).toBe(420); expect(widget.textContent).toContain('420');
+  await click(widget,'Log My breakfast'); expect(app.data.get('entries')).toHaveLength(2); expect(widget.textContent).toContain('840');
+  await click(full,'Workout'); await fill(full,'Workout name','Evening run'); await fill(full,'Activity','Running'); await fill(full,'Minutes','30'); await click(full,'Save shortcut'); await click(full,'Log workout');
+  const workout=app.data.get('entries')?.find(row=>row.value.kind==='workout'); expect(workout.value.kcal).toBe(294); expect(widget.textContent).toContain('294 kcal burned');
+  await click(widget,'Log Evening run'); expect(widget.textContent).toContain('588 kcal burned');
+  await fill(full,'Log date','2026-11-26'); expect(full.textContent).toContain('Nothing logged'); expect(widget.textContent).toContain('840');
+  await click(full,'Log My breakfast'); expect(app.data.get('entries')?.at(-1).value.day).toBe('2026-11-26');expect(widget.textContent).toContain('840');
+  await click(full,'Unpin My breakfast'); expect(widget.textContent).not.toContain('+ My breakfast');
+});
+it('runs the ready countdown, ends at five seconds, saves once and reopens with the same best score', async () => {
+  const app=harness('starter-reflex'),full=await app.mount(),widget=await app.mount('widget');
+  await click(full,'Start round');expect(full.textContent).toContain('Ready?');expect(full.querySelector('[aria-label="Hit target"]')).toBeNull();
+  await act(async()=>{vi.advanceTimersByTime(3000);});
+  await click(full,'Hit target'); await act(async()=>{vi.advanceTimersByTime(100);}); await click(full,'Hit target');
+  expect(app.data.get('rounds')).toBeUndefined();
+  await act(async()=>{vi.advanceTimersByTime(4900);});expect(full.textContent).toContain('Time’s up');expect(app.data.get('rounds')).toHaveLength(1);expect(app.data.get('rounds')?.[0].value.score).toBe(2);expect(widget.textContent).toContain('2');
+  await act(async()=>{vi.advanceTimersByTime(5000);});expect(app.data.get('rounds')).toHaveLength(1);
+  const reopened=await app.mount();expect(reopened.textContent).toContain('2 hits');
+  await click(widget,'Open reaction game');expect(app.sdk.openApp).toHaveBeenCalledOnce();
+});
+it('cancels reaction rounds when hidden without persisting an unfair score', async () => {
+  const app=harness('starter-reflex'),full=await app.mount();await click(full,'Start round');await act(async()=>{vi.advanceTimersByTime(3000);});await click(full,'Hit target');
+  await act(async()=>{Object.defineProperty(document,'hidden',{configurable:true,value:true});document.dispatchEvent(new Event('visibilitychange'));});
+  await act(async()=>{vi.advanceTimersByTime(6000);});expect(app.data.get('rounds')).toBeUndefined();expect(full.textContent).toContain('Round cancelled');
+  Object.defineProperty(document,'hidden',{configurable:true,value:false});
+});
+it('shows official race times in local, track and UTC zones without inventing TBC start times', async () => {
+  const app=harness('starter-race'), full=await app.mount(), widget=await app.mount('widget');expect(full.textContent).toContain('Abu Dhabi');expect(widget.textContent).toContain('Abu Dhabi');
+  await fill(full,'Time zone','utc');expect(full.textContent).toContain('UTC');
+  const pending=harness('starter-race'); const value=await pending.sdk.calendar.f1();value.races[0].startsAt=null;value.races[0].endsAt=null;pending.sdk.calendar.f1.mockResolvedValue(value);
+  const tbc=await pending.mount();expect(tbc.textContent).toContain('Start time to be confirmed');expect(tbc.querySelector('[aria-label="Countdown to race"]')).toBeNull();
+});
+it('retains a failed reaction score and retries it under the same record id',async()=>{
+  const app=harness('starter-reflex'),full=await app.mount();await click(full,'Start round');await act(async()=>{vi.advanceTimersByTime(3000);});await click(full,'Hit target');app.sdk.put.mockRejectedValueOnce(new Error('offline'));await act(async()=>{vi.advanceTimersByTime(5000);});expect(full.textContent).toContain('Retry saving score');expect(app.data.get('rounds')).toBeUndefined();await click(full,'Retry saving score');expect(app.data.get('rounds')).toHaveLength(1);expect(app.data.get('rounds')?.[0].value.score).toBe(1);
 });
