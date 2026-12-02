@@ -13,7 +13,7 @@ import { CodeAppCompiler } from './code-app-compiler';
 import { CodeAppBridge } from './code-app-bridge';
 import { CodeAppStore } from './code-app-store';
 import { codeAppDocument } from './code-app-frame';
-import { WIDGET_CONTRACT, WidgetLayoutError, validateWidgetSummary, isWidgetOnlyRequest, isWidgetStyleRequest, validateWidgetCss, widgetStyles, widgetAppearance, widgetContentInset } from './widget-contract';
+import { WIDGET_CONTRACT, WidgetLayoutError, validateWidgetSummary, isWidgetOnlyRequest, isWidgetStyleRequest, validateWidgetCss, widgetStyles, widgetAppearance, widgetContentInset, widgetContentBottom } from './widget-contract';
 import { widgetSafeAreaFor } from '../../design/widget-geometry';
 import { parsePatchJson } from './patch-json';
 import { AppSurface, VisualFrame, VisualReference, visualReport, parseVisualReview, existingWidgetCss, replaceWidgetCss, changedCssDeclarations } from './visual-feedback';
@@ -1006,7 +1006,7 @@ export class AppBuilderService {
     frame.setAttribute('aria-hidden', 'true');
     frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:375px;height:667px;border:0;visibility:hidden';
     if (view === 'widget') {
-      const area = widgetSafeAreaFor(widgetContentInset(artifact.css));
+      const area = widgetSafeAreaFor(widgetContentInset(artifact.css), widgetContentBottom(artifact.css));
       frame.style.width = area.width + 'px'; frame.style.height = area.height + 'px';
     }
     const testId = `test-${crypto.randomUUID()}`;

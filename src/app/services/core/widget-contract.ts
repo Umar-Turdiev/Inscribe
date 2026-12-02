@@ -77,6 +77,22 @@ export function widgetContentInset(css: string): 8 | 16 {
   return inset;
 }
 
+/** A bounded footer opt-in leaves the host's 44px app-name target plus a 6px gap. */
+export function widgetContentBottom(css: string): 50 | 62 {
+  let bottom: 50 | 62 = 62;
+  const sheet = new CSSStyleSheet();
+  try { sheet.insertRule(`@media all { ${widgetStyles(css)} }`,0); } catch { return bottom; }
+  const visit = (rules: CSSRuleList): void => {
+    for (const rule of Array.from(rules)) {
+      if (rule.type === 1 && (rule as CSSStyleRule).selectorText.trim() === '.home-widget') {
+        const value = (rule as CSSStyleRule).style.getPropertyValue('--widget-content-bottom').trim();
+        if (value === '50px' || value === '62px') bottom = value === '50px' ? 50 : 62;
+      } else if ('cssRules' in rule && rule.type !== 7) visit((rule as CSSGroupingRule).cssRules);
+    }
+  };
+  visit(sheet.cssRules); return bottom;
+}
+
 export function validateWidgetCss(css: string): void {
   if (!css.trim()) return;
   if (css.length > 4_000 || /@import\b|url\s*\(/i.test(css)) throw new Error('Keep widget CSS under 4,000 characters without external assets.');
@@ -118,6 +134,7 @@ export const WIDGET_CONTRACT = `Home widgets:
 Define an additional top-level function Widget() in the same TSX file. The host mounts it separately from App().
 The home host supplies two faux-glass modes behind native .home-widget buttons and text fields: normal 6% white tint on dark cards, or a darkened tint on light cards, both with 12px blur and matching edge highlights. Darkened faux glass always uses white text, placeholders and icons. The host adapts to --widget-background. Keep native button and input backgrounds transparent; retain real accessible labels and handlers, and do not add another solid pill, nested glass canvas or decorative ring. Preserve 44px touch targets, compact visual pills and circular icon actions. Only add data-glass-ignore when the user explicitly requests a different material.
 The host renders the app name as a small, centered, tappable label at the BOTTOM of the card, opening the app. There is no top header or open arrow: put the meaningful content first, do not reserve title space above it. Every outer widget has a universal 60px Lisse squircle profile (smoothing 0.65). This shape belongs to the host: keep Widget itself transparent, do not add a nested rounded background, and keep text and controls inside the padded safe area. The standard safe area is ${WIDGET_SAFE_AREA.width}px wide by ${WIDGET_SAFE_AREA.height}px high, with 16px side insets that protect text from the curved edges. Only a widget that needs a wider control row may explicitly opt in with --widget-content-inset:8px on the exact .home-widget rule; its minimum area becomes 140px wide by 168px high. Keep text-heavy widgets at the standard inset. In a wide widget, inset top-aligned text by another 8px while allowing the action row to use the full width. Larger cards provide more space. Design responsively for that minimum. Do not set a fixed page width/height, use viewport positioning, or make the widget scroll. Every requested quick action must remain present. For three 44px targets in one row, opt this widget into the 8px inset; the resulting 140px width fits two 4px gaps (132+8=140px). Do not change the insets of other widgets. For a requested single row use three equal grid columns, gap:4px, min-width:0 on the row, and compact button padding. Do not force two rows when the user asked for one. A 108–112px ring with its percentage inside, an 8px gap and a 44px action row fits the 168px height. A quick-glance widget should show the primary visual and requested actions; omit remaining amounts, extra totals and explanatory copy when the user does not need them. Avoid default button padding that makes target widths overflow. Keep summaries compact and controls at least 44px wide and tall. Do not duplicate the app title or add nested cards, decorative borders, fake data or record counts as the main summary.
+For a bottom action stack that needs more breathing room, opt only this widget into --widget-content-bottom:50px on the exact .home-widget rule. Its standard minimum content area becomes 124px by 180px, preserving the host’s 44px app-name button and a 6px gap. The default bottom reserve is 62px. Never push controls outside the measured safe area.
 Compose the main metric deliberately. If the widget's job is one number, amount, percentage or timer, center it horizontally and vertically in the available space above its action, with a quieter nearby label; alternatively use one deliberate side anchor when a real chart or secondary content balances it. Do not default every widget to a top-left text stack or leave a lone metric stranded in a corner. Use flexible metric and footer regions so actions remain inside the safe area. Input text and placeholders need at least 4.5:1 contrast against the actual composited field background, especially on bright cards. Use a dark field with white text on light or vivid backgrounds instead of pale text on a translucent light wash.
 Widget has the same React, UI, and SDK globals and exactly the same saved records as App. sdk.view is 'widget' or 'app'; sdk.openApp() opens only this app. No network, browser storage, parent access or additional permissions.
 Load the actual app collections with sdk.list. Show a useful current metric, progress or next action; calculate periods and defaults exactly as the app does. Subscribe with React.useEffect(() => sdk.onRecordsChanged(reload), []) to refresh after changes. Handle loading, empty states and storage failures. Clean up subscriptions. Share pure helpers when useful, but never mount App inside Widget.

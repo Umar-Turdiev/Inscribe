@@ -161,10 +161,10 @@ it('logs food and estimated workouts with real saved widget shortcuts and day is
   expect(app.data.get('entries')?.[0].value.kcal).toBe(420); expect(widget.textContent).toContain('420');
   await click(widget,'Log My breakfast'); expect(app.data.get('entries')).toHaveLength(2); expect(widget.textContent).toContain('840');
   await click(full,'Workout'); await fill(full,'Workout name','Evening run'); await fill(full,'Activity','Running'); await fill(full,'Minutes','30'); await click(full,'Save shortcut'); await click(full,'Log workout');
-  const workout=app.data.get('entries')?.find(row=>row.value.kind==='workout'); expect(workout.value.kcal).toBe(294); expect(widget.textContent).toContain('294 kcal burned');
-  await click(widget,'Log Evening run'); expect(widget.textContent).toContain('588 kcal burned');
-  await fill(full,'Log date','2026-11-26'); expect(full.textContent).toContain('Nothing logged'); expect(widget.textContent).toContain('840');
-  await click(full,'Log My breakfast'); expect(app.data.get('entries')?.at(-1).value.day).toBe('2026-11-26');expect(widget.textContent).toContain('840');
+  const workout=app.data.get('entries')?.find(row=>row.value.kind==='workout'); expect(workout.value.kcal).toBe(294); expect(widget.querySelector('.fuel-widget-total')?.textContent).toBe('546 kcal');
+  await click(widget,'Log Evening run'); expect(widget.querySelector('.fuel-widget-total')?.textContent).toBe('252 kcal');
+  await fill(full,'Log date','2026-11-26'); expect(full.textContent).toContain('Nothing logged'); expect(widget.querySelector('.fuel-widget-total')?.textContent).toBe('252 kcal');
+  await click(full,'Log My breakfast'); expect(app.data.get('entries')?.at(-1).value.day).toBe('2026-11-26');expect(widget.querySelector('.fuel-widget-total')?.textContent).toBe('252 kcal');
   await click(full,'Unpin My breakfast'); expect(widget.textContent).not.toContain('+ My breakfast');
 });
 it('runs the ready countdown, ends at ten seconds, saves once and reopens with the same best score', async () => {
@@ -217,4 +217,8 @@ it('keeps six non-overlapping targets available and counts a target only once',a
 it('keeps legacy five-second records separate from the new ten-second best and widget',async()=>{
   const app=harness('starter-reflex');await app.sdk.put('rounds',{score:99,averageMs:100,at:Date.now()},'round-old-five-seconds');const full=await app.mount(),widget=await app.mount('widget');expect(full.querySelectorAll('.reflex-stats strong')[2].textContent).toBe('0');expect(widget.textContent).toContain('hits / 10 seconds');expect(widget.querySelector('.reflex-widget-score')?.textContent).toBe('0');expect(full.textContent).toContain('Earlier 5-second scores');
   await click(full,'Start 10-second round');await act(async()=>{vi.advanceTimersByTime(3000);});await click(full,'Hit target');await act(async()=>{vi.advanceTimersByTime(10000);});expect(app.data.get('rounds')).toHaveLength(2);expect(widget.querySelector('.reflex-widget-score')?.textContent).toBe('1');expect(app.data.get('rounds')?.some(row=>row.id==='round-old-five-seconds')).toBe(true);
+});
+
+it('shows only today’s net calories in the fuel widget and keeps negative totals accurate',async()=>{
+  const app=harness('starter-fuel');await app.sdk.put('entries',{kind:'meal',label:'Breakfast',kcal:310,minutes:0,activity:'',day:'2026-11-27',at:Date.now()});await app.sdk.put('entries',{kind:'workout',label:'Swim',kcal:236,minutes:30,activity:'Swimming',day:'2026-11-27',at:Date.now()});await app.sdk.put('entries',{kind:'meal',label:'Yesterday',kcal:1000,minutes:0,activity:'',day:'2026-11-26',at:Date.now()});const widget=await app.mount('widget');expect(widget.querySelector('[aria-label="Net calories today"]')?.textContent).toBe('74 kcal');expect(widget.textContent).not.toContain('Eaten today');expect(widget.textContent).not.toContain('burned');await act(async()=>{await app.sdk.put('entries',{kind:'workout',label:'Walk',kcal:100,minutes:30,activity:'Walking',day:'2026-11-27',at:Date.now()});});expect(widget.querySelector('.fuel-widget-total')?.textContent).toBe('-26 kcal');
 });

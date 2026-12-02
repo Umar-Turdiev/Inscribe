@@ -9,7 +9,7 @@ import { CodeAppStore } from '../../services/core/code-app-store';
 import { AppBuilderService } from '../../services/core/app-builder';
 import { CodeAppArtifact } from '../../models/code-app';
 import { CodeWidget } from './code-widget';
-import { widgetAppearance, widgetContentInset } from '../../services/core/widget-contract';
+import { widgetAppearance, widgetContentInset, widgetContentBottom } from '../../services/core/widget-contract';
 import { StarterAppsService } from '../../services/core/starter-apps';
 import { SquircleDirective } from '../../design/squircle.directive';
 import { WIDGET_RADIUS } from '../../design/materials';
@@ -32,6 +32,7 @@ interface WidgetCard {
   bars: number[];
   artifact?: CodeAppArtifact;
   contentInset?: 8 | 16;
+  contentBottom?: 50 | 62;
   appearance?: { background: string; foreground: string; edge?: string };
 }
 
@@ -195,6 +196,7 @@ export class Home {
         variant: 'number', progress: null, bars: [],
         artifact: this.artifacts()[app.id],
         contentInset: this.artifacts()[app.id]?.hasWidget ? widgetContentInset(this.artifacts()[app.id].css) : undefined,
+        contentBottom: this.artifacts()[app.id]?.hasWidget ? widgetContentBottom(this.artifacts()[app.id].css) : undefined,
         appearance: this.artifacts()[app.id]?.hasWidget ? widgetAppearance(this.artifacts()[app.id].css) : undefined,
       };
     }

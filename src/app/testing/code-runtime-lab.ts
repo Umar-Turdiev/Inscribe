@@ -10,7 +10,7 @@ import { CodeAppStore } from '../services/core/code-app-store';
 import { CodeAppBridge } from '../services/core/code-app-bridge';
 import { codeAppDocument } from '../services/core/code-app-frame';
 import { WIDGET_SAFE_AREA, widgetSafeAreaFor } from '../design/widget-geometry';
-import { widgetContentInset } from '../services/core/widget-contract';
+import { widgetContentInset, widgetContentBottom } from '../services/core/widget-contract';
 
 @Component({
   standalone: true,
@@ -106,7 +106,7 @@ export class CodeRuntimeLab {
       if (this.testId && !keep) { await this.store.deleteApp(this.testId); this.testId = null; }
       const artifact = await this.registry.getCodeArtifact(this.appId().trim());
       if (!artifact?.hasWidget) throw new Error('This saved app has no widget component.');
-      this.widgetSafeArea.set(widgetSafeAreaFor(widgetContentInset(artifact.css)));
+      this.widgetSafeArea.set(widgetSafeAreaFor(widgetContentInset(artifact.css), widgetContentBottom(artifact.css)));
       this.savedSource.set(artifact.source);
       const id = keep ? this.testId! : `widget-test-${crypto.randomUUID()}`;
       this.testId = id; this.testAppId = artifact.appId; this.testView.set(view);

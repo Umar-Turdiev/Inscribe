@@ -1,4 +1,4 @@
-import { validateWidgetSummary, validateWidgetCss, isWidgetOnlyRequest, isWidgetStyleRequest, widgetStyles, widgetAppearance, widgetContentInset, WIDGET_CONTRACT } from './widget-contract';
+import { validateWidgetSummary, validateWidgetCss, isWidgetOnlyRequest, isWidgetStyleRequest, widgetStyles, widgetAppearance, widgetContentInset, widgetContentBottom, WIDGET_CONTRACT } from './widget-contract';
 import { WIDGET_GEOMETRY, WIDGET_SAFE_AREA, widgetSafeAreaFor } from '../../design/widget-geometry';
 
 describe('widget safe area checks', () => {
@@ -81,4 +81,13 @@ describe('widget safe area checks', () => {
     expect(widgetAppearance('.home-widget{--widget-background:url(https://example.com/image)}').background).toBe('#1c1e20');
     expect(widgetStyles('.app{color:white}.home-widget{color:black}')).toBe(widgetStyles('.app{color:red}.extra-app-rule{display:flex}.home-widget{color:black}'));
   });
+});
+
+it('bounds the lower action area consistently without changing default widget geometry',()=>{
+  expect(widgetContentBottom('.home-widget{color:white}')).toBe(62);
+  expect(widgetContentBottom('.home-widget{--widget-content-bottom:50px}')).toBe(50);
+  expect(widgetContentBottom('.home-widget{--widget-content-bottom:50px}.home-widget{--widget-content-bottom:62px}')).toBe(62);
+  expect(widgetSafeAreaFor(16,50)).toEqual({width:124,height:180});
+  expect(widgetSafeAreaFor()).toEqual({width:124,height:168});
+  for(const css of ['.app{--widget-content-bottom:50px}', '.home-widget .actions{--widget-content-bottom:50px}', '.home-widget{--widget-content-bottom:0px}', '.home-widget{--widget-content-bottom:44px}']) expect(widgetContentBottom(css)).toBe(62);
 });
