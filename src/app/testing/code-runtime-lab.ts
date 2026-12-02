@@ -1,3 +1,4 @@
+import { CodeAppArtifact } from '../models/code-app';
 import { Component, DestroyRef, ElementRef, ViewChild, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { CodeAppCompiler } from '../services/core/code-app-compiler';
@@ -26,6 +27,14 @@ import { widgetContentInset } from '../services/core/widget-contract';
     <button type="button" (click)="testWidget('widget', true)" [disabled]="!snapshot()">Show isolated widget</button>
     <button type="button" (click)="testWidget('app', true)" [disabled]="!snapshot()">Show isolated app</button>
     <button type="button" (click)="useWideControls()" [disabled]="!appId().trim()">Use wide widget controls</button>
+    <button type="button" (click)="loadEditable()" [disabled]="!appId().trim()">Load editable app</button>
+    @if (draftManifest()) {
+      <details><summary>App manifest</summary><pre style="white-space:pre-wrap">{{ draftManifest() }}</pre></details>
+      <label>App description<input aria-label="App description" [value]="draftDescription()" (input)="draftDescription.set($any($event.target).value)" /></label>
+      <label>App source<textarea aria-label="App source" style="display:block;width:100%;min-height:160px" [value]="draftSource()" (input)="draftSource.set($any($event.target).value)"></textarea></label>
+      <label>App styles<textarea aria-label="App styles" style="display:block;width:100%;min-height:120px" [value]="draftCss()" (input)="draftCss.set($any($event.target).value)"></textarea></label>
+      <button type="button" (click)="saveEditable()">Install checked update</button>
+    }
     <p role="status">{{ status() }}</p>
     @if (inspectionImage()) { <img [src]="inspectionImage()" alt="Captured rendered view" style="display:block;max-width:100%;height:auto" /> }
     <div #widgetMount [style.width.px]="testView() === 'widget' ? widgetSafeArea().width : 375" [style.height.px]="testView() === 'widget' ? widgetSafeArea().height : 760" style="background:#315b61;border-radius:20px;overflow:hidden"></div>
@@ -52,9 +61,41 @@ export class CodeRuntimeLab {
   readonly snapshot = signal('');
   readonly savedSource = signal('');
   readonly inspectionImage = signal('');
+  readonly draftSource = signal('');
+  readonly draftDescription = signal('');
+  readonly draftCss = signal('');
+  readonly draftManifest = signal('');
+  private draftArtifact: CodeAppArtifact | null = null;
 
   constructor() {
     this.destroy.onDestroy(() => { this.closeTest?.(); if (this.testId) void this.store.deleteApp(this.testId); });
+  }
+
+  async loadEditable(): Promise<void> {
+    const artifact = await this.registry.getCodeArtifact(this.appId().trim());
+    if (!artifact) { this.status.set('Saved code app not found.'); return; }
+    this.draftArtifact = artifact;
+    this.draftDescription.set(artifact.manifest.description); this.draftSource.set(artifact.source); this.draftCss.set(artifact.css);
+    this.draftManifest.set(JSON.stringify(artifact.manifest, null, 2));
+    this.status.set('Editable copy loaded. Nothing has been saved.');
+  }
+
+  async saveEditable(): Promise<void> {
+    const previous = this.draftArtifact;
+    if (!previous || previous.appId !== this.appId().trim()) { this.status.set('Load the selected app first.'); return; }
+    const source = this.draftSource(), css = this.draftCss();
+    this.status.set('Checking the local update. No model calls.');
+    try {
+      if (css.length > 32000) throw new Error('App styles are too large.');
+      const compiled = await this.compiler.compile(source);
+      const candidate = {...previous, ...compiled, manifest: {...previous.manifest, description: this.draftDescription().slice(0,500)}, source, css, versionId: crypto.randomUUID(), createdAt: Date.now()};
+      await this.builder.inspectCandidate(candidate, false, 'app');
+      if (compiled.hasWidget) await this.builder.inspectCandidate(candidate, false, 'widget');
+      if (this.registry.getApp(previous.appId)?.activeVersionId !== previous.versionId) throw new Error('The app changed while this draft was open. Reload it before saving.');
+      await this.registry.installCodeVersion(previous.appId, candidate);
+      this.draftArtifact = candidate;
+      this.status.set('Checked update saved. Records and previous versions were kept.');
+    } catch (error) { this.status.set(error instanceof Error ? error.message : 'The update could not be saved.'); }
   }
 
   async testWidget(view: 'app' | 'widget' = 'widget', reuse = false): Promise<void> {

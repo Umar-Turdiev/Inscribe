@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "sdkVersion": 1,
+  "toolchain": "react-tsx-v1",
+  "title": "Daily Check-in",
+  "description": "A daily mood check-in, personal notes and recent history.",
+  "collections": [
+    {
+      "name": "checkins",
+      "fields": {
+        "date": "string",
+        "rating": "number",
+        "note": "string"
+      }
+    }
+  ],
+  "widget": {
+    "caption": "Daily Mood",
+    "tone": "neutral",
+    "surface": "solid"
+  },
+  "actions": [
+    {
+      "id": "open",
+      "label": "Open app",
+      "presentation": "open-app"
+    }
+  ]
+}

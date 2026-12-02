@@ -6,9 +6,13 @@ import { act } from 'react';
 import { validateManifest, validateRecord } from '../src/app/models/code-app';
 import ts from 'typescript';
 import { resolve } from 'node:path';
+import { widgetAppearance } from '../src/app/services/core/widget-contract';
 import { PALETTES } from '../src/app/design/palette';
 
-const artifacts = JSON.parse(readFileSync('public/micro-app-toolchain/starter-apps.json', 'utf8'));
+const bundledArtifacts = JSON.parse(readFileSync('public/micro-app-toolchain/starter-apps.json', 'utf8'));
+const moodSource = readFileSync('src/app/starter-apps/common.tsx','utf8') + '\n' + readFileSync('src/app/app-refreshes/daily-mood.tsx','utf8');
+const moodJavascript = ts.transpileModule(moodSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None,jsx:ts.JsxEmit.React}}).outputText + '\nInscribe.mount(App, Widget);';
+const artifacts = [...bundledArtifacts, {appId:'refresh-daily-mood',source:moodSource,javascript:moodJavascript,css:readFileSync('src/app/app-refreshes/daily-mood.css','utf8'),manifest:JSON.parse(readFileSync('src/app/app-refreshes/daily-mood.manifest.json','utf8')),digest:createHash('sha256').update(moodJavascript).digest('hex'),hasWidget:true}];
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let roots: Array<ReturnType<typeof createRoot>> = [];
 let sequence = 0;
@@ -47,7 +51,7 @@ async function click(container: HTMLElement, text: string) {
   await act(async () => { button.click(); });
 }
 async function fill(container: HTMLElement, label: string, value: string) {
-  const input = [...container.querySelectorAll('input,textarea,select')].find(input => input.getAttribute('aria-label') === label || input.closest('label')?.textContent?.startsWith(label)) as HTMLInputElement;
+  const input = [...container.querySelectorAll('input,textarea,select')].find(input => input.getAttribute('aria-label') === label || Array.from((input as HTMLInputElement).labels || []).some(node => node.textContent?.startsWith(label))) as HTMLInputElement;
   if (!input) throw new Error('No field ' + label);
   await act(async () => {
     const proto = input instanceof HTMLSelectElement ? HTMLSelectElement.prototype : input instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
@@ -59,7 +63,7 @@ afterEach(async () => { await act(async () => roots.forEach(root => root.unmount
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-27T09:00:00')); });
 
 it('ships eight valid, editable and integrity-checked app/widget artifacts', () => {
-  expect(artifacts.map((a:any)=>a.appId)).toEqual(['starter-workout','starter-reminders','starter-budget','starter-focus','starter-race','starter-market','starter-fuel','starter-reflex']);
+  expect(bundledArtifacts.map((a:any)=>a.appId)).toEqual(['starter-workout','starter-reminders','starter-budget','starter-focus','starter-race','starter-market','starter-fuel','starter-reflex']);
   for (const app of artifacts) { validateManifest(app.manifest); expect(createHash('sha256').update(app.javascript).digest('hex')).toBe(app.digest); expect(app.hasWidget).toBe(true); expect(app.source.length).toBeLessThan(32000); }
 });
 it('keeps the original four widget base, edge and text colors exact', () => {
@@ -189,3 +193,16 @@ it('shows official race times in local, track and UTC zones without inventing TB
 it('retains a failed reaction score and retries it under the same record id',async()=>{
   const app=harness('starter-reflex'),full=await app.mount();await click(full,'Start round');await act(async()=>{vi.advanceTimersByTime(3000);});await click(full,'Hit target');app.sdk.put.mockRejectedValueOnce(new Error('offline'));await act(async()=>{vi.advanceTimersByTime(5000);});expect(full.textContent).toContain('Retry saving score');expect(app.data.get('rounds')).toBeUndefined();await click(full,'Retry saving score');expect(app.data.get('rounds')).toHaveLength(1);expect(app.data.get('rounds')?.[0].value.score).toBe(1);
 });
+
+it('logs a mood and note, updates the widget and preserves the same daily record on edits',async()=>{
+  const app=harness('refresh-daily-mood'),full=await app.mount(),widget=await app.mount('widget');expect(widget.textContent).toContain('How’s today?');
+  await click(full,'Great');await fill(full,'Add a note','A good walk after work.');await click(full,'Save check-in');
+  expect(app.data.get('checkins')).toHaveLength(1);const original=app.data.get('checkins')![0];expect(original.value).toEqual({date:'2026-11-27',rating:5,note:'A good walk after work.'});expect(widget.textContent).toContain('Great');
+  await click(full,'Good');await click(full,'Update check-in');expect(app.data.get('checkins')).toHaveLength(1);expect(app.data.get('checkins')![0].id).toBe(original.id);expect(widget.textContent).toContain('Good');
+  const reopened=await app.mount();expect((reopened.querySelector('textarea') as HTMLTextAreaElement).value).toBe('A good walk after work.');
+});
+it('edits a historical mood under its original date and keeps a failed note for retry',async()=>{
+  const app=harness('refresh-daily-mood');await app.sdk.put('checkins',{date:'2026-11-25',rating:2,note:'A long day'},'original-id');const full=await app.mount();await click(full,'Edit check-in 2026-11-25');await click(full,'Okay');await fill(full,'Add a note','Feeling better now');app.sdk.put.mockRejectedValueOnce(new Error('offline'));await click(full,'Update check-in');expect((full.querySelector('textarea') as HTMLTextAreaElement).value).toBe('Feeling better now');expect(app.data.get('checkins')![0].value.rating).toBe(2);await click(full,'Update check-in');expect(app.data.get('checkins')![0]).toMatchObject({id:'original-id',value:{date:'2026-11-25',rating:3,note:'Feeling better now'}});await click(full,'Delete this check-in');expect(app.data.get('checkins')).toHaveLength(0);
+});
+
+it('exposes the mood palette to the host-painted widget shell',()=>{expect(widgetAppearance(readFileSync('src/app/app-refreshes/daily-mood.css','utf8'))).toEqual({background:'#692641',foreground:'#fff',edge:'#f394b8'});});

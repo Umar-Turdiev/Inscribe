@@ -48,3 +48,13 @@ These are handwritten bundled artifacts, with no builder-model calls used to cre
 - **Quick reflex**: real 3-2-1 ready countdown, five-second round, moving 52px targets, hits and average reaction timing, durable personal scores/top five, and a widget that shows the best score and opens the game. An absolute deadline stops late hits; target positions change every hit or 650ms. Hidden/unmounted rounds cancel rather than saving a misleading result. Failed score writes offer an idempotent retry.
 
 The four apps share translucent tinted blur controls with white text and edge highlights; each has its own deliberate layout and palette. Widget cards remain regular luminous-edge cards, not glass. Home title positioning, default 16px widget safe padding and 60px outer squircles remain owned by the host. Price and workout defaults are configuration, not user history. SDK record limits and device-local storage remain the same as other micro apps.
+
+### App-wide order
+
+The default leading order is F1 countdown, Market math, Daily fuel, Quick reflex. A versioned one-time migration applies it to existing installs too, preserving the relative order of all remaining apps and retaining intentional deletions. Later manual rearrangements are respected. The registry observes same-origin `storage` updates so already-open tabs receive app index/order changes. This is browser-local synchronization, not account/cloud synchronization across devices or unrelated browser profiles; each running deployment applies the same default on startup.
+
+### Daily Mood refresh
+
+The handwritten replacement for the existing Daily Check-in app is kept in `src/app/app-refreshes/daily-mood.tsx` and `daily-mood.css`, with its unchanged record schema in `daily-mood.manifest.json`. It uses a berry/rose widget palette, expressive face controls, an optional note, a real seven-day history and editable previous check-ins. Existing `checkins` records (`date`, `rating`, `note`) are retained. No new app is installed or fake history generated. Its source is combined with `starter-apps/common.tsx` for the shared SDK data hook.
+
+The development runtime lab can load a local source/style draft, type-check it, run app/widget startup and safe-area checks against isolated records, and install it through the normal version registry. It rejects saving if the active version changed while the draft was open. The manifest's collections and permissions remain locked; only the app description can be updated alongside code and styles. This workflow makes no model requests and retains rollback versions.
