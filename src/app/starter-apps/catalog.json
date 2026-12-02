@@ -219,9 +219,9 @@
     "id": "starter-reflex",
     "file": "reflex",
     "title": "Quick reflex",
-    "description": "Catch as many targets as you can in five seconds.",
+    "description": "Catch as many targets as you can in ten seconds.",
     "tone": "blue",
-    "accent": "#d3fa4f",
+    "accent": "#c9b6ff",
     "collections": [
       {
         "name": "rounds",
@@ -234,8 +234,8 @@
     ],
     "modern": true,
     "colors": {
-      "color": "#263575",
-      "edge": "#93a2ff",
+      "color": "#493080",
+      "edge": "#b799ff",
       "ink": "#ffffff"
     }
   }
