@@ -173,7 +173,7 @@ it('runs the ready countdown, ends at ten seconds, saves once and reopens with t
   await act(async()=>{vi.advanceTimersByTime(3000);});
   await click(full,'Hit target'); await act(async()=>{vi.advanceTimersByTime(100);}); await click(full,'Hit target');
   expect(app.data.get('rounds')).toBeUndefined();
-  await act(async()=>{vi.advanceTimersByTime(4900);});expect(app.data.get('rounds')).toBeUndefined();expect(full.querySelectorAll('.reflex-target')).toHaveLength(6);await act(async()=>{vi.advanceTimersByTime(5000);});expect(full.textContent).toContain('Time’s up');expect(app.data.get('rounds')).toHaveLength(1);expect(app.data.get('rounds')?.[0].value.score).toBe(2);expect(widget.textContent).toContain('2');
+  await act(async()=>{vi.advanceTimersByTime(4900);});expect(app.data.get('rounds')).toBeUndefined();expect(full.querySelectorAll('.reflex-target')).toHaveLength(3);await act(async()=>{vi.advanceTimersByTime(5000);});expect(full.textContent).toContain('Time’s up');expect(app.data.get('rounds')).toHaveLength(1);expect(app.data.get('rounds')?.[0].value.score).toBe(2);expect(widget.textContent).toContain('2');
   await act(async()=>{vi.advanceTimersByTime(5000);});expect(app.data.get('rounds')).toHaveLength(1);
   const reopened=await app.mount();expect(reopened.textContent).toContain('2 hits');
   await click(widget,'Open reaction game');expect(app.sdk.openApp).toHaveBeenCalledOnce();
@@ -207,11 +207,11 @@ it('edits a historical mood under its original date and keeps a failed note for 
 
 it('exposes the mood palette to the host-painted widget shell',()=>{expect(widgetAppearance(readFileSync('src/app/app-refreshes/daily-mood.css','utf8'))).toEqual({background:'#692641',foreground:'#fff',edge:'#f394b8'});});
 
-it('keeps six non-overlapping targets available and counts a target only once',async()=>{
+it('keeps three non-overlapping targets available and counts a target only once',async()=>{
   const app=harness('starter-reflex'),full=await app.mount();await click(full,'Start 10-second round');await act(async()=>{vi.advanceTimersByTime(3000);});
-  const buttons=Array.from(full.querySelectorAll<HTMLButtonElement>('.reflex-target'));expect(buttons).toHaveLength(6);expect(new Set(buttons.map(button=>button.style.left+','+button.style.top)).size).toBe(6);
-  await act(async()=>{buttons[0].click();buttons[0].click();});expect(full.querySelector('.reflex-stats strong')?.textContent).toBe('1');expect(full.querySelectorAll('.reflex-target')).toHaveLength(6);
-  const ids=Array.from(full.querySelectorAll('.reflex-target')).map(button=>button.id);await act(async()=>{vi.advanceTimersByTime(2050);});const replacements=Array.from(full.querySelectorAll('.reflex-target'));expect(replacements).toHaveLength(6);expect(replacements.every(button=>!ids.includes(button.id))).toBe(true);expect(new Set(replacements.map(button=>(button as HTMLElement).style.left+','+(button as HTMLElement).style.top)).size).toBe(6);
+  const buttons=Array.from(full.querySelectorAll<HTMLButtonElement>('.reflex-target'));expect(buttons).toHaveLength(3);expect(new Set(buttons.map(button=>button.style.left+','+button.style.top)).size).toBe(3);
+  await act(async()=>{buttons[0].click();buttons[0].click();});expect(full.querySelector('.reflex-stats strong')?.textContent).toBe('1');expect(full.querySelectorAll('.reflex-target')).toHaveLength(3);
+  const ids=Array.from(full.querySelectorAll('.reflex-target')).map(button=>button.id);await act(async()=>{vi.advanceTimersByTime(2050);});const replacements=Array.from(full.querySelectorAll('.reflex-target'));expect(replacements).toHaveLength(3);expect(replacements.every(button=>!ids.includes(button.id))).toBe(true);expect(new Set(replacements.map(button=>(button as HTMLElement).style.left+','+(button as HTMLElement).style.top)).size).toBe(3);
   await act(async()=>{vi.advanceTimersByTime(7950);});expect(app.data.get('rounds')?.[0].value.score).toBe(1);expect(full.querySelectorAll('.reflex-target')).toHaveLength(0);
 });
 it('keeps legacy five-second records separate from the new ten-second best and widget',async()=>{
@@ -221,4 +221,14 @@ it('keeps legacy five-second records separate from the new ten-second best and w
 
 it('shows only today’s net calories in the fuel widget and keeps negative totals accurate',async()=>{
   const app=harness('starter-fuel');await app.sdk.put('entries',{kind:'meal',label:'Breakfast',kcal:310,minutes:0,activity:'',day:'2026-11-27',at:Date.now()});await app.sdk.put('entries',{kind:'workout',label:'Swim',kcal:236,minutes:30,activity:'Swimming',day:'2026-11-27',at:Date.now()});await app.sdk.put('entries',{kind:'meal',label:'Yesterday',kcal:1000,minutes:0,activity:'',day:'2026-11-26',at:Date.now()});const widget=await app.mount('widget');expect(widget.querySelector('[aria-label="Net calories today"]')?.textContent).toBe('74 kcal');expect(widget.textContent).not.toContain('Eaten today');expect(widget.textContent).not.toContain('burned');await act(async()=>{await app.sdk.put('entries',{kind:'workout',label:'Walk',kcal:100,minutes:30,activity:'Walking',day:'2026-11-27',at:Date.now()});});expect(widget.querySelector('.fuel-widget-total')?.textContent).toBe('-26 kcal');
+});
+
+it('shrinks each target’s ring with its actual remaining lifetime, then resets it for a replacement',async()=>{
+  const app=harness('starter-reflex'),full=await app.mount();await click(full,'Start 10-second round');await act(async()=>{vi.advanceTimersByTime(3000);});
+  const scale=(ring:Element)=>Number((ring as HTMLElement).style.transform.match(/scale\(([^)]+)\)/)![1]);
+  const initial=Array.from(full.querySelectorAll('.reflex-target')).map(button=>({id:button.id,scale:scale(button.querySelector('.reflex-pulse')!)}));expect(initial).toHaveLength(3);
+  await act(async()=>{vi.advanceTimersByTime(500);});
+  for(const previous of initial){const ring=full.querySelector('#'+previous.id+' .reflex-pulse')!;expect(scale(ring)).toBeCloseTo(previous.scale-.095,5);}
+  const urgent=Array.from(full.querySelectorAll<HTMLButtonElement>('.reflex-target')).sort((a,b)=>scale(a.querySelector('.reflex-pulse')!)-scale(b.querySelector('.reflex-pulse')!))[0];
+  await act(async()=>{urgent.click();});expect(full.querySelector('#'+urgent.id)).toBeNull();const replacement=Array.from(full.querySelectorAll('.reflex-target')).find(button=>!initial.some(target=>target.id===button.id))!;expect(scale(replacement.querySelector('.reflex-pulse')!)).toBeGreaterThanOrEqual(.886);expect(scale(replacement.querySelector('.reflex-pulse')!)).toBeLessThanOrEqual(1);expect(full.querySelectorAll('.reflex-pulse')).toHaveLength(3);
 });

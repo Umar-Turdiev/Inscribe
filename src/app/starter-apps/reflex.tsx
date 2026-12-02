@@ -1,5 +1,6 @@
 const REFLEX_SECONDS = 10;
-const REFLEX_TARGET_COUNT = 6;
+const REFLEX_TARGET_COUNT = 3;
+const REFLEX_TARGET_LIFETIME = 2000;
 type ReflexTarget = { id: number; cell: number; bornAt: number; expiresAt: number };
 function tenSecondRounds(rows: AppRecord[]) { return rows.filter(row => row.id.startsWith('round-10s-')); }
 function App() {
@@ -26,10 +27,10 @@ function App() {
   function replenish(now: number, avoid = -1) {
     const active = round.current.targets;
     const occupied = new Set(Array.from(active.values(), target => target.cell));
-    const free = Array.from({length:12}, (_,cell) => cell).filter(cell => !occupied.has(cell) && cell !== avoid);
+    const free = Array.from({length:9}, (_,cell) => cell).filter(cell => !occupied.has(cell) && cell !== avoid);
     while (active.size < REFLEX_TARGET_COUNT && free.length) {
       const cell = free.splice(Math.floor(Math.random() * free.length), 1)[0];
-      const target = {id:++sequence.current,cell,bornAt:now,expiresAt:now+1400+Math.floor(Math.random()*600)};
+      const target = {id:++sequence.current,cell,bornAt:now,expiresAt:Math.min(round.current.deadline,now+1400+Math.floor(Math.random()*600))};
       active.set(target.id, target);
     }
     setTargets(Array.from(active.values()));
@@ -80,7 +81,7 @@ function App() {
     }
     replenish(now,target.cell);
     if (keyboard) {
-      const next = Array.from(round.current.targets.keys())[0];
+      const next = Array.from(round.current.targets.values()).sort((a,b)=>a.expiresAt-b.expiresAt)[0]?.id;
       setTimeout(() => { if (round.current.active) document.getElementById('reflex-target-'+next)?.focus({preventScroll:true}); },0);
     }
   }
@@ -103,8 +104,8 @@ function App() {
     <div className="reflex-stats"><div><span>Hits</span><strong>{score}</strong></div><div><span>Seconds</span><strong>{left.toFixed(1)}</strong></div><div><span>Best</span><strong>{best}</strong></div></div>
     <div className="reflex-progress"><i style={{width:(phase==='playing'?left/REFLEX_SECONDS*100:phase==='done'?0:100)+'%'}}/></div>
     <section className={'reflex-field '+phase} aria-label="Reaction game field">
-      {phase==='playing' ? targets.map(target => <button key={target.id} id={'reflex-target-'+target.id} className="reflex-target" aria-label="Hit target" style={{left:(16.667+target.cell%3*33.333)+'%',top:(12.5+Math.floor(target.cell/3)*25)+'%'}} onClick={(e:{detail:number}) => hit(target.id,e.detail===0)}><span/></button>) : <div className="reflex-center">
-        {phase==='ready' ? <><strong className="reflex-ready" role="status">{count}</strong><span>Ready?</span></> : phase==='done' ? <><span>Time’s up</span><strong className="reflex-ready">{score}</strong><span>{score===1?'target hit':'targets hit'}</span></> : <><div className="reflex-emblem" aria-hidden="true">{Array.from({length:6},(_,i)=><i key={i}/>)}</div><h2>Ready to react?</h2><p>Tap the purple targets.<br/>New ones keep appearing.</p></>}
+      {phase==='playing' ? targets.map(target => <button key={target.id} id={'reflex-target-'+target.id} className="reflex-target" aria-label="Hit target" style={{left:(16.667+target.cell%3*33.333)+'%',top:(16.667+Math.floor(target.cell/3)*33.333)+'%'}} onClick={(e:{detail:number}) => hit(target.id,e.detail===0)}><i className="reflex-pulse" aria-hidden="true" style={{transform:'scale('+(.62+.38*Math.max(0,Math.min(1,(target.expiresAt-Date.now())/REFLEX_TARGET_LIFETIME)))+')'}}/><span/></button>) : <div className="reflex-center">
+        {phase==='ready' ? <><strong className="reflex-ready" role="status">{count}</strong><span>Ready?</span></> : phase==='done' ? <><span>Time’s up</span><strong className="reflex-ready">{score}</strong><span>{score===1?'target hit':'targets hit'}</span></> : <><div className="reflex-emblem" aria-hidden="true">{Array.from({length:REFLEX_TARGET_COUNT},(_,i)=><i key={i}/>)}</div><h2>Ready to react?</h2><p>Tap the purple targets.<br/>Smaller rings disappear sooner.</p></>}
       </div>}
     </section>
     <button className="tinted reflex-start" disabled={model.loading||model.busy||Boolean(unsaved)||phase==='ready'||phase==='playing'} onClick={start}>{phase==='ready'?'Get ready…':phase==='playing'?'Keep tapping!':phase==='done'?'Play again':'Start 10-second round'}</button>
