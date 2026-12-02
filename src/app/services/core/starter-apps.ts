@@ -3,8 +3,10 @@ import { MicroAppRegistryService } from './micro-app-registry';
 import { CodeAppCompiler } from './code-app-compiler';
 import { CodeAppArtifact, validateManifest } from '../../models/code-app';
 
-export const STARTER_IDS = ['starter-workout', 'starter-reminders', 'starter-budget', 'starter-focus', 'starter-race', 'starter-market', 'starter-fuel', 'starter-reflex'];
+export const NUMBERED_APP_ORDER = ['starter-race', 'starter-market', 'starter-fuel', 'starter-reflex'];
+export const STARTER_IDS = [...NUMBERED_APP_ORDER, 'starter-workout', 'starter-reminders', 'starter-budget', 'starter-focus'];
 const INSTALLED_KEY = 'inscribe.starter-apps.installed.';
+const ORDER_KEY = 'inscribe.starter-apps.numbered-order.v1';
 
 @Injectable({ providedIn: 'root' })
 export class StarterAppsService {
@@ -21,10 +23,23 @@ export class StarterAppsService {
     return this.pending;
   }
 
+  private applyNumberedOrder(): void {
+    if (localStorage.getItem(ORDER_KEY)) return;
+    const apps = this.registry.apps();
+    const priority = NUMBERED_APP_ORDER.filter(id => this.registry.getApp(id));
+    if (priority.length) {
+      const next = [...priority, ...apps.filter(app => !priority.includes(app.id)).map(app => app.id)];
+      if (next.some((id, index) => apps[index]?.id !== id)) this.registry.reorderApps(next);
+    }
+    // Wait for first installation, while respecting apps the user already deleted.
+    if (NUMBERED_APP_ORDER.every(id => this.registry.getApp(id) || localStorage.getItem(INSTALLED_KEY + id))) localStorage.setItem(ORDER_KEY, '1');
+  }
+
   private async install(): Promise<void> {
     this.installing.set(true);
     this.error.set('');
     try {
+      this.applyNumberedOrder();
       const missing = STARTER_IDS.filter(id => !this.registry.getApp(id) && !localStorage.getItem(INSTALLED_KEY + id));
       const pristine = STARTER_IDS.filter(id => this.registry.getApp(id)?.activeVersionId?.startsWith('starter-'));
       if (!missing.length && !pristine.length) { this.checked = true; return; }
@@ -54,6 +69,7 @@ export class StarterAppsService {
         const apps = this.registry.apps();
         this.registry.reorderApps([...apps.filter(app => !missing.includes(app.id)).map(app => app.id), ...missing]);
       }
+      this.applyNumberedOrder();
       this.checked = true;
     } catch {
       this.error.set('Your starter apps could not be opened. Check the connection and retry.');

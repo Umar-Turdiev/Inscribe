@@ -1,4 +1,4 @@
-import { StarterAppsService, STARTER_IDS } from './starter-apps';
+import { StarterAppsService, STARTER_IDS, NUMBERED_APP_ORDER } from './starter-apps';
 import { signal } from '@angular/core';
 
 describe('built-in app installation', () => {
@@ -23,7 +23,7 @@ describe('built-in app installation', () => {
     const { service, registry, apps } = setup();
     await Promise.all([service.ensureInstalled(), service.ensureInstalled()]);
     expect(registry.createCodeApp).toHaveBeenCalledTimes(STARTER_IDS.length);
-    expect(apps().map(app => app.id)).toEqual(['custom', ...STARTER_IDS]);
+    expect(apps().map(app => app.id)).toEqual([...NUMBERED_APP_ORDER, 'custom', ...STARTER_IDS.filter(id => !NUMBERED_APP_ORDER.includes(id))]);
     await service.ensureInstalled(); expect(registry.createCodeApp).toHaveBeenCalledTimes(STARTER_IDS.length);
   });
   it('keeps deleted apps deleted and never replaces a user-edited starter', async () => {
@@ -40,6 +40,17 @@ describe('built-in app installation', () => {
     apps.update(items => [...items, { id: STARTER_IDS[0], activeVersionId: 'starter-old' }]);
     await service.ensureInstalled(); expect(registry.installCodeVersion).toHaveBeenCalledOnce();
     expect(registry.installCodeVersion.mock.calls[0][0]).toBe(STARTER_IDS[0]);
+  });
+  it('migrates existing installs once and respects later manual ordering without restoring deleted apps', async () => {
+    const { service, registry, apps } = setup();
+    STARTER_IDS.forEach(id => localStorage.setItem('inscribe.starter-apps.installed.' + id, '1'));
+    apps.set([{id:'custom',activeVersionId:'user-v1'},...['starter-fuel','starter-reflex','starter-race','starter-market'].map(id=>({id,activeVersionId:'user-v2'}))]);
+    await service.ensureInstalled();
+    expect(apps().map(app=>app.id)).toEqual([...NUMBERED_APP_ORDER,'custom']);
+    expect(registry.installCodeVersion).not.toHaveBeenCalled();
+    registry.reorderApps(['custom',...NUMBERED_APP_ORDER]);
+    const restarted = new StarterAppsService(registry as any, {} as any);
+    await restarted.ensureInstalled(); expect(apps()[0].id).toBe('custom');
   });
   it('installs nothing if any package fails integrity verification and allows retry', async () => {
     const { service, registry, compiler } = setup();
