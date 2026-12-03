@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, OnDestroy, computed, effect, inject, signal, untracked, viewChildren } from '@angular/core';
 import { Router, RouterLink } from '@angular/router';
 import { MicroAppRecord } from '../../models/micro-app';
 import { UINode } from '../../models/ui-node';
@@ -15,7 +15,7 @@ import { SquircleDirective } from '../../design/squircle.directive';
 import { WIDGET_RADIUS } from '../../design/materials';
 import { WidgetRestyleService } from '../../services/core/widget-restyle';
 import { WIDGET_GEOMETRY } from '../../design/widget-geometry';
-import { FAUX_GLASS } from '../../design/faux-glass';
+import { WidgetArrangeControls } from './widget-arrange-controls';
 
 type WidgetTone = 'teal' | 'violet' | 'rose' | 'orange' | 'blue' | 'neutral';
 type WidgetVariant = 'bars' | 'progress' | 'ring' | 'timer' | 'number';
@@ -39,7 +39,7 @@ interface WidgetCard {
 
 @Component({
   selector: 'app-home',
-  imports: [RouterLink, CodeWidget, SquircleDirective],
+  imports: [RouterLink, CodeWidget, SquircleDirective, WidgetArrangeControls],
   templateUrl: './home.html',
   styleUrl: './home.scss',
   host: {
@@ -47,12 +47,12 @@ interface WidgetCard {
     '[style.--widget-side.px]': 'widgetGeometry.side',
     '[style.--widget-bottom.px]': 'widgetGeometry.bottom',
     '[style.--widget-min-height.px]': 'widgetGeometry.minCardHeight',
-    '[style.--arrange-glass]': 'arrangeGlass.dark',
-    '[style.--arrange-edge]': 'arrangeGlass.darkEdge',
-    '[style.--arrange-blur]': 'arrangeGlass.blur',
   },
 })
-export class Home {
+export class Home implements OnDestroy {
+  private readonly changeDetector = inject(ChangeDetectorRef);
+  private readonly widgetSlots = viewChildren<ElementRef<HTMLElement>>('widgetSlot');
+  private readonly swaps = new Set<Animation>();
   private readonly router = inject(Router);
   private readonly registry = inject(MicroAppRegistryService);
   private readonly storage = inject(UiRuntimeStorageService);
@@ -63,7 +63,6 @@ export class Home {
   protected readonly widgetRestyle = inject(WidgetRestyleService);
   protected readonly widgetRadius=WIDGET_RADIUS;
   protected readonly widgetGeometry = WIDGET_GEOMETRY;
-  protected readonly arrangeGlass = FAUX_GLASS;
 
   protected readonly focusedId = signal<string | null>(null);
   protected readonly buildBanner = computed(() =>
@@ -74,10 +73,20 @@ export class Home {
   private readonly recordCounts = signal<Record<string, number | null>>({});
   private readonly recordCollections = signal<Record<string, number>>({});
   private readonly artifacts = signal<Record<string, CodeAppArtifact>>({});
+  private readonly loadingVersions = new Map<string, string>();
+  private readonly mountOrder = new Map<string, number>();
+  private nextMountOrder = 0;
   protected readonly cards = computed(() => {
     this.registry.revision();
     const apps = this.registry.apps();
     return apps.map((app) => this.toCard(app));
+  });
+  protected readonly positions = computed(() => new Map(this.cards().map((card, index) => [card.id, index])));
+  // Keep live iframe ancestors mounted in the same DOM order. CSS places cards visually.
+  protected readonly renderCards = computed(() => {
+    const cards = this.cards();
+    for (const card of cards) if (!this.mountOrder.has(card.id)) this.mountOrder.set(card.id, this.nextMountOrder++);
+    return [...cards].sort((a, b) => this.mountOrder.get(a.id)! - this.mountOrder.get(b.id)!);
   });
   protected readonly focusedCard = computed(() =>
     this.cards().find((card) => card.id === this.focusedId()) ?? null,
@@ -94,14 +103,20 @@ export class Home {
   }
 
   constructor() {
+    effect(() => { if (!this.ui.arranging()) this.cancelSwaps(); });
     void this.starters.ensureInstalled().then(() => {
       if (!this.starters.error() && this.builder.status().phase !== 'building') void this.widgetRestyle.applyOnce();
     });
     effect(() => {
       this.registry.revision();
       for (const app of this.registry.apps()) {
-        if (app.runtimeKind !== 'react-v1') continue;
+        const version = app.activeVersionId;
+        if (app.runtimeKind !== 'react-v1' || !version ||
+            untracked(() => this.artifacts()[app.id]?.versionId) === version ||
+            this.loadingVersions.get(app.id) === version) continue;
+        this.loadingVersions.set(app.id, version);
         void this.registry.getCodeArtifact(app.id).then((artifact) => {
+          if (!this.registry.apps().some(current => current.id === app.id && current.activeVersionId === version)) return;
           if (artifact) this.artifacts.update((items) => ({ ...items, [app.id]: artifact }));
           const collections = artifact?.manifest.collections.length ?? 0;
           this.recordCollections.update((counts) => ({ ...counts, [app.id]: collections }));
@@ -110,6 +125,8 @@ export class Home {
           if (count !== undefined) this.recordCounts.update((counts) => ({ ...counts, [app.id]: count }));
         }).catch(() => {
           this.recordCounts.update((counts) => ({ ...counts, [app.id]: null }));
+        }).finally(() => {
+          if (this.loadingVersions.get(app.id) === version) this.loadingVersions.delete(app.id);
         });
       }
     });
@@ -169,9 +186,35 @@ export class Home {
     if (index < 0 || target < 0 || target >= apps.length) {
       return;
     }
+    // Capture current visual positions before cancelling any unfinished swap.
+    const positions = new Map(this.widgetSlots().map(({ nativeElement: el }) =>
+      [el.dataset['appId'], el.getBoundingClientRect()] as const));
+    this.cancelSwaps();
     [apps[index], apps[target]] = [apps[target], apps[index]];
     this.registry.reorderApps(apps.map((app) => app.id));
+    this.changeDetector.detectChanges();
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    for (const { nativeElement: el } of this.widgetSlots()) {
+      const before = positions.get(el.dataset['appId']);
+      if (!before || typeof el.animate !== 'function') continue;
+      const after = el.getBoundingClientRect();
+      const x = before.left - after.left, y = before.top - after.top;
+      if (Math.abs(x) < .5 && Math.abs(y) < .5) continue;
+      // Individual translate preserves the stagger; the inner card jiggles independently.
+      const animation = el.animate([
+        { translate: `${x}px ${y}px` }, { translate: '0px 0px' },
+      ], { duration: 420, easing: 'cubic-bezier(.22,1,.36,1)' });
+      this.swaps.add(animation);
+      animation.onfinish = () => this.swaps.delete(animation);
+    }
   }
+
+  private cancelSwaps(): void {
+    for (const animation of this.swaps) animation.cancel();
+    this.swaps.clear();
+  }
+
+  ngOnDestroy(): void { this.cancelSwaps(); }
 
   protected async remove(card: WidgetCard): Promise<void> {
     if (!window.confirm(`Remove ${card.title}? Its saved data will also be deleted.`)) {

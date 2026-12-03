@@ -7,17 +7,22 @@ import { UiRuntimeStorageService } from '../../services/core/ui-runtime-storage.
 import { Home } from './home';
 import { AppBuilderService } from '../../services/core/app-builder';
 import { StarterAppsService } from '../../services/core/starter-apps';
+import { MicroAppRecord } from '../../models/micro-app';
+import { CodeAppCompiler } from '../../services/core/code-app-compiler';
+import { CodeAppBridge } from '../../services/core/code-app-bridge';
+import { REFERENCE_MANIFEST } from '../../testing/reference-code-app';
 
 describe('generated widget previews', () => {
   let layout: UINode;
   let state: Record<string, unknown>;
   let registry: {
     revision: ReturnType<typeof signal<number>>;
-    apps: ReturnType<typeof signal<Array<{ id: string; title: string; createdAt: number }>>>;
+    apps: ReturnType<typeof signal<MicroAppRecord[]>>;
     getLayout: ReturnType<typeof vi.fn>;
     runtimeIdFor: ReturnType<typeof vi.fn>;
     updateAppLayout: ReturnType<typeof vi.fn>;
     reorderApps: ReturnType<typeof vi.fn>;
+    getCodeArtifact: ReturnType<typeof vi.fn>;
   };
   let router: { navigate: ReturnType<typeof vi.fn> };
 
@@ -33,6 +38,7 @@ describe('generated widget previews', () => {
       runtimeIdFor: vi.fn().mockReturnValue('micro-app:app-one'),
       updateAppLayout: vi.fn(),
       reorderApps: vi.fn(),
+      getCodeArtifact: vi.fn().mockResolvedValue(null),
     };
     await TestBed.configureTestingModule({
       imports: [Home],
@@ -147,8 +153,96 @@ describe('generated widget previews', () => {
     expect(registry.reorderApps).toHaveBeenCalledWith(['app-one', 'app-three', 'app-two']);
     home.ui.arranging.set(false);
     fixture.detectChanges();
-    expect(element.querySelector('.arrange-controls')).toBeNull();
+    expect(element.querySelector('app-widget-arrange-controls')?.hasAttribute('inert')).toBe(true);
     (element.querySelector('.widget-title') as HTMLButtonElement).click();
     expect(router.navigate).toHaveBeenCalledWith(['/app', 'app-one']);
+  });
+
+  it('animates both swapped cards without replacing them and cancels unfinished swaps', () => {
+    registry.apps.set([
+      { id: 'app-one', title: 'Timer', createdAt: 1 },
+      { id: 'app-two', title: 'Water', createdAt: 2 },
+      { id: 'app-three', title: 'Budget', createdAt: 3 },
+    ]);
+    registry.reorderApps.mockImplementation((ids: string[]) => {
+      const apps = registry.apps();
+      registry.apps.set(ids.map(id => apps.find(app => app.id === id)!));
+    });
+    const fixture = TestBed.createComponent(Home);
+    const home = fixture.componentInstance as any;
+    home.ui.arranging.set(true);
+    fixture.detectChanges();
+    const slots = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.widget-slot')];
+    const cancellations = slots.map(() => vi.fn());
+    const animations = slots.map((slot, i) => {
+      vi.spyOn(slot, 'getBoundingClientRect').mockImplementation(() => {
+        const index = Number(slot.style.order);
+        return new DOMRect((index % 2) * 160, Math.floor(index / 2) * 200 + (index % 2) * 33, 150, 180);
+      });
+      const animate = vi.fn().mockReturnValue({ cancel: cancellations[i], onfinish: null });
+      Object.defineProperty(slot, 'animate', { configurable: true, value: animate });
+      return animate;
+    });
+
+    home.move(home.cards()[0], 1);
+    expect(registry.apps().map(app => app.id)).toEqual(['app-two', 'app-one', 'app-three']);
+    expect(fixture.nativeElement.querySelectorAll('.widget-slot')[0]).toBe(slots[0]);
+    expect(slots[0].style.order).toBe('1');
+    expect(animations[0].mock.calls[0][0]).toEqual([{ translate: '-160px -33px' }, { translate: '0px 0px' }]);
+    expect(animations[1].mock.calls[0][0]).toEqual([{ translate: '160px 33px' }, { translate: '0px 0px' }]);
+    expect(animations[2]).not.toHaveBeenCalled();
+
+    home.move(home.cards()[1], 1);
+    expect(cancellations[0]).toHaveBeenCalledTimes(1);
+    expect(cancellations[1]).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+    expect(cancellations[0]).toHaveBeenCalledTimes(2);
+    expect(cancellations[2]).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a live widget iframe mounted across reorders and refreshes only a new app version', async () => {
+    const artifact = { appId: 'app-one', versionId: 'v1', createdAt: 1,
+      manifest: { ...REFERENCE_MANIFEST, collections: [] }, source: '', css: '',
+      javascript: 'code', digest: 'valid', diagnostics: [], hasWidget: true };
+    vi.spyOn(TestBed.inject(CodeAppCompiler), 'getReactRuntime').mockResolvedValue('');
+    vi.spyOn(TestBed.inject(CodeAppCompiler), 'verifyJavascript').mockResolvedValue(true);
+    vi.spyOn(TestBed.inject(CodeAppBridge), 'attach').mockReturnValue(vi.fn());
+    registry.getCodeArtifact.mockResolvedValue(artifact);
+    registry.apps.set([
+      { id: 'app-one', title: 'Water', createdAt: 1, runtimeKind: 'react-v1', activeVersionId: 'v1' },
+      { id: 'app-two', title: 'Timer', createdAt: 2 },
+    ]);
+    registry.reorderApps.mockImplementation((ids: string[]) => {
+      const apps = registry.apps();
+      registry.apps.set(ids.map(id => apps.find(app => app.id === id)!));
+      registry.revision.update(n => n + 1);
+    });
+    const fixture = TestBed.createComponent(Home);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('iframe')).not.toBeNull();
+    });
+    const frame = fixture.nativeElement.querySelector('iframe');
+    expect(frame).not.toBeNull();
+    const home = fixture.componentInstance as any;
+    home.ui.arranging.set(true);
+    home.move(home.cards()[0], 1);
+    await fixture.whenStable();
+    expect(registry.getCodeArtifact).toHaveBeenCalledTimes(1);
+    expect(fixture.nativeElement.querySelector('iframe')).toBe(frame);
+    expect(fixture.nativeElement.querySelector('.widget-slot').style.order).toBe('1');
+
+    registry.getCodeArtifact.mockResolvedValue({ ...artifact, versionId: 'v2' });
+    registry.apps.update(apps => apps.map(app => app.id === 'app-one' ? { ...app, activeVersionId: 'v2' } : app));
+    await fixture.whenStable();
+    await vi.waitFor(() => {
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('iframe')).not.toBeNull();
+      expect(fixture.nativeElement.querySelector('iframe')).not.toBe(frame);
+    });
+    expect(registry.getCodeArtifact).toHaveBeenCalledTimes(2);
+    expect(fixture.nativeElement.querySelector('iframe')).not.toBe(frame);
   });
 });

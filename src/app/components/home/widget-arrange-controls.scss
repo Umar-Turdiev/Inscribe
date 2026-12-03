@@ -1,0 +1,38 @@
+:host {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  pointer-events: none;
+  background: linear-gradient(to bottom, transparent 25%, #0000000d 42%, #00000066 68%, #000000d9 100%);
+  opacity: 0;
+  transition: opacity 240ms ease;
+}
+:host(.active) { opacity: 1; }
+.arrange-controls {
+  position: absolute;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 2px;
+}
+button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  cursor: pointer;
+  pointer-events: auto;
+}
+svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+button:disabled { opacity: .25; cursor: default; }
+button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+button:active:not(:disabled) { background: #ffffff26; }
+.remove { color: #ffb8b4; }
+@media (hover: hover) { button:hover:not(:disabled) { background: #ffffff14; } }
+@media (prefers-reduced-motion: reduce) { :host { transition: none; } }

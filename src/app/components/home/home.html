@@ -17,7 +17,9 @@
   }
 
   <div class="widget-layout"><div class="widget-grid">
-    @for (card of cards(); track card.id) {
+    @for (card of renderCards(); track card.id) {
+      @let position = positions().get(card.id)!;
+      <div #widgetSlot class="widget-slot" [attr.data-app-id]="card.id" [style.order]="position" [class.column-offset]="position % 2 === 1" [style.--jiggle-delay.ms]="-(position % 4) * 47">
       <article
         [appSquircle]="widgetRadius"
         [squircleEdge]="card.appearance?.edge"
@@ -25,7 +27,6 @@
         (click)="openCardBackground(card, $event)"
         [class.selected]="focusedId() === card.id"
         [class.dimmed]="focusedId() !== null && focusedId() !== card.id"
-        [class.column-offset]="$index % 2 === 1"
         [class.live-widget]="card.artifact?.hasWidget"
         [class.generated-widget]="!!card.artifact"
         [class.solid]="card.solid"
@@ -86,20 +87,9 @@
           {{ card.title }}
         </button>
 
-        @if (ui.arranging()) {
-          <div class="arrange-controls" role="group" [attr.aria-label]="'Arrange ' + card.title">
-            <button type="button" (click)="move(card, -1)" [disabled]="$first" [attr.aria-label]="'Move ' + card.title + ' earlier'">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" /></svg>
-            </button>
-            <button type="button" (click)="move(card, 1)" [disabled]="$last" [attr.aria-label]="'Move ' + card.title + ' later'">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7" /></svg>
-            </button>
-            <button type="button" class="remove" (click)="remove(card)" [attr.aria-label]="'Remove ' + card.title">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7" /></svg>
-            </button>
-          </div>
-        }
+        <app-widget-arrange-controls [active]="ui.arranging()" [title]="card.title" [first]="position === 0" [last]="position === cards().length - 1" (move)="move(card, $event)" (remove)="remove(card)" />
       </article>
+      </div>
     }
   </div></div>
 
