@@ -19,7 +19,8 @@ const compactActions = `.home-widget>button{align-self:center;width:fit-content;
 const artifacts = [];
 for (const entry of catalog) {
   const palette = entry.colors || PALETTES[entry.palette];
-  const source = common + '\n' + await readFile(`${root}/${entry.file}.tsx`, 'utf8');
+  const shared = entry.shared ? await readFile(`${root}/${entry.shared}.tsx`, 'utf8') + '\n' : '';
+  const source = (entry.standalone ? '' : common) + '\n' + shared + await readFile(`${root}/${entry.file}.tsx`, 'utf8');
   if (source.length > 32000) throw new Error(`${entry.title} source exceeds the edit limit.`);
   const file = resolve('__starter-app.tsx'), types = resolve('__starter-sdk.d.ts');
   const files = { [file]: source, [types]: sdk };
@@ -33,7 +34,7 @@ for (const entry of catalog) {
   const javascript = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.None, jsx: ts.JsxEmit.React } }).outputText + '\nInscribe.mount(App, Widget);';
   const extra = await readFile(`${root}/${entry.file}.css`, 'utf8').catch(() => '');
   const crafted = entry.modern ? await readFile(`${root}/crafted.css`, 'utf8') : '';
-  const stylesheet = css + `\n.starter{--accent:${entry.accent};--budget-background:${palette.color}}\n` + `\n.home-widget{--widget-background:${palette.color};--widget-foreground:${palette.ink};--widget-edge:${palette.edge};background:transparent}\n` + widgets + compactActions + crafted + extra + widgetLayout;
+  const stylesheet = (entry.standalone ? '' : css + `\n.starter{--accent:${entry.accent};--budget-background:${palette.color}}\n`) + `\n.home-widget{--widget-background:${palette.color};--widget-foreground:${palette.ink};--widget-edge:${palette.edge};background:transparent}\n` + (entry.standalone ? '' : widgets + compactActions + crafted) + extra + (entry.standalone ? '' : widgetLayout);
   artifacts.push({ appId: entry.id, versionId: 'starter-' + createHash('sha256').update(source + stylesheet).digest('hex').slice(0,12), createdAt: 0,
     manifest: { schemaVersion: 1, sdkVersion: 1, toolchain: 'react-tsx-v1', title: entry.title, description: entry.description, collections: entry.collections,
       ...(entry.capabilities ? { capabilities: entry.capabilities } : {}), widget: { caption: entry.description.slice(0,80), tone: entry.tone, surface: 'solid' }, actions: [{ id: 'open', label: 'Open app', presentation: 'open-app' }] },
