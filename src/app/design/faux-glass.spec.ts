@@ -1,4 +1,4 @@
-import { FAUX_GLASS, GLASS_BUTTON_STYLE } from './faux-glass';
+import { FAUX_GLASS, GLASS_BUTTON_STYLE, glassTintInk } from './faux-glass';
 import { luminance } from './palette';
 
 it('keeps dark glass button text readable over the brightest background', () => {
@@ -11,14 +11,19 @@ it('keeps dark glass button text readable over the brightest background', () => 
   expect((Math.max(a,b)+.05)/(Math.min(a,b)+.05)).toBeGreaterThanOrEqual(4.5);
 });
 
-it('keeps white text readable for the brightest normal, pressed and dark tinted fills', () => {
-  const contrast=(background:string)=>1.05/(luminance(background)+.05);
-  for (const amount of [FAUX_GLASS.tint,FAUX_GLASS.tintPressed,FAUX_GLASS.tint*.96+4]) {
-    const channel=255*amount/100 + 26*(1-amount/100);
-    expect(contrast(`rgb(${channel},${channel},${channel})`)).toBeGreaterThanOrEqual(4.5);
+it('keeps the requested colored glass fills readable at normal, pressed and hover strengths', () => {
+  const colors=['#1a5bdf','#ff0000','#5efbf4','#ff7700','#8100ff','#e0e2e8','#ffffff'];
+  const serialized = new Function('color','amount',`return (${glassTintInk.toString()})(color,amount)`);
+  for (const color of colors) {
+    const ink=serialized(color,FAUX_GLASS.tintPressed), foreground=luminance(ink);
+    for (const amount of [FAUX_GLASS.tint,FAUX_GLASS.tintPressed,FAUX_GLASS.tint*.96+4]) {
+      const rgb=[1,3,5].map(index=>parseInt(color.slice(index,index+2),16)*amount/100 + 26*(1-amount/100));
+      const background=luminance(`rgb(${rgb.join(',')})`);
+      expect((Math.max(foreground,background)+.05)/(Math.min(foreground,background)+.05)).toBeGreaterThanOrEqual(4.5);
+    }
   }
-  // Worst case: a white tint and white backdrop, with the dark-base layer composited below.
+  expect(glassTintInk('var(--inscribe-accent)',FAUX_GLASS.tint)).toBe('var(--inscribe-glass-accent-ink,#fff)');
   const tint=FAUX_GLASS.darkTint/100,base=FAUX_GLASS.darkTintBase/100;
   const channel=255*(tint+(1-tint)*(1-base));
-  expect(contrast(`rgb(${channel},${channel},${channel})`)).toBeGreaterThanOrEqual(4.5);
+  expect(1.05/(luminance(`rgb(${channel},${channel},${channel})`)+.05)).toBeGreaterThanOrEqual(4.5);
 });

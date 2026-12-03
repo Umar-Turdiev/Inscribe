@@ -3,14 +3,14 @@ import { EXTENDED_CONTROLS_BOOTSTRAP, EXTENDED_CONTROLS_STYLE } from './code-app
 import { widgetStyles, widgetAppearance } from './widget-contract';
 import { installAppScrollBridge } from './code-app-scroll';
 import { installWidgetGlass, WIDGET_GLASS_STYLE } from './widget-glass';
-import { luminance } from '../../design/palette';
+import { luminance, contrastInk } from '../../design/palette';
 import { installWidgetNavigation } from './widget-navigation';
-import { GLASS_BUTTON_STYLE } from '../../design/faux-glass';
+import { GLASS_BUTTON_STYLE, FAUX_GLASS, glassTintInk } from '../../design/faux-glass';
 
 /** Shared by the sandbox theme and its control-library swatches. */
 export const CODE_APP_ACCENTS = {
-  neutral: '#e0e2e8', teal: '#8ddbd1', violet: '#bdafe9',
-  rose: '#e9a6b5', orange: '#f2ba88', blue: '#a4c4ef',
+  neutral: '#e0e2e8', teal: '#5efbf4', violet: '#8100ff',
+  rose: '#ff0000', orange: '#ff7700', blue: '#1a5bdf',
 } as const;
 
 function base64(value: string): string {
@@ -228,6 +228,7 @@ const BOOTSTRAP = `
     },
   });
   ${EXTENDED_CONTROLS_BOOTSTRAP}
+  const glassLabelInk = ${glassTintInk.toString()};
   window.UI = Object.freeze({
     ...extendedUI,
     Page: ({ children, className, style }) => React.createElement('main', {
@@ -245,7 +246,7 @@ const BOOTSTRAP = `
       ...props, disabled: props.disabled || loading, 'aria-busy': loading || undefined,
       type: props.type || 'button', className: 'inscribe-button ' + (className || ''),
       'data-variant': variant || 'default', 'data-size': size || 'default',
-      'data-glass-tinted': tint ? 'true' : undefined, style: tint ? { ...style, '--glass-tint': tint } : style,
+      'data-glass-tinted': tint ? 'true' : undefined, style: tint ? { ...style, '--glass-tint': tint, '--glass-tint-ink': glassLabelInk(tint, ${FAUX_GLASS.tintPressed}) } : style,
     }, loading ? React.createElement('span', { className: 'inscribe-spinner', 'aria-hidden': true }) : null, children),
     Input: (props) => React.createElement('input', {
       ...props, 'aria-label': props['aria-label'] || props.placeholder || undefined,
@@ -276,7 +277,7 @@ const BOOTSTRAP = `
 const FRAME_STYLE = `
 ${WIDGET_GLASS_STYLE}
 :root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif;--inscribe-bg:transparent;--inscribe-surface:#1c1c1f;--inscribe-surface-2:#2a2b30;--inscribe-text:#f4f4f6;--inscribe-muted:#b1b2bb;--inscribe-accent:#e0e2e8;background:transparent;color:var(--inscribe-text)}
-${Object.entries(CODE_APP_ACCENTS).map(([tone, color]) => `:root[data-tone=${tone}]{--inscribe-accent:${color}}`).join('')}
+${Object.entries(CODE_APP_ACCENTS).map(([tone, color]) => `:root[data-tone=${tone}]{--inscribe-accent:${color};--inscribe-accent-ink:${contrastInk(color)};--inscribe-glass-accent-ink:${glassTintInk(color,FAUX_GLASS.tintPressed)}}`).join('')}
 *{box-sizing:border-box}html,body{overflow:hidden}body{margin:0;padding:0;line-height:1.45}#root{display:flow-root;min-width:0}button,input{font:inherit}button{touch-action:manipulation}h1,h2,h3,p{overflow-wrap:anywhere}
 .inscribe-page{max-width:680px;margin:0 auto;padding:0;min-width:0}
 html[data-view=app],html[data-view=app] body,html[data-view=app] #root,html[data-view=app] #root>*{background:none!important}
@@ -288,7 +289,7 @@ html[data-view=app] :is(input,textarea,select){color-scheme:dark}
 .inscribe-card{border:0;border-radius:24px;background:var(--inscribe-surface);padding:20px;min-width:0}
 .inscribe-card h2{font-size:17px;margin:0 0 14px;font-weight:650;letter-spacing:-.02em}
 .inscribe-button{--button-bg:var(--inscribe-surface-2);min-height:44px;border:0;border-radius:999px;padding:12px 18px;background:var(--button-bg);color:var(--inscribe-text);font-size:14px;line-height:1.35;font-weight:550;display:inline-flex;align-items:center;justify-content:center;gap:8px;cursor:pointer;user-select:none;transition:background 120ms ease,transform 240ms cubic-bezier(.2,.8,.25,1.12)}
-.inscribe-button[data-variant=primary]{--button-bg:var(--inscribe-accent);color:#101115}
+.inscribe-button[data-variant=primary]{--button-bg:var(--inscribe-accent);color:var(--inscribe-accent-ink,#101115)}
 .inscribe-button[data-variant=ghost]{--button-bg:transparent}
 .inscribe-button[aria-pressed=true]{--button-bg:color-mix(in srgb,var(--inscribe-accent) 10%,var(--inscribe-surface-2));color:var(--inscribe-accent)}
 @media(hover:hover) and (pointer:fine){.inscribe-button:enabled:hover{background:color-mix(in srgb,var(--button-bg) 96%,white)}.inscribe-input:not(:disabled):not(:read-only):hover{background:#292a2f}}
@@ -306,6 +307,8 @@ html[data-view=app] :is(input,textarea,select){color-scheme:dark}
 input.inscribe-input:read-only:not(:disabled),textarea.inscribe-input:read-only:not(:disabled){background:#1d1e23;color:#c1c3cc}
 .inscribe-input:disabled{opacity:.45;cursor:not-allowed;background:#1b1c20;box-shadow:none}
 ${EXTENDED_CONTROLS_STYLE}
+.inscribe-choice-input:checked + .inscribe-choice-mark{color:var(--inscribe-accent-ink,#101115)}
+.inscribe-choice-input:checked + .inscribe-choice-mark :is(.inscribe-radio-dot,.inscribe-switch-thumb){background:var(--inscribe-accent-ink,#101115)}
 ${GLASS_BUTTON_STYLE}
 :focus-visible{outline:2px solid var(--inscribe-accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.inscribe-button:enabled:active{transform:none}}`;
