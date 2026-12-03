@@ -45,6 +45,8 @@ export function installWidgetGlass(doc: Document, send: (controls: WidgetGlassCo
 }
 
 export const WIDGET_GLASS_STYLE = `
+/* The native textfield skin can paint a rectangular inset over the rounded glass in WebKit. */
+.home-widget input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden]):not([type=file]){appearance:none;-webkit-appearance:none;background-image:none}
 .home-widget input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden]):not([type=file]):focus{outline:2px solid rgb(255 255 255 / 88%);outline-offset:-3px;border-radius:999px}
 html[data-widget-glass] .home-widget button:not([data-glass-ignore]){background:transparent!important;color:var(--widget-foreground,#fff)!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
 html[data-widget-glass] .home-widget button:not([data-glass-ignore])::before{background:transparent!important;box-shadow:none!important}

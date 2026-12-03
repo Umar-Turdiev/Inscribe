@@ -62,3 +62,9 @@ it('keeps focused widget field outlines inside the pill instead of outside the c
   const wrapper=document.createElement('div');wrapper.className='home-widget';wrapper.style.overflow='hidden';const input=document.createElement('input');input.setAttribute('aria-label','Grams');wrapper.append(input);document.body.append(wrapper);
   try {input.focus();const computed=getComputedStyle(input);expect(document.activeElement).toBe(input);expect(computed.outlineOffset).toBe('-3px');expect(computed.borderRadius).toBe('999px');expect(computed.outline).toContain('2px');} finally {wrapper.remove();style.remove();}
 });
+
+it('removes the native field skin and gradient without disabling editing or the inset focus ring',()=>{
+  const style=document.createElement('style');style.textContent='input{appearance:auto;-webkit-appearance:textfield;background-image:linear-gradient(black,white)}'+WIDGET_GLASS_STYLE;document.head.append(style);
+  const wrapper=document.createElement('div');wrapper.className='home-widget';const input=document.createElement('input');wrapper.append(input);document.body.append(wrapper);
+  try {input.focus();input.value='300';const computed=getComputedStyle(input);expect(computed.appearance).toBe('none');expect(computed.backgroundImage).toBe('none');expect(computed.outlineOffset).toBe('-3px');expect(document.activeElement).toBe(input);expect(input.value).toBe('300');} finally {wrapper.remove();style.remove();}
+});
