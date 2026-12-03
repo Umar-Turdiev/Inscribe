@@ -87,6 +87,13 @@ describe('Sidebar task modes', () => {
     }).overrideComponent(Sidebar, { set: { imports: [CdkTextareaAutosize, BuildActivity, StubThinkingOrb, MonoPulse, SourceLibrary, SurfaceDirective] } }).compileComponents();
   });
 
+  it('lets the routing model select the prepared parking app without editing the current app',async()=>{
+    gemini.generateText.mockReturnValueOnce(of(JSON.stringify({mode:'intake_summary',message:'I’ll prepare your parking timer.',summary:'Build a parking timer with a countdown, manual parking spot and add 15 minute widget.',preparedAppId:'parking-timer'})));
+    const fixture=TestBed.createComponent(Sidebar);fixture.detectChanges();const sidebar=fixture.componentInstance as any;
+    sidebar.draft.set('Build a parking timer with a countdown, spot note and +15 minute widget.');sidebar.send();await vi.waitFor(()=>expect(sidebar.isSending()).toBe(false));
+    expect(gemini.generateText.mock.calls[0][0].systemInstruction).toContain('preparedAppId "parking-timer"');expect(context.addIntent).toHaveBeenCalledWith(expect.stringContaining('parking timer'),undefined,expect.objectContaining({id:'parking-timer',request:expect.stringContaining('spot note')}));expect(builder.buildFromContext).toHaveBeenCalledOnce();expect(builder.updateCodeApp).not.toHaveBeenCalled();
+  });
+
   it('answers from the selected app sources and renders expandable citations without editing', async () => {
     const evidence = { ref: 'E1', sourceId: 'lease', sourceName: 'lease.pdf', span: { sourceId: 'lease', start: 0, end: 10, page: 2 }, text: 'Monthly rent is $800.' };
     const retrieve = vi.spyOn(TestBed.inject(RetrievalService), 'retrieve').mockResolvedValue({ prompt: 'SOURCE EVIDENCE: Monthly rent is $800.',

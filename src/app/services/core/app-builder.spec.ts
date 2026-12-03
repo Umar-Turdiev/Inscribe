@@ -7,11 +7,11 @@ import { OperationCancelledError } from './cancellation';
 import { WidgetLayoutError } from './widget-contract';
 
 describe('builder activity', () => {
-  function setup(retrieval?: any) {
-    const context = { items: () => [{ kind: 'intent', text: 'Build a notes app' }] };
+  function setup(retrieval?: any, prepared?: any, intent = 'Build a notes app') {
+    const context = { items: () => [{ kind: 'intent', text: intent, request: intent, preparedAppId: prepared ? 'parking-timer' : undefined }] };
     const gemini = { generateText: vi.fn(), lastUsage: () => null, lastFinishReason: () => 'STOP' };
     const registry = { apps: () => [], createCodeApp: vi.fn().mockResolvedValue({}), getCodeArtifact: vi.fn(), installCodeVersion: vi.fn().mockResolvedValue(undefined) };
-    const compiler = { compile: vi.fn() };
+    const compiler = { compile: vi.fn(), verifyJavascript: vi.fn().mockResolvedValue(true) };
     const bridge = {};
     const store = { deleteApp: vi.fn().mockResolvedValue(undefined), copyAppRecords: vi.fn().mockResolvedValue(undefined) };
     const router = { url: '/', events: EMPTY, navigate: vi.fn().mockImplementation(async (parts: string[]) => {
@@ -20,10 +20,22 @@ describe('builder activity', () => {
     }) };
     const builder = new AppBuilderService(
       context as any, gemini as any, registry as any, compiler as any,
-      bridge as any, store as any, router as any, retrieval,
+      bridge as any, store as any, router as any, retrieval, prepared,
     );
     return { builder, gemini, registry, compiler, router };
   }
+
+  it('reveals checked prepared UI in stages and installs it without builder model calls',async()=>{
+    vi.useFakeTimers();
+    const template={appId:'prepared-parking-timer',versionId:'prepared',manifest:REFERENCE_MANIFEST,source:'const PARKING_DEFAULT_MINUTES = 60;\n'+REFERENCE_SOURCE,css:'.parking-app{color:white}',javascript:'code',digest:'hash',diagnostics:[],hasWidget:true};
+    const prepared={select:vi.fn().mockReturnValue('parking-timer'),load:vi.fn().mockResolvedValue(template)};
+    const {builder,gemini,registry,compiler}=setup(undefined,prepared,'Build a parking timer for 2 hours');compiler.compile.mockResolvedValue({javascript:'compiled',digest:'new',diagnostics:[],hasWidget:true});vi.spyOn(builder,'inspectCandidate').mockResolvedValue(null);
+    try {const work=builder.buildFromContext();await vi.advanceTimersByTimeAsync(901);expect(builder.previewCandidate()?.css).toContain('visibility:hidden');expect(registry.createCodeApp).not.toHaveBeenCalled();await vi.advanceTimersByTimeAsync(2200);expect(builder.previewCandidate()?.versionId).toContain('rehearsal-2');await vi.advanceTimersByTimeAsync(10000);await work;expect(gemini.generateText).not.toHaveBeenCalled();expect(registry.createCodeApp).toHaveBeenCalledOnce();expect(registry.createCodeApp.mock.calls[0][0].source).toContain('PARKING_DEFAULT_MINUTES = 120');expect(registry.createCodeApp.mock.calls[0][0].css).not.toContain('visibility:hidden');expect(builder.debug().generationAttempts).toBe(0);expect(builder.status().phase).toBe('done');}finally{vi.useRealTimers();}
+  });
+  it('stops a rehearsed preview before saving and never falls back to code generation',async()=>{
+    vi.useFakeTimers();const prepared={select:()=> 'parking-timer',load:vi.fn().mockResolvedValue({source:'const PARKING_DEFAULT_MINUTES = 60;',javascript:'code',digest:'hash',css:''})};const {builder,gemini,registry,compiler}=setup(undefined,prepared,'Build a parking timer');compiler.compile.mockResolvedValue({javascript:'code',digest:'hash',diagnostics:[],hasWidget:true});
+    try {const work=builder.buildFromContext();const checked=expect(work).rejects.toBeInstanceOf(OperationCancelledError);await vi.advanceTimersByTimeAsync(1000);builder.cancelBuild();await checked;expect(registry.createCodeApp).not.toHaveBeenCalled();expect(gemini.generateText).not.toHaveBeenCalled();expect(builder.previewCandidate()).toBeNull();}finally{vi.useRealTimers();}
+  });
 
   const packageText = JSON.stringify({ manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: '' });
   it('publishes streamed layout sections before generation finishes without compiling unfinished code', async () => {

@@ -19,6 +19,7 @@ import { parsePatchJson } from './patch-json';
 import { AppSurface, VisualFrame, VisualReference, visualReport, parseVisualReview, existingWidgetCss, replaceWidgetCss, changedCssDeclarations } from './visual-feedback';
 import { chatStyleReference } from './chat-target';
 import { GENERATED_APP_BORDER_RULE, GENERATED_APP_DESIGN_CONTEXT, RenderedUiSummary, reviewGeneratedAppDesign } from './generated-app-design';
+import { PreparedAppsService, PARKING_BUILD_LAYOUT, parkingMinutes, preparedStepPreview, preparedBuildDelay } from './prepared-apps';
 import { BuildLayout, BUILD_LAYOUT_PROMPT, safeBuildLayout, streamedBuildLayout } from './build-layout';
 
 export const BUILD_ATTEMPT_LIMIT = 10;
@@ -299,6 +300,7 @@ export class AppBuilderService {
     private readonly store: CodeAppStore,
     private readonly router: Router,
     @Optional() private readonly retrieval: RetrievalService | null = null,
+    @Optional() private readonly preparedApps: PreparedAppsService | null = null,
   ) {
     this.router.events.pipe(filter((event) => event instanceof NavigationEnd)).subscribe((event) => {
       const finished = this.finishedAppId();
@@ -318,6 +320,8 @@ export class AppBuilderService {
     if (intentItem?.blueprint) this.buildLayout.set(intentItem.blueprint);
     try {
       await this.router.navigate(['/app', appId]);
+      const prepared = this.preparedApps?.select(intentItem?.request ?? intent,intent,intentItem?.preparedAppId,files.length>0);
+      if (prepared) { await this.buildPrepared(appId,prepared,intentItem?.request ?? intent); return; }
       await this.prepareEvidence(intent, null);
       const neighbors = await Promise.all(this.registry.apps().slice(0, 24).map(app => this.registry.getCodeArtifact(app.id).catch(() => null)));
       const usedColors = neighbors.filter(app => app?.hasWidget).map(app => widgetAppearance(app!.css).background);
@@ -345,6 +349,47 @@ export class AppBuilderService {
       this.evidenceContext = '';
       this.inspections.clear();
     }
+  }
+
+  private async buildPrepared(appId:string,id:string,request:string):Promise<void> {
+    const signal=this.runController?.signal;
+    this.buildLayout.set({...PARKING_BUILD_LAYOUT,sections:PARKING_BUILD_LAYOUT.sections.map(section=>({...section}))});
+    this.stage('Preparing your parking app','Using the prepared parking design. The preview timing is rehearsed; no builder model is generating code.');
+    const template=await waitCancellable(this.preparedApps!.load(id,signal),signal);
+    if(!await waitCancellable(this.compiler.verifyJavascript(template.javascript,template.digest),signal)) throw new Error('The prepared app failed its integrity check.');
+    const minutes=parkingMinutes(request);
+    if(minutes===null)throw new Error('The prepared parking timer supports 1 to 240 minutes.');
+    if(!template.source.includes('const PARKING_DEFAULT_MINUTES = 60;')) throw new Error('The prepared duration setting is missing.');
+    const source=template.source.replace('const PARKING_DEFAULT_MINUTES = 60;','const PARKING_DEFAULT_MINUTES = '+minutes+';');
+    this.stage('Checking the prepared app');
+    const compiled=await waitCancellable(this.compiler.compile(source),signal);
+    if(!compiled.hasWidget)throw new Error('The prepared parking widget is missing.');
+    const artifact:CodeAppArtifact={...template,...compiled,source,appId,versionId:crypto.randomUUID(),createdAt:Date.now()};
+    const layoutStep=(index:number)=>this.buildLayout.update(layout=>layout?{...layout,sections:layout.sections.map((section,i)=>({...section,state:i<index?'drafted':i===index?'coding':'planned'}))}:layout);
+    layoutStep(0);this.buildStreamPhase.set('code');
+    await preparedBuildDelay(900,signal);
+    this.previewCandidate.set(preparedStepPreview(artifact,1));
+    this.stage('Laying out the countdown');
+    await preparedBuildDelay(2200,signal);
+    layoutStep(1);this.previewCandidate.set(preparedStepPreview(artifact,2));
+    this.stage('Adding time controls');
+    await preparedBuildDelay(2200,signal);
+    layoutStep(2);this.previewCandidate.set(artifact);
+    this.stage('Preparing the parking spot and home widget');
+    await preparedBuildDelay(2200,signal);
+    this.stage('Checking the app and widget');
+    const rendered=await this.inspectCandidate(artifact,true,'app');
+    await this.inspectCandidate(artifact,true,'widget');
+    throwIfCancelled(signal);
+    artifact.designReview=reviewGeneratedAppDesign(artifact.manifest,artifact.source,artifact.css,request,rendered);
+    layoutStep(3);this.buildStreamPhase.set('styles');
+    this.record('success','Prepared app checks passed','Countdown, controls and home widget checked against isolated data.');
+    await preparedBuildDelay(1200,signal);
+    this.stage('Saving your parking app');
+    this.saving.set(true);
+    await this.registry.createCodeApp(this.completeArtifact(artifact));
+    this.record('success','App saved','A new working app was installed from the prepared design. No code-generation model requests were made.');
+    this.status.set({phase:'done',message:'Parking app ready.'});this.finishedAppId.set(appId);this.cleanupPreviewData();
   }
 
   async updateCodeApp(appId: string, request: string, conversation = '', target?: 'app' | 'widget' | 'both', reference?: VisualReference): Promise<void> {

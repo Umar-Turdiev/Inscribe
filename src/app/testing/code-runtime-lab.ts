@@ -1,3 +1,4 @@
+import { PreparedAppsService, PARKING_DEMO_PROMPT } from '../services/core/prepared-apps';
 import { CodeAppArtifact } from '../models/code-app';
 import { Component, DestroyRef, ElementRef, ViewChild, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
@@ -10,13 +11,14 @@ import { CodeAppStore } from '../services/core/code-app-store';
 import { CodeAppBridge } from '../services/core/code-app-bridge';
 import { codeAppDocument } from '../services/core/code-app-frame';
 import { WIDGET_SAFE_AREA, widgetSafeAreaFor } from '../design/widget-geometry';
-import { widgetContentInset, widgetContentBottom } from '../services/core/widget-contract';
+import { widgetContentInset, widgetContentBottom, widgetAppearance } from '../services/core/widget-contract';
 
 @Component({
   standalone: true,
   selector: 'app-code-runtime-lab',
   template: `<main style="padding:24px;background:#0b0c12;color:white;min-height:100dvh">
-    <h1>Code runtime lab</h1><button type="button" (click)="install()">Install reference app</button>
+    <h1>Code runtime lab</h1>
+    <fieldset><legend>Prepared build rehearsal</legend><label><input type="checkbox" [checked]="prepared.enabled()" (change)="prepared.setEnabled($any($event.target).checked)" /> Use the prepared parking app for matching new-build requests</label><p>{{ parkingPrompt }}</p><button type="button" (click)="previewPrepared()">Preview prepared parking app</button><p>Progressive preview timing is rehearsed. App and widget checks and saving are real. Other requests use the normal builder.</p></fieldset><button type="button" (click)="install()">Install reference app</button>
     <button type="button" (click)="inspect()">Inspect reference preview</button>
     <label>Saved app ID <input [value]="appId()" (input)="setAppId($event)" /></label>
     <button type="button" (click)="inspectSaved()" [disabled]="!appId().trim()">Inspect saved app</button>
@@ -37,12 +39,14 @@ import { widgetContentInset, widgetContentBottom } from '../services/core/widget
     }
     <p role="status">{{ status() }}</p>
     @if (inspectionImage()) { <img [src]="inspectionImage()" alt="Captured rendered view" style="display:block;max-width:100%;height:auto" /> }
-    <div #widgetMount [style.width.px]="testView() === 'widget' ? widgetSafeArea().width : 375" [style.height.px]="testView() === 'widget' ? widgetSafeArea().height : 760" style="background:#315b61;border-radius:20px;overflow:hidden"></div>
+    <div #widgetMount [style.width.px]="testView() === 'widget' ? widgetSafeArea().width : 375" [style.height.px]="testView() === 'widget' ? widgetSafeArea().height : 760" [style.background]="testBackground()" style="border-radius:20px;overflow:hidden"></div>
     @if (snapshot()) { <h2>Isolated test records</h2><pre style="white-space:pre-wrap">{{ snapshot() }}</pre> }
     @if (savedSource()) { <details><summary>Saved source</summary><pre style="white-space:pre-wrap">{{ savedSource() }}</pre></details> }
     </main>`,
 })
 export class CodeRuntimeLab {
+  readonly prepared = inject(PreparedAppsService);
+  readonly parkingPrompt = PARKING_DEMO_PROMPT;
   readonly widgetSafeArea = signal(WIDGET_SAFE_AREA);
   private readonly compiler = inject(CodeAppCompiler);
   private readonly registry = inject(MicroAppRegistryService);
@@ -55,6 +59,7 @@ export class CodeRuntimeLab {
   private testId: string | null = null;
   private testAppId: string | null = null;
   readonly testView = signal<'app' | 'widget'>('widget');
+  readonly testBackground = signal('#080808');
   private closeTest: (() => void) | null = null;
   readonly status = signal('Ready');
   readonly appId = signal('');
@@ -71,8 +76,13 @@ export class CodeRuntimeLab {
     this.destroy.onDestroy(() => { this.closeTest?.(); if (this.testId) void this.store.deleteApp(this.testId); });
   }
 
+  async previewPrepared(): Promise<void> { this.appId.set('prepared-parking-timer'); await this.testWidget('app'); }
+  private selectedArtifact(): Promise<CodeAppArtifact | null> {
+    return this.appId().trim() === 'prepared-parking-timer' ? this.prepared.load('parking-timer') : this.registry.getCodeArtifact(this.appId().trim());
+  }
+
   async loadEditable(): Promise<void> {
-    const artifact = await this.registry.getCodeArtifact(this.appId().trim());
+    const artifact = await this.selectedArtifact();
     if (!artifact) { this.status.set('Saved code app not found.'); return; }
     this.draftArtifact = artifact;
     this.draftDescription.set(artifact.manifest.description); this.draftSource.set(artifact.source); this.draftCss.set(artifact.css);
@@ -104,9 +114,10 @@ export class CodeRuntimeLab {
       this.closeTest?.();
       const keep = reuse && this.testId && this.testAppId === this.appId().trim();
       if (this.testId && !keep) { await this.store.deleteApp(this.testId); this.testId = null; }
-      const artifact = await this.registry.getCodeArtifact(this.appId().trim());
+      const artifact = await this.selectedArtifact();
       if (!artifact?.hasWidget) throw new Error('This saved app has no widget component.');
       this.widgetSafeArea.set(widgetSafeAreaFor(widgetContentInset(artifact.css), widgetContentBottom(artifact.css)));
+      this.testBackground.set(view === 'app' ? '#080808' : widgetAppearance(artifact.css).background);
       this.savedSource.set(artifact.source);
       const id = keep ? this.testId! : `widget-test-${crypto.randomUUID()}`;
       this.testId = id; this.testAppId = artifact.appId; this.testView.set(view);
@@ -142,7 +153,7 @@ export class CodeRuntimeLab {
 
   async useWideControls(): Promise<void> {
     try {
-      const artifact = await this.registry.getCodeArtifact(this.appId().trim());
+      const artifact = await this.selectedArtifact();
       if (!artifact?.hasWidget) throw new Error('This saved app has no widget component.');
       if (widgetContentInset(artifact.css) !== 8) await this.registry.installCodeVersion(artifact.appId, {
         ...artifact, versionId: crypto.randomUUID(), createdAt: Date.now(),
@@ -186,7 +197,7 @@ export class CodeRuntimeLab {
   async inspectSaved(view: 'app' | 'widget' = 'app'): Promise<void> {
     this.status.set('Inspecting saved app preview...');
     try {
-      const artifact = await this.registry.getCodeArtifact(this.appId().trim());
+      const artifact = await this.selectedArtifact();
       if (!artifact) throw new Error('Saved code app not found.');
       const summary = await this.builder.inspectCandidate(artifact, false, view);
       if (summary && view === 'widget') validateWidgetSummary(summary);

@@ -7,7 +7,7 @@ const paths = [
   'src/app/components/sidebar/assistant-replies.ts', 'src/app/services/core/build-layout.ts',
   'src/app/services/core/generated-app-design.ts', 'src/app/services/core/widget-contract.ts',
   'src/app/services/core/retrieval.ts', 'src/app/services/core/runtime-system-prompt.ts',
-  'src/app/services/core/app-builder.ts', 'src/app/components/sidebar/sidebar.ts',
+  'src/app/services/core/prepared-apps.ts', 'src/app/services/core/app-builder.ts', 'src/app/components/sidebar/sidebar.ts',
 ];
 const files = await Promise.all(paths.map(async path => ({path,file:ts.createSourceFile(path,await readFile(path,'utf8'),ts.ScriptTarget.Latest,true)})));
 const constants = new Map();

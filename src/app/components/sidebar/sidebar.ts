@@ -13,6 +13,7 @@ import { SurfaceDirective } from '../../design/surface.directive';
 import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
 import { UINode } from '../../models/ui-node';
 import { RUNTIME_SYSTEM_PROMPT } from '../../services/core/runtime-system-prompt';
+import { PreparedAppsService } from '../../services/core/prepared-apps';
 import { AppBuilderService } from '../../services/core/app-builder';
 import { EditingSurface, MobileUiService } from '../../services/core/mobile-ui';
 import { isWidgetOnlyRequest } from '../../services/core/widget-contract';
@@ -34,6 +35,7 @@ interface ChatMessage {
 }
 
 interface IntakeResponse {
+  preparedAppId?: string;
   type: 'follow_up' | 'summary';
   message: string;
   summary?: string;
@@ -41,6 +43,7 @@ interface IntakeResponse {
 }
 
 interface RoutedAssistantResponse {
+  preparedAppId?: string;
   mode: 'chat' | 'intake_follow_up' | 'intake_summary' | 'app_update' | 'context_switch';
   message: string;
   summary?: string;
@@ -191,6 +194,7 @@ export class Sidebar {
   private readonly context = inject(ContextService);
   private readonly retrieval = inject(RetrievalService);
   private readonly router = inject(Router);
+  private readonly preparedApps = inject(PreparedAppsService);
   private readonly registry = inject(MicroAppRegistryService);
   private readonly appBuilder = inject(AppBuilderService);
   private readonly mobileUi = inject(MobileUiService);
@@ -430,9 +434,9 @@ export class Sidebar {
         prompt: `Create a new micro-app from this request:\n${text}\nAvailable sources (metadata only; the builder will read their contents): ${this.sourceMetadata(null)}`,
         mode: 'chat',
         history,
-        systemInstruction: this.followUpCount >= 1
+        systemInstruction: (this.followUpCount >= 1
           ? `${INTAKE_SYSTEM_PROMPT}\n\nReturn a summary now using the conversation so far. Do not ask another follow-up.`
-          : INTAKE_SYSTEM_PROMPT,
+          : INTAKE_SYSTEM_PROMPT) + '\n' + this.preparedApps.routingInstructions(),
         temperature: 0.2,
         topP: 0.9,
         responseMimeType: 'application/json',
@@ -449,7 +453,7 @@ export class Sidebar {
       }
       this.followUpCount = 0;
       this.pushMessage('assistant', intake.message);
-      this.addBuildIntent(intake.summary!, intake.blueprint);
+      this.addBuildIntent(intake.summary!, intake.blueprint, intake.preparedAppId, text);
       await this.buildFromLatestIntent();
     } catch (err: unknown) {
       if (err instanceof OperationCancelledError) return;
@@ -516,9 +520,10 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
         prompt,
         mode: 'chat',
         history: routeHistory,
-        systemInstruction: ROUTER_SYSTEM_PROMPT,
+        systemInstruction: ROUTER_SYSTEM_PROMPT + '\n' + this.preparedApps.routingInstructions(),
         responseSchema: { type: 'OBJECT', properties: {
           mode: { type: 'STRING', enum: ['chat', 'intake_follow_up', 'intake_summary', 'app_update', 'context_switch'] }, message: { type: 'STRING' },
+          ...(this.preparedApps.enabled()?{preparedAppId:{type:'STRING',enum:['parking-timer']}}:{}),
           summary: { type: 'STRING' }, appId: { type: 'STRING', ...(this.registry.apps().length ? { enum: this.registry.apps().map(item => item.id) } : {}) }, target: { type: 'STRING', enum: ['app', 'widget', 'both'] },
           reference: { type: 'STRING', description: 'Exact target-identifying words from the current message, e.g. the finance app. Empty for vague follow-ups.' },
           blueprint: { type: 'OBJECT', properties: { title: { type: 'STRING' }, columns: { type: 'INTEGER' }, sections: { type: 'ARRAY', items: { type: 'OBJECT', properties: {
@@ -565,7 +570,7 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
         }
         this.followUpCount = 0;
         this.pushMessage('assistant', routed.message);
-        this.addBuildIntent(routed.summary, routed.blueprint);
+        this.addBuildIntent(routed.summary, routed.blueprint, routed.preparedAppId, text);
         await this.buildFromLatestIntent();
         return;
       }
@@ -752,6 +757,7 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
         type: parsed.type,
         message: parsed.message,
         summary: parsed.summary,
+        preparedAppId: typeof parsed.preparedAppId === 'string' ? parsed.preparedAppId : undefined,
         blueprint: safeBuildLayout(parsed.blueprint) ?? undefined,
       };
     } catch {
@@ -821,6 +827,7 @@ ${layout ? `Current legacy app JSON:\n${JSON.stringify(layout, null, 2)}\n` : ''
       return {
         mode,
         message,
+        preparedAppId: typeof parsed['preparedAppId'] === 'string' ? parsed['preparedAppId'] : undefined,
         summary: parsed['summary'] as string | undefined,
         blueprint: safeBuildLayout(parsed['blueprint']) ?? undefined,
         appId: typeof parsed['appId'] === 'string' ? parsed['appId'] : undefined,
@@ -1288,7 +1295,9 @@ Additional constraint for this call:
     this.addBuildIntent(parsed.summary, parsed.blueprint);
   }
 
-  private addBuildIntent(summary: string, blueprint?: BuildLayout): void {
+  private addBuildIntent(summary: string, blueprint?: BuildLayout, hint?: string, request = summary): void {
+    const prepared = this.preparedApps.select(request,summary,hint,this.context.items().some(item=>item.kind==='file'));
+    if (prepared) { this.context.addIntent(summary,blueprint,{id:prepared,request}); return; }
     if (blueprint) this.context.addIntent(summary, blueprint);
     else this.context.addIntent(summary);
   }

@@ -27,6 +27,8 @@ export interface ContextItem {
   text?: string;
   seed: number;
   blueprint?: BuildLayout;
+  preparedAppId?: string;
+  request?: string;
 }
 
 @Injectable({
@@ -45,7 +47,7 @@ export class ContextService {
     next.forEach((item, index) => { void (target ? this.retrieval?.ingestFile(incoming[index], item.id, target) : this.retrieval?.ingestFile(incoming[index], item.id)); });
   }
 
-  addIntent(text: string, blueprint?: unknown): void {
+  addIntent(text: string, blueprint?: unknown, prepared?: { id: string; request: string }): void {
     const trimmed = text.trim();
     if (!trimmed) {
       return;
@@ -63,6 +65,7 @@ export class ContextService {
       seed: stamp % 997,
     };
 
+    if (prepared?.id === 'parking-timer') { item.preparedAppId = prepared.id; item.request = prepared.request; }
     const plan = safeBuildLayout(blueprint);
     if (plan) item.blueprint = plan;
     this.pushItems([item]);
