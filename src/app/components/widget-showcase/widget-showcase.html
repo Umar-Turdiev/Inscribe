@@ -1,5 +1,11 @@
 <main class="widget-artboard" aria-label="Widget collection">
-  <div class="showcase-grid">
+  @if (exportMode) {
+    <div class="export-controls">
+      <button type="button" (click)="downloadPng()" [disabled]="exporting()">{{ exporting() ? 'Exporting…' : 'Download transparent PNG' }}</button>
+      @if (exportError()) { <p role="alert">{{ exportError() }}</p> }
+    </div>
+  }
+  <div class="showcase-grid" #collection>
     @for (widget of widgets; track widget.id) {
       <article [class]="'showcase-card ' + widget.id" [class.light]="widget.light" [style.background]="widget.base" [style.color]="widget.ink" [style.--ink]="widget.ink" [appSquircle]="radius" [squircleEdge]="widget.edge" [attr.aria-label]="widget.name">
         <div class="card-content">

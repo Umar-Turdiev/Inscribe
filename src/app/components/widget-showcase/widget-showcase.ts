@@ -1,4 +1,5 @@
-import { ChangeDetectionStrategy, Component } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, ViewChild, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { SquircleDirective } from '../../design/squircle.directive';
 import { WIDGET_RADIUS } from '../../design/materials';
 import { FAUX_GLASS } from '../../design/faux-glass';
@@ -28,6 +29,32 @@ function clockDots() {
   host:{'[style.--glass-fill]':'glass.normal','[style.--dark-glass-fill]':'glass.dark','[style.--glass-blur]':'glass.blur','[style.--glass-edge]':'glass.edge','[style.--dark-glass-edge]':'glass.darkEdge'},
 })
 export class WidgetShowcase {
+  @ViewChild('collection') private collection!: ElementRef<HTMLElement>;
+  protected readonly exportMode = inject(ActivatedRoute).snapshot.queryParamMap.has('export');
+  protected readonly exporting = signal(false);
+  protected readonly exportError = signal('');
+
+  protected async downloadPng() {
+    this.exporting.set(true);
+    this.exportError.set('');
+    try {
+      const { toBlob } = await import('html-to-image');
+      await document.fonts.ready;
+      const blob = await toBlob(this.collection.nativeElement, { pixelRatio: 4, skipFonts: true });
+      if (!blob) throw new Error('PNG capture failed');
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'inscribe-nine-widgets-transparent.png';
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    } catch {
+      this.exportError.set('Could not export. Please try again.');
+    } finally {
+      this.exporting.set(false);
+    }
+  }
+
   protected readonly radius=WIDGET_RADIUS;
   protected readonly glass=FAUX_GLASS;
   protected readonly dots=clockDots();

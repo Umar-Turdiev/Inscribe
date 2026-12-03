@@ -58,7 +58,7 @@ flowchart TD
 - `/app/:id` hosts a saved micro-app.
 - `/controls` opens a full-width gallery of the sixteen shared React components. Open it from Controls in the home heading. It has its own desktop layout, independent of the mobile shell bounds.
 - `/indicators?status=1` is a standalone presentation embed: `1` connecting, `2` working, `3` solving, `4` searching. Missing or invalid statuses default to `1`. It uses the existing app animations, centered in a 280×280 iframe with a 200px canvas and comfortable padding, without the mobile shell or controls. Query parameter changes update the indicator in place.
-- `/widgets` is a standalone, static nine-widget presentation artboard with no app shell, chat, navigation or live data. It uses the shared 60px Lisse shape and glass-like controls, arranged in staggered columns.
+- `/widgets` is a standalone, static nine-widget presentation artboard with no app shell, chat, navigation or live data. It uses the shared 60px Lisse shape and glass-like controls, arranged in staggered columns. Add `?export=1` for a transparent PNG download at four times the rendered resolution; the export control is excluded from the image.
 - `/runtime-lab` tests the legacy runtime. `/code-runtime-lab` is available in development for code-app checks.
 - Matching parking-timer requests can use the prepared build rehearsal on this presentation branch. Preview it or disable it in `/code-runtime-lab`; see [prepared build notes](docs/starter-apps.md#prepared-parking-build-rehearsal).
 
