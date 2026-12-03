@@ -245,4 +245,81 @@ describe('generated widget previews', () => {
     expect(registry.getCodeArtifact).toHaveBeenCalledTimes(2);
     expect(fixture.nativeElement.querySelector('iframe')).not.toBe(frame);
   });
+
+  it('previews a drag without saving, restores cancellation, and commits a drop once', () => {
+    registry.apps.set([
+      { id: 'app-one', title: 'Timer', createdAt: 1 },
+      { id: 'app-two', title: 'Water', createdAt: 2 },
+      { id: 'app-three', title: 'Budget', createdAt: 3 },
+    ]);
+    registry.reorderApps.mockImplementation((ids: string[]) => {
+      const apps = registry.apps(); registry.apps.set(ids.map(id => apps.find(app => app.id === id)!));
+    });
+    const fixture = TestBed.createComponent(Home);
+    const home = fixture.componentInstance as any;
+    home.ui.arranging.set(true); fixture.detectChanges();
+    const slots = [...(fixture.nativeElement as HTMLElement).querySelectorAll<HTMLElement>('.widget-slot')];
+    const rect = (slot: HTMLElement) => {
+      const index = Number(slot.style.order);
+      return { left: (index % 2) * 160, top: Math.floor(index / 2) * 200 + (index % 2) * 33 };
+    };
+    vi.spyOn(home, 'slotRect').mockImplementation((slot: unknown) => rect(slot as HTMLElement));
+    for (const slot of slots) {
+      Object.defineProperties(slot, { offsetWidth: { value: 150 }, offsetHeight: { value: 180 } });
+      vi.spyOn(slot, 'getBoundingClientRect').mockImplementation(() => {
+        const r = rect(slot); return new DOMRect(r.left, r.top, 150, 180);
+      });
+    }
+    home.startDrag(home.cards()[0], { x: 50, y: 50 });
+    home.moveDrag({ x: 210, y: 83 });
+    expect(home.cards().map((card: { id: string }) => card.id)).toEqual(['app-two', 'app-one', 'app-three']);
+    expect(registry.reorderApps).not.toHaveBeenCalled();
+    home.finishDrag(true);
+    expect(home.cards().map((card: { id: string }) => card.id)).toEqual(['app-one', 'app-two', 'app-three']);
+    expect(registry.reorderApps).not.toHaveBeenCalled();
+    expect(slots[0].style.translate).toBe('');
+
+    home.startDrag(home.cards()[0], { x: 50, y: 50 });
+    home.moveDrag({ x: 210, y: 83 });
+    home.ui.arranging.set(false); fixture.detectChanges();
+    expect(home.draggingId()).toBeNull();
+    expect(home.cards().map((card: { id: string }) => card.id)).toEqual(['app-one', 'app-two', 'app-three']);
+    expect(registry.reorderApps).not.toHaveBeenCalled();
+    home.ui.arranging.set(true); fixture.detectChanges();
+
+    home.startDrag(home.cards()[0], { x: 50, y: 50 });
+    home.moveDrag({ x: 210, y: 83 });
+    home.finishDrag(false);
+    expect(registry.reorderApps).toHaveBeenCalledExactlyOnceWith(['app-two', 'app-one', 'app-three']);
+    expect(home.draggingId()).toBeNull();
+    expect(fixture.nativeElement.querySelectorAll('.widget-slot')[0]).toBe(slots[0]);
+  });
+
+  it('scrolls toward the viewport edges while dragging and stops the frame loop on cancellation', () => {
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockReturnValue(42);
+    const cancel = vi.spyOn(window, 'cancelAnimationFrame');
+    try {
+      const fixture = TestBed.createComponent(Home);
+      const home = fixture.componentInstance as any;
+      home.ui.arranging.set(true); fixture.detectChanges();
+      const scroll = document.createElement('div');
+      vi.spyOn(scroll, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 340, 500));
+      home.startDrag(home.cards()[0], { x: 50, y: 50 });
+      home.drag.scroll = scroll;
+      vi.spyOn(home, 'moveDrag').mockImplementation(() => undefined);
+      home.drag.pointer = { x: 50, y: 480 };
+      home.scrollDrag(16.7);
+      expect(scroll.scrollTop).toBeGreaterThan(0);
+      const down = scroll.scrollTop;
+      home.drag.pointer = { x: 50, y: 0 };
+      home.scrollDrag(33.4);
+      expect(scroll.scrollTop).toBeLessThan(down);
+      home.finishDrag(true);
+      expect(cancel).toHaveBeenCalledWith(42);
+      const frames = raf.mock.calls.length;
+      home.scrollDrag(50.1);
+      expect(raf).toHaveBeenCalledTimes(frames);
+      fixture.destroy();
+    } finally { raf.mockRestore(); cancel.mockRestore(); }
+  });
 });

@@ -39,6 +39,7 @@
 .widget-layout { container-type: inline-size; }
 .widget-slot { min-width: 0; width: 100%; }
 .widget-grid {
+  position: relative;
   display: grid;
   reading-flow: grid-order;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -376,6 +377,10 @@
 }
 
 .is-arranging .widget-title { visibility: hidden; }
+.is-arranging .widget-slot { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.is-arranging .widget-preview { pointer-events: none; }
+.widget-slot.dragging { z-index: 10; cursor: grabbing; }
+.is-arranging .widget-slot.dragging .widget { animation: none; rotate: 0deg; scale: 1.035; box-shadow: 0 12px 24px #0006; }
 .is-arranging .widget { animation: widget-jiggle 140ms ease-in-out var(--jiggle-delay,0ms) infinite alternate; transform-origin: 50% 55%; }
 @keyframes widget-jiggle { from { rotate: -.55deg; } to { rotate: .55deg; } }
 

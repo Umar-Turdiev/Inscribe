@@ -16,6 +16,7 @@ import { WIDGET_RADIUS } from '../../design/materials';
 import { WidgetRestyleService } from '../../services/core/widget-restyle';
 import { WIDGET_GEOMETRY } from '../../design/widget-geometry';
 import { WidgetArrangeControls } from './widget-arrange-controls';
+import { WidgetDragDirective, WidgetDragPoint } from './widget-drag.directive';
 
 type WidgetTone = 'teal' | 'violet' | 'rose' | 'orange' | 'blue' | 'neutral';
 type WidgetVariant = 'bars' | 'progress' | 'ring' | 'timer' | 'number';
@@ -39,7 +40,7 @@ interface WidgetCard {
 
 @Component({
   selector: 'app-home',
-  imports: [RouterLink, CodeWidget, SquircleDirective, WidgetArrangeControls],
+  imports: [RouterLink, CodeWidget, SquircleDirective, WidgetArrangeControls, WidgetDragDirective],
   templateUrl: './home.html',
   styleUrl: './home.scss',
   host: {
@@ -76,9 +77,19 @@ export class Home implements OnDestroy {
   private readonly loadingVersions = new Map<string, string>();
   private readonly mountOrder = new Map<string, number>();
   private nextMountOrder = 0;
+  private readonly draftOrder = signal<string[] | null>(null);
+  protected readonly draggingId = signal<string | null>(null);
+  private drag: { element: HTMLElement; offset: WidgetDragPoint; pointer: WidgetDragPoint; scroll: HTMLElement | null } | null = null;
+  private dragFrame = 0;
+  private dragTime = 0;
   protected readonly cards = computed(() => {
     this.registry.revision();
-    const apps = this.registry.apps();
+    let apps = this.registry.apps();
+    const draft = this.draftOrder();
+    if (draft) {
+      const byId = new Map(apps.map(app => [app.id, app]));
+      apps = [...draft.flatMap(id => byId.has(id) ? [byId.get(id)!] : []), ...apps.filter(app => !draft.includes(app.id))];
+    }
     return apps.map((app) => this.toCard(app));
   });
   protected readonly positions = computed(() => new Map(this.cards().map((card, index) => [card.id, index])));
@@ -103,7 +114,7 @@ export class Home implements OnDestroy {
   }
 
   constructor() {
-    effect(() => { if (!this.ui.arranging()) this.cancelSwaps(); });
+    effect(() => { if (!this.ui.arranging()) { this.finishDrag(true); this.cancelSwaps(); } });
     void this.starters.ensureInstalled().then(() => {
       if (!this.starters.error() && this.builder.status().phase !== 'building') void this.widgetRestyle.applyOnce();
     });
@@ -186,15 +197,21 @@ export class Home implements OnDestroy {
     if (index < 0 || target < 0 || target >= apps.length) {
       return;
     }
+    [apps[index], apps[target]] = [apps[target], apps[index]];
+    this.animateLayout(() => this.registry.reorderApps(apps.map((app) => app.id)));
+  }
+
+  private animateLayout(update: () => void): void {
     // Capture current visual positions before cancelling any unfinished swap.
     const positions = new Map(this.widgetSlots().map(({ nativeElement: el }) =>
       [el.dataset['appId'], el.getBoundingClientRect()] as const));
     this.cancelSwaps();
-    [apps[index], apps[target]] = [apps[target], apps[index]];
-    this.registry.reorderApps(apps.map((app) => app.id));
+    update();
     this.changeDetector.detectChanges();
+    this.positionDrag();
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
     for (const { nativeElement: el } of this.widgetSlots()) {
+      if (el.dataset['appId'] === this.draggingId()) continue;
       const before = positions.get(el.dataset['appId']);
       if (!before || typeof el.animate !== 'function') continue;
       const after = el.getBoundingClientRect();
@@ -209,12 +226,100 @@ export class Home implements OnDestroy {
     }
   }
 
+  protected startDrag(card: WidgetCard, pointer: WidgetDragPoint): void {
+    if (!this.ui.arranging() || this.drag) return;
+    const element = this.widgetSlots().find(slot => slot.nativeElement.dataset['appId'] === card.id)?.nativeElement;
+    if (!element) return;
+    const rect = element.getBoundingClientRect();
+    this.cancelSwaps();
+    this.drag = { element, offset: { x: pointer.x - rect.left, y: pointer.y - rect.top }, pointer,
+      scroll: element.closest<HTMLElement>('.workspace') };
+    this.draggingId.set(card.id);
+    this.draftOrder.set(this.cards().map(item => item.id));
+    this.dragTime = 0;
+    this.dragFrame = requestAnimationFrame(time => this.scrollDrag(time));
+  }
+
+  protected moveDrag(pointer: WidgetDragPoint): void {
+    if (!this.drag) return;
+    this.drag.pointer = pointer;
+    this.positionDrag();
+    const element = this.drag.element;
+    const center = { x: pointer.x - this.drag.offset.x + element.offsetWidth / 2,
+      y: pointer.y - this.drag.offset.y + element.offsetHeight / 2 };
+    for (const { nativeElement: target } of this.widgetSlots()) {
+      if (target === element) continue;
+      const rect = this.slotRect(target);
+      if (center.x < rect.left + 8 || center.x > rect.left + target.offsetWidth - 8 ||
+          center.y < rect.top + 8 || center.y > rect.top + target.offsetHeight - 8) continue;
+      const order = this.cards().map(item => item.id);
+      const from = order.indexOf(this.draggingId()!), to = order.indexOf(target.dataset['appId']!);
+      if (from < 0 || to < 0 || from === to) return;
+      order.splice(to, 0, order.splice(from, 1)[0]);
+      this.animateLayout(() => this.draftOrder.set(order));
+      return;
+    }
+  }
+
+  private slotRect(element: HTMLElement): { left: number; top: number } {
+    const grid = element.parentElement!;
+    const rect = grid.getBoundingClientRect();
+    const transform = getComputedStyle(element).transform;
+    const stagger = !transform || transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42;
+    const left = rect.left + element.offsetLeft, top = rect.top + element.offsetTop + stagger;
+    return { left, top };
+  }
+
+  private positionDrag(): void {
+    if (!this.drag) return;
+    const { element, pointer, offset } = this.drag;
+    const rect = this.slotRect(element);
+    element.style.translate = `${pointer.x - offset.x - rect.left}px ${pointer.y - offset.y - rect.top}px`;
+  }
+
+  private scrollDrag(time: number): void {
+    if (!this.drag) return;
+    const scroll = this.drag.scroll;
+    if (scroll) {
+      const rect = scroll.getBoundingClientRect();
+      const y = this.drag.pointer.y, bottom = Math.min(rect.bottom, window.innerHeight) - 88;
+      const velocity = y < rect.top + 64 ? -Math.min(1, (rect.top + 64 - y) / 64) :
+        y > bottom - 64 ? Math.min(1, (y - bottom + 64) / 64) : 0;
+      const before = scroll.scrollTop;
+      scroll.scrollTop += velocity * 12 * Math.min(32, this.dragTime ? time - this.dragTime : 16.7) / 16.7;
+      if (scroll.scrollTop !== before) this.moveDrag(this.drag.pointer);
+    }
+    this.dragTime = time;
+    this.dragFrame = requestAnimationFrame(next => this.scrollDrag(next));
+  }
+
+  protected finishDrag(cancelled: boolean): void {
+    const drag = this.drag;
+    if (!drag) return;
+    cancelAnimationFrame(this.dragFrame);
+    const order = this.cards().map(item => item.id);
+    const update = () => {
+      this.drag = null;
+      this.draggingId.set(null);
+      drag.element.style.translate = '';
+      try {
+        if (!cancelled && order.some((id, index) => this.registry.apps()[index]?.id !== id)) this.registry.reorderApps(order);
+      } finally { this.draftOrder.set(null); }
+    };
+    if (this.ui.arranging()) this.animateLayout(update);
+    else { this.cancelSwaps(); update(); }
+  }
+
   private cancelSwaps(): void {
     for (const animation of this.swaps) animation.cancel();
     this.swaps.clear();
   }
 
-  ngOnDestroy(): void { this.cancelSwaps(); }
+  ngOnDestroy(): void {
+    cancelAnimationFrame(this.dragFrame);
+    this.drag = null;
+    this.cancelSwaps();
+  }
 
   protected async remove(card: WidgetCard): Promise<void> {
     if (!window.confirm(`Remove ${card.title}? Its saved data will also be deleted.`)) {

@@ -19,7 +19,8 @@
   <div class="widget-layout"><div class="widget-grid">
     @for (card of renderCards(); track card.id) {
       @let position = positions().get(card.id)!;
-      <div #widgetSlot class="widget-slot" [attr.data-app-id]="card.id" [style.order]="position" [class.column-offset]="position % 2 === 1" [style.--jiggle-delay.ms]="-(position % 4) * 47">
+      <div #widgetSlot class="widget-slot" [attr.data-app-id]="card.id" [style.order]="position" [class.column-offset]="position % 2 === 1" [class.dragging]="draggingId() === card.id" [style.--jiggle-delay.ms]="-(position % 4) * 47"
+        [appWidgetDrag]="ui.arranging()" (widgetDragStart)="startDrag(card, $event)" (widgetDragMove)="moveDrag($event)" (widgetDragEnd)="finishDrag($event.cancelled)">
       <article
         [appSquircle]="widgetRadius"
         [squircleEdge]="card.appearance?.edge"
