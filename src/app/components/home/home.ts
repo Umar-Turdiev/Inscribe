@@ -15,6 +15,7 @@ import { SquircleDirective } from '../../design/squircle.directive';
 import { WIDGET_RADIUS } from '../../design/materials';
 import { WidgetRestyleService } from '../../services/core/widget-restyle';
 import { WIDGET_GEOMETRY } from '../../design/widget-geometry';
+import { FAUX_GLASS } from '../../design/faux-glass';
 
 type WidgetTone = 'teal' | 'violet' | 'rose' | 'orange' | 'blue' | 'neutral';
 type WidgetVariant = 'bars' | 'progress' | 'ring' | 'timer' | 'number';
@@ -46,6 +47,9 @@ interface WidgetCard {
     '[style.--widget-side.px]': 'widgetGeometry.side',
     '[style.--widget-bottom.px]': 'widgetGeometry.bottom',
     '[style.--widget-min-height.px]': 'widgetGeometry.minCardHeight',
+    '[style.--arrange-glass]': 'arrangeGlass.dark',
+    '[style.--arrange-edge]': 'arrangeGlass.darkEdge',
+    '[style.--arrange-blur]': 'arrangeGlass.blur',
   },
 })
 export class Home {
@@ -59,6 +63,7 @@ export class Home {
   protected readonly widgetRestyle = inject(WidgetRestyleService);
   protected readonly widgetRadius=WIDGET_RADIUS;
   protected readonly widgetGeometry = WIDGET_GEOMETRY;
+  protected readonly arrangeGlass = FAUX_GLASS;
 
   protected readonly focusedId = signal<string | null>(null);
   protected readonly buildBanner = computed(() =>

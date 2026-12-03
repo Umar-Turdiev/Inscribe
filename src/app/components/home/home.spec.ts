@@ -17,6 +17,7 @@ describe('generated widget previews', () => {
     getLayout: ReturnType<typeof vi.fn>;
     runtimeIdFor: ReturnType<typeof vi.fn>;
     updateAppLayout: ReturnType<typeof vi.fn>;
+    reorderApps: ReturnType<typeof vi.fn>;
   };
   let router: { navigate: ReturnType<typeof vi.fn> };
 
@@ -31,6 +32,7 @@ describe('generated widget previews', () => {
       getLayout: vi.fn().mockImplementation(() => layout),
       runtimeIdFor: vi.fn().mockReturnValue('micro-app:app-one'),
       updateAppLayout: vi.fn(),
+      reorderApps: vi.fn(),
     };
     await TestBed.configureTestingModule({
       imports: [Home],
@@ -120,5 +122,33 @@ describe('generated widget previews', () => {
     expect(banner.textContent).toContain('Checking TypeScript');
     banner.click();
     expect(router.navigate).toHaveBeenCalledWith(['/app', 'app-building']);
+  });
+
+  it('keeps app navigation inactive while arranging and disables moves past either end', () => {
+    registry.apps.set([
+      { id: 'app-one', title: 'Timer', createdAt: 1 },
+      { id: 'app-two', title: 'Water', createdAt: 2 },
+      { id: 'app-three', title: 'Budget', createdAt: 3 },
+    ]);
+    const fixture = TestBed.createComponent(Home);
+    const home = fixture.componentInstance as any;
+    home.ui.arranging.set(true);
+    fixture.detectChanges();
+    const element = fixture.nativeElement as HTMLElement;
+    const earlier = element.querySelector('[aria-label="Move Timer earlier"]') as HTMLButtonElement;
+    const later = element.querySelector('[aria-label="Move Budget later"]') as HTMLButtonElement;
+    expect(earlier.disabled).toBe(true);
+    expect(later.disabled).toBe(true);
+    (element.querySelector('.widget-title') as HTMLButtonElement).click();
+    (element.querySelector('.widget-preview') as HTMLButtonElement).click();
+    expect(router.navigate).not.toHaveBeenCalled();
+
+    (element.querySelector('[aria-label="Move Water later"]') as HTMLButtonElement).click();
+    expect(registry.reorderApps).toHaveBeenCalledWith(['app-one', 'app-three', 'app-two']);
+    home.ui.arranging.set(false);
+    fixture.detectChanges();
+    expect(element.querySelector('.arrange-controls')).toBeNull();
+    (element.querySelector('.widget-title') as HTMLButtonElement).click();
+    expect(router.navigate).toHaveBeenCalledWith(['/app', 'app-one']);
   });
 });

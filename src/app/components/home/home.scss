@@ -376,27 +376,40 @@
 .arrange-controls {
   position: absolute;
   z-index: 9;
-  inset: auto 5px 5px;
+  bottom: 18px;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
-  justify-content: center;
-  gap: 5px;
-  padding: 6px;
-  border-radius: 18px;
-  background: rgba(24, 24, 29, 0.94);
+  padding: 2px;
+  border-radius: 999px;
+  background: var(--arrange-glass);
+  box-shadow: var(--arrange-edge);
+  -webkit-backdrop-filter: blur(var(--arrange-blur));
+  backdrop-filter: blur(var(--arrange-blur));
 }
 
 .arrange-controls button {
-  width: 32px;
-  height: 32px;
-  border: 1px solid #666573;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
-  background: #292932;
+  background: transparent;
   color: #fff;
-  font-size: 18px;
   cursor: pointer;
 }
-
-.arrange-controls .remove { color: #b44949; }
+.arrange-controls svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.arrange-controls button:disabled { opacity: .25; cursor: default; }
+.arrange-controls button:focus-visible { outline: 2px solid currentColor; outline-offset: -4px; }
+.arrange-controls button:active:not(:disabled) { background: #ffffff1f; }
+.arrange-controls .remove { color: #ffb8b4; }
+.arrange-controls .remove::before { content: ''; position: absolute; left: 0; top: 13px; bottom: 13px; width: 1px; background: #ffffff26; }
+.is-arranging .widget-title { visibility: hidden; }
+.is-arranging .widget-content { bottom: max(var(--widget-bottom), 80px); }
+@media (hover: hover) { .arrange-controls button:hover:not(:disabled) { background: #ffffff12; } }
 
 .widget.generated-widget { border-radius: 60px; box-shadow: none; }
 .widget.generated-widget:not(.live-widget) { background: #1c1e20; }

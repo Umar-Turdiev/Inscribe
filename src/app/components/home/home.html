@@ -46,7 +46,7 @@
             <app-code-widget [artifact]="card.artifact!" (openApp)="openCard(card)" />
           </div>
         } @else {
-        <button class="widget-preview" type="button" (click)="openCard(card)" [attr.aria-label]="'Open ' + card.title">
+        <button class="widget-preview" type="button" [disabled]="ui.arranging()" (click)="openCard(card)" [attr.aria-label]="'Open ' + card.title">
           @if (card.artifact) {
             <span class="preview-description">{{ card.caption }}</span>
             <span class="preview-link">Open app <span aria-hidden="true">↗</span></span>
@@ -82,15 +82,21 @@
         </button>
         }
 
-        <button class="widget-title" type="button" (click)="openCard(card)" (contextmenu)="$event.preventDefault(); focus(card)" [attr.aria-label]="'Open ' + card.title">
+        <button class="widget-title" type="button" [disabled]="ui.arranging()" (click)="openCard(card)" (contextmenu)="$event.preventDefault(); focus(card)" [attr.aria-label]="'Open ' + card.title">
           {{ card.title }}
         </button>
 
         @if (ui.arranging()) {
-          <div class="arrange-controls">
-            <button type="button" (click)="move(card, -1)" [attr.aria-label]="'Move ' + card.title + ' earlier'">←</button>
-            <button type="button" (click)="move(card, 1)" [attr.aria-label]="'Move ' + card.title + ' later'">→</button>
-            <button type="button" class="remove" (click)="remove(card)" [attr.aria-label]="'Remove ' + card.title">×</button>
+          <div class="arrange-controls" role="group" [attr.aria-label]="'Arrange ' + card.title">
+            <button type="button" (click)="move(card, -1)" [disabled]="$first" [attr.aria-label]="'Move ' + card.title + ' earlier'">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7-7-7 7 7 7" /></svg>
+            </button>
+            <button type="button" (click)="move(card, 1)" [disabled]="$last" [attr.aria-label]="'Move ' + card.title + ' later'">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-7-7 7 7-7 7" /></svg>
+            </button>
+            <button type="button" class="remove" (click)="remove(card)" [attr.aria-label]="'Remove ' + card.title">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7" /></svg>
+            </button>
           </div>
         }
       </article>
