@@ -6,6 +6,7 @@ import { act } from 'react';
 import { validateManifest, validateRecord } from '../src/app/models/code-app';
 import ts from 'typescript';
 import { resolve } from 'node:path';
+import { reviewGeneratedAppDesign } from '../src/app/services/core/generated-app-design';
 import { widgetAppearance } from '../src/app/services/core/widget-contract';
 import { PALETTES } from '../src/app/design/palette';
 
@@ -62,8 +63,8 @@ async function fill(container: HTMLElement, label: string, value: string) {
 afterEach(async () => { await act(async () => roots.forEach(root => root.unmount())); roots=[]; document.body.replaceChildren(); vi.useRealTimers(); });
 beforeEach(() => { vi.useFakeTimers(); vi.setSystemTime(new Date('2026-11-27T09:00:00')); });
 
-it('ships eight valid, editable and integrity-checked app/widget artifacts', () => {
-  expect(bundledArtifacts.map((a:any)=>a.appId)).toEqual(['starter-workout','starter-reminders','starter-budget','starter-focus','starter-race','starter-market','starter-fuel','starter-reflex']);
+it('ships ten valid, editable and integrity-checked app/widget artifacts', () => {
+  expect(bundledArtifacts.map((a:any)=>a.appId)).toEqual(['starter-workout','starter-reminders','starter-budget','starter-focus','starter-race','starter-market','starter-fuel','starter-reflex','demo-spend-before','demo-spend-after']);
   for (const app of artifacts) { validateManifest(app.manifest); expect(createHash('sha256').update(app.javascript).digest('hex')).toBe(app.digest); expect(app.hasWidget).toBe(true); expect(app.source.length).toBeLessThan(32000); }
 });
 it('keeps the original four widget base, edge and text colors exact', () => {
@@ -231,4 +232,18 @@ it('shrinks each target’s ring with its actual remaining lifetime, then resets
   for(const previous of initial){const ring=full.querySelector('#'+previous.id+' .reflex-pulse')!;expect(scale(ring)).toBeCloseTo(previous.scale-.095,5);}
   const urgent=Array.from(full.querySelectorAll<HTMLButtonElement>('.reflex-target')).sort((a,b)=>scale(a.querySelector('.reflex-pulse')!)-scale(b.querySelector('.reflex-pulse')!))[0];
   await act(async()=>{urgent.click();});expect(full.querySelector('#'+urgent.id)).toBeNull();const replacement=Array.from(full.querySelectorAll('.reflex-target')).find(button=>!initial.some(target=>target.id===button.id))!;expect(scale(replacement.querySelector('.reflex-pulse')!)).toBeGreaterThanOrEqual(.886);expect(scale(replacement.querySelector('.reflex-pulse')!)).toBeLessThanOrEqual(1);expect(full.querySelectorAll('.reflex-pulse')).toHaveLength(3);
+});
+
+it('ships exactly two static spend demos with identical totals and no record access',async()=>{
+  for(const id of ['demo-spend-before','demo-spend-after']){
+    const demo=harness(id),app=await demo.mount(),widget=await demo.mount('widget');
+    for(const total of ['$1,284.50','$715.50']) {expect(app.textContent).toContain(total);expect(widget.textContent).toContain(total);}
+    for(const merchant of ['Nijiya Market','Kumo Sushi','Everyday Supply','Clipper','Internet']) expect(app.textContent).toContain(merchant);
+    expect(demo.artifact.manifest.collections).toEqual([]);expect(demo.sdk.list).not.toHaveBeenCalled();expect(demo.sdk.put).not.toHaveBeenCalled();expect(demo.sdk.remove).not.toHaveBeenCalled();
+  }
+});
+it('keeps the intentional design violations scoped to the before demo',()=>{
+  const before=artifacts.find((app:any)=>app.appId==='demo-spend-before'),after=artifacts.find((app:any)=>app.appId==='demo-spend-after');
+  const findings=(app:any)=>reviewGeneratedAppDesign(app.manifest,app.source,app.css,app.manifest.description).map(item=>item.id);
+  expect(findings(before)).toEqual(expect.arrayContaining(['decorative-effects','shadow-overuse','tiny-type']));expect(findings(after)).toEqual([]);
 });

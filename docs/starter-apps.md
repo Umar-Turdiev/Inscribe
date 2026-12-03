@@ -58,3 +58,13 @@ The default leading order is F1 countdown, Market math, Daily fuel, Quick reflex
 The handwritten replacement for the existing Daily Check-in app is kept in `src/app/app-refreshes/daily-mood.tsx` and `daily-mood.css`, with its unchanged record schema in `daily-mood.manifest.json`. It uses a berry/rose widget palette, expressive face controls, an optional note, a real seven-day history and editable previous check-ins. Existing `checkins` records (`date`, `rating`, `note`) are retained. No new app is installed or fake history generated. Its source is combined with `starter-apps/common.tsx` for the shared SDK data hook.
 
 The development runtime lab can load a local source/style draft, type-check it, run app/widget startup and safe-area checks against isolated records, and install it through the normal version registry. It rejects saving if the active version changed while the draft was open. The manifest's collections and permissions remain locked; only the app description can be updated alongside code and styles. This workflow makes no model requests and retains rollback versions.
+
+
+## Spend visual comparison demos
+
+Two additional, intentionally nonfunctional demo apps use the same fictional November dataset: $1,284.50 spent against a $2,000 budget, $715.50 remaining, five categories and ten entries. Neither app or widget reads or writes saved records, requests a model, or fetches network data. The data is shared in `spend-demo-data.tsx`; the two designs cannot drift to different totals. Both are labeled as visual demos.
+
+- **Spend (before)**, `/app/demo-spend-before`: deliberately exaggerated blue/purple gradients, glows, nested bordered panels, tiny uppercase labels, repeated metrics, rainbow charts, badges, decorative emoji and duplicate visual calls to action. These violations are scoped to this demo and do not change the platform's guidelines.
+- **Spend (after)**, `/app/demo-spend-after`: a clear spending total, remaining budget, one mint accent, flat category/transaction rows, readable labels, transparent outer canvas and no decorative borders.
+
+Both have home widgets and respect the host's existing card shape, title, navigation and staggered layout. They install once at the end of the existing app list. Deliberate deletions and later user edits remain protected. `standalone` templates omit unused starter CSS so the guideline example is not falsely flagged for decorative rules it never renders. Static checks flag decorative effects, shadow overuse and tiny type in the before design and return no findings for the after design; this is not a claim that a model performed a visual review or rewrote either app.

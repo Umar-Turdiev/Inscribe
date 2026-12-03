@@ -4,7 +4,7 @@ import { CodeAppCompiler } from './code-app-compiler';
 import { CodeAppArtifact, validateManifest } from '../../models/code-app';
 
 export const NUMBERED_APP_ORDER = ['starter-race', 'starter-market', 'starter-fuel', 'starter-reflex'];
-export const STARTER_IDS = [...NUMBERED_APP_ORDER, 'starter-workout', 'starter-reminders', 'starter-budget', 'starter-focus'];
+export const STARTER_IDS = [...NUMBERED_APP_ORDER, 'starter-workout', 'starter-reminders', 'starter-budget', 'starter-focus', 'demo-spend-before', 'demo-spend-after'];
 const INSTALLED_KEY = 'inscribe.starter-apps.installed.';
 const ORDER_KEY = 'inscribe.starter-apps.numbered-order.v1';
 
