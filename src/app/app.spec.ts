@@ -16,10 +16,12 @@ import { Shell } from './components/shell/shell';
 import { GeminiService } from './services/core/gemini';
 import { Observable } from 'rxjs';
 import { OperationCancelledError } from './services/core/cancellation';
+import { IndicatorsPage } from './components/indicators/indicators';
 
 @Component({ selector: 'app-thinking-orb', template: '' })
 class StubThinkingOrb {
   @Input() state: unknown;
+  @Input() size = 48;
 }
 
 describe('App', () => {
@@ -33,7 +35,10 @@ describe('App', () => {
     }).overrideComponent(Sidebar, {
       remove: { imports: [ThinkingOrbComponent] },
       add: { imports: [StubThinkingOrb] },
+    }).overrideComponent(IndicatorsPage, {
+      remove: { imports: [ThinkingOrbComponent] }, add: { imports: [StubThinkingOrb] },
     }).compileComponents();
+    await TestBed.inject(Router).navigateByUrl('/');
   });
 
   it('should create the app', () => {
@@ -50,6 +55,29 @@ describe('App', () => {
     expect(compiled.querySelector('[aria-label="Ask Inscribe"]')).toBeTruthy();
     expect(compiled.querySelector('.bottom-bar .material-surface')).toBeNull();
     expect(compiled.querySelector('.bottom-bar canvas')).toBeNull();
+  });
+
+  it('opens indicators without the app shell and restores the app layout on exit', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/indicators?status=3');
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-shell')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.bottom-bar')).toBeNull();
+    expect(fixture.nativeElement.querySelector('app-indicators-page main').getAttribute('aria-label')).toBe('Solving');
+    expect(document.body.classList.contains('indicators-embed')).toBe(true);
+
+    await router.navigateByUrl('/indicators?status=4');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-indicators-page main').getAttribute('aria-label')).toBe('Searching');
+
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.bottom-bar')).not.toBeNull();
+    expect(document.body.classList.contains('indicators-embed')).toBe(false);
   });
 
   it('opens the gallery in its own unbounded shell and restores home on exit', async () => {

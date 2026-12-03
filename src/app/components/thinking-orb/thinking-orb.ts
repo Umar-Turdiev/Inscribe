@@ -17,14 +17,16 @@ export type ThinkingOrbState = 'connecting' | 'working' | 'solving' | 'searching
 @Component({
   selector: 'app-thinking-orb',
   template: '<canvas #canvas aria-hidden="true"></canvas>',
+  host: { '[style.--orb-size]': "size + 'px'" },
   styles: [
-    ':host { display: block; flex: 0 0 48px; width: 48px; height: 48px; }',
-    'canvas { display: block; width: 48px; height: 48px; }',
+    ':host { display: block; flex: 0 0 var(--orb-size, 48px); width: var(--orb-size, 48px); height: var(--orb-size, 48px); }',
+    'canvas { display: block; width: 100%; height: 100%; }',
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ThinkingOrbComponent implements AfterViewInit, OnChanges, OnDestroy {
   @Input() state: ThinkingOrbState = 'working';
+  @Input() size = 48;
   @ViewChild('canvas', { static: true }) private canvas!: ElementRef<HTMLCanvasElement>;
 
   private readonly zone = inject(NgZone);
@@ -53,9 +55,7 @@ export class ThinkingOrbComponent implements AfterViewInit, OnChanges, OnDestroy
   ngAfterViewInit(): void {
     this.zone.runOutsideAngular(() => {
       const element = this.canvas.nativeElement;
-      const dpr = Math.min(2, window.devicePixelRatio || 1);
-      element.width = Math.round(this.renderSize * dpr);
-      element.height = Math.round(this.renderSize * dpr);
+      this.resizeCanvas();
       this.context = element.getContext('2d');
       this.reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
       this.reducedMotion.addEventListener('change', this.onMotionChange);
@@ -76,7 +76,10 @@ export class ThinkingOrbComponent implements AfterViewInit, OnChanges, OnDestroy
   }
 
   ngOnChanges(): void {
-    if (this.context && this.reducedMotion?.matches) this.render(0.6);
+    if (this.context) {
+      this.resizeCanvas();
+      this.render(this.reducedMotion?.matches ? 0.6 : performance.now() / 1000);
+    }
   }
 
   ngOnDestroy(): void {
@@ -95,6 +98,13 @@ export class ThinkingOrbComponent implements AfterViewInit, OnChanges, OnDestroy
       if (this.running) this.frameId = requestAnimationFrame(loop);
     };
     this.frameId = requestAnimationFrame(loop);
+  }
+
+  private resizeCanvas(): void {
+    const pixels = Math.round(Math.max(this.renderSize, this.size) * Math.min(2, window.devicePixelRatio || 1));
+    const canvas = this.canvas.nativeElement;
+    if (canvas.width !== pixels) canvas.width = pixels;
+    if (canvas.height !== pixels) canvas.height = pixels;
   }
 
   private stop(): void {

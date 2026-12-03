@@ -3,8 +3,9 @@ import { isDevMode } from '@angular/core';
 import { Home } from './components/home/home';
 import { MicroAppHost } from './components/micro-apps/micro-app-host/micro-app-host';
 import { UiRuntimeTestPage } from './components/ui-runtime/test-page/ui-runtime-test-page';
+import { Shell } from './components/shell/shell';
 
-export const routes: Routes = [
+const shellRoutes: Routes = [
   {
     path: 'controls',
     loadComponent: () => import('./components/controls-gallery/controls-gallery').then((module) => module.ControlsGallery),
@@ -30,4 +31,13 @@ export const routes: Routes = [
     path: '**',
     redirectTo: '',
   },
+];
+
+export const routes: Routes = [
+  {
+    path: 'indicators',
+    title: 'Indicators',
+    loadComponent: () => import('./components/indicators/indicators').then(module => module.IndicatorsPage),
+  },
+  { path: '', component: Shell, title: 'Inscribe', children: shellRoutes },
 ];
