@@ -270,5 +270,33 @@
       "edge": "#b9e4bf",
       "ink": "#ffffff"
     }
+  },
+  {
+    "id": "prepared-parking-timer",
+    "file": "parking",
+    "shared": "common",
+    "standalone": true,
+    "prepared": true,
+    "title": "Parking",
+    "description": "A persistent parking countdown with a spot note and quick time extension.",
+    "tone": "blue",
+    "accent": "#1a5bdf",
+    "collections": [
+      {
+        "name": "parking",
+        "fields": {
+          "active": "boolean",
+          "startedAt": "number",
+          "endsAt": "number",
+          "minutes": "number",
+          "spot": "string"
+        }
+      }
+    ],
+    "colors": {
+      "color": "#142c58",
+      "edge": "#7b9de3",
+      "ink": "#ffffff"
+    }
   }
 ]

@@ -13,7 +13,8 @@ import { PALETTES } from '../src/app/design/palette';
 const bundledArtifacts = JSON.parse(readFileSync('public/micro-app-toolchain/starter-apps.json', 'utf8'));
 const moodSource = readFileSync('src/app/starter-apps/common.tsx','utf8') + '\n' + readFileSync('src/app/app-refreshes/daily-mood.tsx','utf8');
 const moodJavascript = ts.transpileModule(moodSource,{compilerOptions:{target:ts.ScriptTarget.ES2022,module:ts.ModuleKind.None,jsx:ts.JsxEmit.React}}).outputText + '\nInscribe.mount(App, Widget);';
-const artifacts = [...bundledArtifacts, {appId:'refresh-daily-mood',source:moodSource,javascript:moodJavascript,css:readFileSync('src/app/app-refreshes/daily-mood.css','utf8'),manifest:JSON.parse(readFileSync('src/app/app-refreshes/daily-mood.manifest.json','utf8')),digest:createHash('sha256').update(moodJavascript).digest('hex'),hasWidget:true}];
+const preparedArtifacts=JSON.parse(readFileSync('public/micro-app-toolchain/prepared-apps.json','utf8'));
+const artifacts = [...bundledArtifacts,...preparedArtifacts, {appId:'refresh-daily-mood',source:moodSource,javascript:moodJavascript,css:readFileSync('src/app/app-refreshes/daily-mood.css','utf8'),manifest:JSON.parse(readFileSync('src/app/app-refreshes/daily-mood.manifest.json','utf8')),digest:createHash('sha256').update(moodJavascript).digest('hex'),hasWidget:true}];
 (globalThis as any).IS_REACT_ACT_ENVIRONMENT = true;
 let roots: Array<ReturnType<typeof createRoot>> = [];
 let sequence = 0;
@@ -246,4 +247,18 @@ it('keeps the intentional design violations scoped to the before demo',()=>{
   const before=artifacts.find((app:any)=>app.appId==='demo-spend-before'),after=artifacts.find((app:any)=>app.appId==='demo-spend-after');
   const findings=(app:any)=>reviewGeneratedAppDesign(app.manifest,app.source,app.css,app.manifest.description).map(item=>item.id);
   expect(findings(before)).toEqual(expect.arrayContaining(['decorative-effects','shadow-overuse','tiny-type']));expect(findings(after)).toEqual([]);
+});
+
+it('keeps the prepared parking template out of the installed starters and shares real timer data',async()=>{
+  expect(preparedArtifacts.map((app:any)=>app.appId)).toEqual(['prepared-parking-timer']);expect(bundledArtifacts.some((app:any)=>app.appId==='prepared-parking-timer')).toBe(false);
+  const app=harness('prepared-parking-timer'),full=await app.mount(),widget=await app.mount('widget');
+  await fill(full,'Parking minutes','90');await fill(full,'Where did you park?','Level 2, B14');await click(full,'Start parking');
+  expect(app.data.get('parking')?.[0].value).toMatchObject({active:true,minutes:90,spot:'Level 2, B14',endsAt:Date.now()+5400000});expect(widget.textContent).toContain('90:00');
+  await act(async()=>{vi.advanceTimersByTime(60000);});expect(widget.textContent).toContain('89:00');await click(widget,'Add 15 parking minutes');expect(full.textContent).toContain('1:44:00');expect(app.data.get('parking')?.[0].value.minutes).toBe(105);
+  const reopened=await app.mount();expect(reopened.textContent).toContain('1:44:00');expect(reopened.textContent).toContain('Level 2, B14');
+  await click(reopened,'End parking');expect(app.data.get('parking')?.[0].value.active).toBe(false);expect(widget.textContent).toContain('Start');
+});
+it('validates a parking duration and resumes an expired timer with fifteen fresh minutes',async()=>{
+  const app=harness('prepared-parking-timer'),full=await app.mount();await fill(full,'Parking minutes','0');await click(full,'Start parking');expect(app.data.get('parking')).toBeUndefined();expect(full.textContent).toContain('1 to 240');
+  await fill(full,'Parking minutes','1');await click(full,'Start parking');await act(async()=>{vi.advanceTimersByTime(65000);});expect(full.textContent).toContain('Time’s up');const widget=await app.mount('widget');await click(widget,'Add 15 parking minutes');expect(app.data.get('parking')?.[0].value.endsAt).toBe(Date.now()+900000);expect(app.data.get('parking')?.[0].value.minutes).toBe(15);
 });
