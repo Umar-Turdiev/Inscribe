@@ -47,6 +47,24 @@ describe('app page scroll forwarding', () => {
     wheel(50);
     expect(send).not.toHaveBeenCalled();
   });
+  it('leaves wheel and touch scrolling native in standalone previews', () => {
+    const preview = document.implementation.createHTMLDocument('Preview');
+    preview.documentElement.setAttribute('data-scroll-mode', 'frame');
+    preview.body.innerHTML = '<main>Controls</main>';
+    new Function('doc', 'send', `(${installAppScrollBridge.toString()})(doc, send)`)(preview, send);
+    const target = preview.querySelector('main')!;
+    const wheel = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 });
+    target.dispatchEvent(wheel);
+    const start = new Event('touchstart', { bubbles: true, cancelable: true });
+    Object.defineProperty(start, 'touches', { value: [{ clientY: 200 }] });
+    target.dispatchEvent(start);
+    const move = new Event('touchmove', { bubbles: true, cancelable: true });
+    Object.defineProperty(move, 'touches', { value: [{ clientY: 100 }] });
+    target.dispatchEvent(move);
+    expect(wheel.defaultPrevented).toBe(false);
+    expect(move.defaultPrevented).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+  });
   it('forwards touch drags without hijacking sliders', () => {
     function touch(type: string, y: number, target = document.querySelector('p')!) {
       const event = new Event(type, { bubbles: true, cancelable: true });

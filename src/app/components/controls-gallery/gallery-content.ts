@@ -234,7 +234,7 @@ const previews: Record<string, () => any> = {
 
 function App() {
   const [tone, setTone] = React.useState('neutral');
-  const [width, setWidth] = React.useState('roomy');
+  const [width, setWidth] = React.useState('phone');
   const [revision, setRevision] = React.useState(0);
   React.useEffect(() => { document.documentElement.dataset.tone = tone; }, [tone]);
   React.useEffect(() => {
@@ -251,7 +251,7 @@ function App() {
       <div className="toolbar-tools">
         <label className="tone-picker">Accent<UI.Select value={tone} onChange={(e: any) => setTone(e.target.value)} options={tones.map(name => ({value: name, label: name[0].toUpperCase() + name.slice(1)}))}/></label>
         <div className="width-switch" role="group" aria-label="Preview width"><button type="button" aria-pressed={width === 'roomy'} onClick={() => setWidth('roomy')}>Wide</button><button type="button" aria-pressed={width === 'phone'} onClick={() => setWidth('phone')}>Phone</button></div>
-        <button type="button" className="reset" onClick={() => { setRevision(revision + 1); setTone('neutral'); setWidth('roomy'); }}>Reset</button>
+        <button type="button" className="reset" onClick={() => { setRevision(revision + 1); setTone('neutral'); setWidth('phone'); }}>Reset</button>
       </div>
     </div>
     <div key={revision}>
@@ -262,7 +262,7 @@ function App() {
 `;
 
 export const GALLERY_CSS = String.raw`
-html{scroll-padding-top:80px;scroll-behavior:auto}
+html{scroll-padding-top:80px;scroll-behavior:auto;scrollbar-width:thin;scrollbar-color:#737577 transparent}
 body{padding:0;background:#101113;font-size:14px}
 button,input,select,a{-webkit-tap-highlight-color:transparent}
 button,select{cursor:pointer}button:disabled{cursor:not-allowed}

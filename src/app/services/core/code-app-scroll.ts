@@ -1,5 +1,6 @@
-/** Self-contained: serialized into the opaque app frame, never the widget frame. */
+/** Self-contained: host-owned app scrolling; native-scroll previews opt out. */
 export function installAppScrollBridge(doc: Document, send: (delta: number) => void): void {
+  if (doc.documentElement.getAttribute('data-scroll-mode') === 'frame') return;
   function scrollsLocally(target: EventTarget | null, delta: number): boolean {
     let element = target instanceof Element ? target : null;
     while (element && element !== doc.body && element !== doc.documentElement) {

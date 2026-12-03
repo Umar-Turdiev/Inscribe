@@ -281,7 +281,9 @@ ${Object.entries(CODE_APP_ACCENTS).map(([tone, color]) => `:root[data-tone=${ton
 *{box-sizing:border-box}html,body{overflow:hidden}body{margin:0;padding:0;line-height:1.45}#root{display:flow-root;min-width:0}button,input{font:inherit}button{touch-action:manipulation}h1,h2,h3,p{overflow-wrap:anywhere}
 .inscribe-page{max-width:680px;margin:0 auto;padding:0;min-width:0}
 html[data-view=app],html[data-view=app] body,html[data-view=app] #root,html[data-view=app] #root>*{background:none!important}
-html[data-view=app],html[data-view=app] body{overflow:hidden!important}
+html[data-view=app]:not([data-scroll-mode=frame]),html[data-view=app]:not([data-scroll-mode=frame]) body{overflow:hidden!important}
+html[data-scroll-mode=frame]{height:100%;overflow-x:hidden;overflow-y:auto}
+html[data-scroll-mode=frame] body{min-height:100%;overflow:visible}
 html[data-view=app]{color-scheme:normal!important}
 html[data-view=app] :is(input,textarea,select){color-scheme:dark}
 .inscribe-section{min-width:0;margin:0 0 24px}.inscribe-section h2{font-size:18px;line-height:1.3;margin:0 0 12px;font-weight:650;letter-spacing:-.02em}
@@ -313,7 +315,12 @@ ${GLASS_BUTTON_STYLE}
 :focus-visible{outline:2px solid var(--inscribe-accent);outline-offset:2px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.inscribe-button:enabled:active{transform:none}}`;
 
-export function codeAppDocument(artifact: CodeAppArtifact, reactRuntime: string, view: 'app' | 'widget' = 'app'): string {
+export function codeAppDocument(
+  artifact: CodeAppArtifact,
+  reactRuntime: string,
+  view: 'app' | 'widget' = 'app',
+  options: { scrollMode?: 'host' | 'frame' } = {},
+): string {
   const css = base64(view === 'widget' ? widgetStyles(artifact.css) : artifact.css);
   const react = base64(reactRuntime);
   const app = base64(artifact.javascript);
@@ -321,7 +328,8 @@ export function codeAppDocument(artifact: CodeAppArtifact, reactRuntime: string,
     ? artifact.manifest.widget.tone : 'neutral';
   const background = view === 'widget' ? widgetAppearance(artifact.css).background : '';
   const lightWidget = view === 'widget' && luminance(background) > .22;
-  return `<!doctype html><html lang="en" data-view="${view}" data-widget-light="${lightWidget}" data-capture-bg="${background}" data-tone="${tone}" data-css="${css}"><head><meta charset="utf-8">
+  const scrollMode = view === 'app' && options.scrollMode === 'frame' ? 'frame' : 'host';
+  return `<!doctype html><html lang="en" data-view="${view}" data-scroll-mode="${scrollMode}" data-widget-light="${lightWidget}" data-capture-bg="${background}" data-tone="${tone}" data-css="${css}"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' data:; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; font-src 'none'; media-src 'none'; object-src 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none';">
 <style>${FRAME_STYLE}</style><style id="app-style"></style>${view === 'widget' ? `<style>html,body{width:100%!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;overflow:hidden!important;background:transparent!important}#root{width:100%;height:100%;min-width:0;overflow:hidden}body{color:#fff;font-size:13px}button,input{min-height:44px}button{cursor:pointer}.home-widget button,.home-widget [role="button"]{border-radius:999px!important;min-width:44px!important;min-height:44px!important;flex-shrink:0}</style>` : ''}</head><body><div id="root"></div>

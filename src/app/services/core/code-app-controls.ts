@@ -188,8 +188,8 @@ export const EXTENDED_CONTROLS_STYLE = String.raw`
 .inscribe-choice-input:focus-visible + .inscribe-choice-mark{outline:2px solid var(--inscribe-accent);outline-offset:3px}
 .inscribe-choice[data-kind=radio] .inscribe-choice-mark{border-radius:50%}
 .inscribe-radio-dot{width:8px;height:8px;border-radius:50%;background:#101115}
-.inscribe-choice[data-kind=switch] .inscribe-choice-mark{display:block;width:40px;height:24px;border-radius:999px;padding:3px}
-.inscribe-switch-thumb{display:block;width:18px;height:18px;border-radius:50%;background:#c9cbd2;transition:transform 160ms ease,background 120ms ease}
+.inscribe-choice[data-kind=switch] .inscribe-choice-mark{position:relative;display:block;place-items:normal;width:40px;height:24px;border-radius:999px;padding:0}
+.inscribe-switch-thumb{position:absolute;left:3px;top:3px;display:block;width:18px;height:18px;border-radius:50%;background:#c9cbd2;transition:transform 160ms ease,background 120ms ease}
 .inscribe-choice-input:checked + .inscribe-choice-mark .inscribe-switch-thumb{transform:translateX(16px);background:#101115}
 .inscribe-choice[data-disabled=true]{opacity:.42;cursor:not-allowed}
 .inscribe-choice:not([data-disabled=true]):active .inscribe-choice-mark{transform:scale(.96);transition-duration:90ms}

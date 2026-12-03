@@ -100,7 +100,7 @@ export class ControlsGallery {
       this.document.set(this.sanitizer.bypassSecurityTrustHtml(codeAppDocument({
         appId: 'controls-gallery', versionId: 'preview', createdAt: 0,
         manifest: GALLERY_MANIFEST, source: GALLERY_SOURCE, css: GALLERY_CSS, ...compiled,
-      }, runtime)));
+      }, runtime, 'app', { scrollMode: 'frame' })));
     } catch (error: unknown) {
       if (!this.destroyRef.destroyed) this.error.set(error instanceof Error ? error.message : 'Could not load the control library.');
     }
