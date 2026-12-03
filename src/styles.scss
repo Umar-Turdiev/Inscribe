@@ -33,6 +33,15 @@ body {
   background-color: var(--bg);
   min-width: 320px;
   min-height: 100dvh;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable]:not([contenteditable='false']) {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 button,
