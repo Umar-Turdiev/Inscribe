@@ -138,19 +138,19 @@ it('creates one next occurrence for a completed repeating reminder', async () =>
   expect(app.data.get('reminders')?.find(row=>!row.value.completed).value.dueAt).toBe(Date.now()+86400000);
 });
 
-it('converts exact pounds to grams, taxes integer cents and shares saved rates with the widget', async () => {
+it('defaults to grams, converts to pounds, taxes integer cents and shares saved rates with the widget', async () => {
   const app=harness('starter-market'), full=await app.mount(), widget=await app.mount('widget');
   await fill(full,'Price per pound ($)','20'); await fill(full,'Sales tax (%)','8.5'); await click(full,'Save rates');
-  await fill(full,'Weight','1'); expect(full.textContent).toContain('453.6 g'); expect(full.textContent).toContain('$21.70');
-  await fill(widget,'Pounds to calculate','0.5'); expect(widget.textContent).toContain('$10.85');
-  await fill(full,'Weight unit','g'); expect(Number((full.querySelector('[aria-label="Weight"]') as HTMLInputElement).value)).toBeCloseTo(453.5924,3);
+  expect((full.querySelector('[aria-label="Weight unit"]') as HTMLSelectElement).value).toBe('g');await fill(full,'Weight','453.59237'); expect(full.textContent).toContain('1.000 lb'); expect(full.textContent).toContain('$21.70');
+  await fill(widget,'Grams to calculate','226.796185'); expect(widget.textContent).toContain('0.5 lb'); expect(widget.textContent).toContain('$10.85');
+  await fill(full,'Weight unit','lb'); expect(Number((full.querySelector('[aria-label="Weight"]') as HTMLInputElement).value)).toBeCloseTo(1,4);expect(full.textContent).toContain('453.6 g');
   await click(full,'Save plate'); expect(app.data.get('quotes')?.[0].value.cents).toBe(2170);
   await fill(full,'Price per pound ($)','30'); await click(full,'Save rates'); expect(widget.textContent).toContain('$16.28');
   await fill(full,'Sales tax (%)','101'); await click(full,'Save rates'); expect(full.textContent).toContain('0 to 100%'); expect(app.data.get('rates')?.[0].value.tax).toBe(8.5);
 });
 it('does not fabricate a tax rate and retains rate inputs when saving fails', async () => {
   const app=harness('starter-market'), full=await app.mount(), widget=await app.mount('widget');
-  expect(widget.textContent).toContain('Set price & tax');
+  expect(widget.textContent).toContain('Set price & tax');await fill(full,'Weight','453.59237');expect(full.textContent).toContain('1.000 lb');expect(app.data.get('rates')).toBeUndefined();
   await fill(full,'Price per pound ($)','19.99'); await fill(full,'Sales tax (%)','0'); app.sdk.put.mockRejectedValueOnce(new Error('disk full')); await click(full,'Save rates');
   expect(full.textContent).toContain('could not be saved'); expect((full.querySelectorAll('input')[1] as HTMLInputElement).value).toBe('19.99');
   await click(full,'Save rates'); expect(app.data.get('rates')?.[0].value).toEqual({price:19.99,tax:0});

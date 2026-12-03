@@ -142,7 +142,7 @@
     "id": "starter-market",
     "file": "market",
     "title": "Market math",
-    "description": "Convert pounds and grams and calculate your plate price, including tax.",
+    "description": "Enter grams, see pounds and calculate your plate price, including tax.",
     "tone": "teal",
     "accent": "#72e2d4",
     "collections": [

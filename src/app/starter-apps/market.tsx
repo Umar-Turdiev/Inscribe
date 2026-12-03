@@ -6,20 +6,22 @@ function marketQuote(weight: number, unit: string, price: number, tax: number) {
 }
 function App() {
   const model = useData(['rates','quotes']); const rate = model.data.rates?.[0]?.value;
-  const [weight, setWeight] = React.useState(''), [unit, setUnit] = React.useState('lb');
+  const [weight, setWeight] = React.useState(''), [unit, setUnit] = React.useState('g');
   const [price, setPrice] = React.useState(''), [tax, setTax] = React.useState('');
   const [saved, setSaved] = React.useState(false); const hydrated = React.useRef(false);
   React.useEffect(() => { if (rate && !hydrated.current) { setPrice(String(rate.price)); setTax(String(rate.tax)); hydrated.current = true; } }, [rate]);
   const p = marketNumber(price), t = marketNumber(tax), w = marketNumber(weight);
   const valid = p !== null && p > 0 && p <= 10000 && t !== null && t <= 100;
+  const pounds = w === null ? null : unit === 'g' ? w / 453.59237 : w;
+  const grams = pounds === null ? null : pounds * 453.59237;
   const quote = valid && w !== null ? marketQuote(w, unit, p!, t!) : null;
   async function saveRates() {
     if (!valid) { model.setError('Enter a price above zero and a tax rate from 0 to 100%.'); return; }
     if (await model.run(() => sdk.put('rates', { price: p!, tax: t! }, 'current'))) setSaved(true);
   }
   return <main className="starter crafted market-app"><DataNotice model={model}/>
-    <section className="market-hero"><label htmlFor="market-weight">Weight on the scale</label><div className="weight-entry"><input id="market-weight" aria-label="Weight" inputMode="decimal" placeholder="0" value={weight} onChange={(e:React.ChangeEvent<HTMLInputElement>)=>setWeight(e.target.value)} /><select aria-label="Weight unit" value={unit} onChange={(e:React.ChangeEvent<HTMLSelectElement>)=>{ const n=marketNumber(weight); if(n!==null) setWeight(String(Number((e.target.value==='g'?n*453.59237:n/453.59237).toFixed(4)))); setUnit(e.target.value); }}><option value="lb">lb</option><option value="g">g</option></select></div>
-      <div className="market-converted">{quote ? (unit === 'lb' ? quote.grams.toLocaleString(undefined,{maximumFractionDigits:1})+' g' : quote.pounds.toFixed(3)+' lb') : 'Pounds ↔ grams'}</div>
+    <section className="market-hero"><label htmlFor="market-weight">Weight in {unit === 'g' ? 'grams' : 'pounds'}</label><div className="weight-entry"><input id="market-weight" aria-label="Weight" inputMode="decimal" placeholder="0" value={weight} onChange={(e:React.ChangeEvent<HTMLInputElement>)=>setWeight(e.target.value)} /><select aria-label="Weight unit" value={unit} onChange={(e:React.ChangeEvent<HTMLSelectElement>)=>{ const n=marketNumber(weight); if(n!==null) setWeight(String(Number((e.target.value==='g'?n*453.59237:n/453.59237).toFixed(4)))); setUnit(e.target.value); }}><option value="lb">lb</option><option value="g">g</option></select></div>
+      <div className="market-converted">{pounds !== null ? (unit === 'lb' ? grams!.toLocaleString(undefined,{maximumFractionDigits:1})+' g' : pounds.toFixed(3)+' lb') : unit === 'g' ? 'Grams → pounds' : 'Pounds → grams'}</div>
       <div className="price-result"><span>Total with tax</span><strong>{quote ? money(quote.total) : '$0.00'}</strong></div>
       {quote && <div className="market-breakdown"><span>Food {money(quote.subtotal)}</span><span>Tax {money(quote.taxCents)}</span></div>}
     </section>
@@ -32,6 +34,6 @@ function App() {
 }
 function Widget() {
   const model=useData(['rates']); const rate=model.data.rates?.[0]?.value; const [weight,setWeight]=React.useState(''); const w=marketNumber(weight);
-  const quote=rate && w!==null ? marketQuote(w,'lb',Number(rate.price),Number(rate.tax)) : null;
-  return <div className="home-widget market-widget"><DataNotice model={model}/>{rate ? <><span className="widget-label">{Number(rate.tax)}% tax included</span><div className="widget-primary"><strong className="market-widget-total">{quote ? money(quote.total) : '$0.00'}</strong><span className="widget-label">{quote ? quote.grams.toLocaleString(undefined,{maximumFractionDigits:0}) : '0'} g</span></div><label className="market-widget-input"><input aria-label="Pounds to calculate" inputMode="decimal" placeholder="Enter pounds" value={weight} onChange={(e:React.ChangeEvent<HTMLInputElement>)=>setWeight(e.target.value)}/><span>lb</span></label></> : !model.loading && <><div className="widget-primary"><strong className="market-widget-total">lb → g</strong></div><button onClick={()=>{void sdk.openApp();}}>Set price & tax</button></>}</div>;
+  const quote=rate && w!==null ? marketQuote(w,'g',Number(rate.price),Number(rate.tax)) : null;
+  return <div className="home-widget market-widget"><DataNotice model={model}/>{rate ? <><span className="widget-label">{Number(rate.tax)}% tax included</span><div className="widget-primary"><strong className="market-widget-total">{quote ? money(quote.total) : '$0.00'}</strong><span className="widget-label">{quote ? quote.pounds.toLocaleString(undefined,{maximumFractionDigits:4}) : '0'} lb</span></div><label className="market-widget-input"><input aria-label="Grams to calculate" inputMode="decimal" placeholder="Enter grams" value={weight} onChange={(e:React.ChangeEvent<HTMLInputElement>)=>setWeight(e.target.value)}/><span>g</span></label></> : !model.loading && <><div className="widget-primary"><strong className="market-widget-total">g → lb</strong></div><button onClick={()=>{void sdk.openApp();}}>Set price & tax</button></>}</div>;
 }
