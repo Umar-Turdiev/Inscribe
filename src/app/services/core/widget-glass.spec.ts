@@ -1,4 +1,4 @@
-import { installWidgetGlass, validWidgetGlassControls } from './widget-glass';
+import { installWidgetGlass, validWidgetGlassControls, WIDGET_GLASS_STYLE } from './widget-glass';
 
 describe('widget glass geometry', () => {
   let listeners: Array<{ target: EventTarget; type: string; listener: EventListenerOrEventListenerObject; capture: boolean }>;
@@ -55,4 +55,10 @@ describe('widget glass geometry', () => {
     expect(validWidgetGlassControls(send.mock.calls.at(-1)![0])).toBe(true);
     field.value = '12.50'; expect(field.value).toBe('12.50');
   });
+});
+
+it('keeps focused widget field outlines inside the pill instead of outside the clipped iframe',()=>{
+  const style=document.createElement('style');style.textContent='.home-widget input:focus-visible{outline:2px solid white;outline-offset:2px}'+WIDGET_GLASS_STYLE;document.head.append(style);
+  const wrapper=document.createElement('div');wrapper.className='home-widget';wrapper.style.overflow='hidden';const input=document.createElement('input');input.setAttribute('aria-label','Grams');wrapper.append(input);document.body.append(wrapper);
+  try {input.focus();const computed=getComputedStyle(input);expect(document.activeElement).toBe(input);expect(computed.outlineOffset).toBe('-3px');expect(computed.borderRadius).toBe('999px');expect(computed.outline).toContain('2px');} finally {wrapper.remove();style.remove();}
 });
