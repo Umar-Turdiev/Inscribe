@@ -10,7 +10,7 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(),
     provideRouter(routes, withViewTransitions({
       onViewTransitionCreated: ({ transition, from, to }) => {
-        if (to.firstChild?.routeConfig?.path === 'indicators' ||
+        if (['indicators','widgets'].includes(to.firstChild?.routeConfig?.path ?? '') ||
             (from.firstChild?.firstChild?.routeConfig?.path === 'controls' &&
              to.firstChild?.firstChild?.routeConfig?.path === 'controls')) {
           transition.skipTransition();

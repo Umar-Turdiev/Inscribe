@@ -1,0 +1,63 @@
+<main class="widget-artboard" aria-label="Widget collection">
+  <div class="showcase-grid">
+    @for (widget of widgets; track widget.id) {
+      <article [class]="'showcase-card ' + widget.id" [class.light]="widget.light" [style.background]="widget.base" [style.color]="widget.ink" [style.--ink]="widget.ink" [appSquircle]="radius" [squircleEdge]="widget.edge" [attr.aria-label]="widget.name">
+        <div class="card-content">
+          @switch (widget.id) {
+            @case ('weather') {
+              <p class="place">San Francisco</p>
+              <div class="weather-now">
+                <svg class="weather-art" viewBox="0 0 80 80" fill="none" aria-hidden="true"><g stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M37 8v7M37 59v7M8 37h7M59 37h7M16.5 16.5l5 5M52.5 52.5l5 5M16.5 57.5l5-5M52.5 21.5l5-5"/><circle cx="37" cy="37" r="15" fill="currentColor" stroke="none"/></g><path d="M36 61a10 10 0 1 1 3-19 14 14 0 0 1 27 5 7 7 0 1 1 0 14H36Z" fill="#fff9df"/></svg>
+                <strong class="temperature">21°</strong>
+              </div>
+              <p class="weather-range">24° high <span>16° low</span></p>
+            }
+            @case ('music') {
+              <div class="record-art" aria-hidden="true"><div class="record-sleeve"><i></i></div><svg viewBox="0 0 130 130"><circle cx="65" cy="65" r="59" fill="#30222b"/><g fill="none" stroke="#69505f" stroke-width=".7"><circle cx="65" cy="65" r="51"/><circle cx="65" cy="65" r="45"/><circle cx="65" cy="65" r="39"/><circle cx="65" cy="65" r="33"/><circle cx="65" cy="65" r="27"/></g><circle cx="65" cy="65" r="20" fill="#f4d7bd"/><path d="M45 66a20 20 0 0 0 40 0Z" fill="#b86b80"/><circle cx="65" cy="65" r="4" fill="#30222b"/></svg></div>
+              <p class="track-name">Easy does it</p>
+              <div class="music-controls" aria-hidden="true"><span class="skip"><svg viewBox="0 0 24 24"><path d="M7 6v12M18 6l-9 6 9 6V6Z"/></svg></span><span class="glass-control circular"><svg viewBox="0 0 24 24"><path d="M8 6v12M16 6v12"/></svg></span><span class="skip"><svg viewBox="0 0 24 24"><path d="M17 6v12M6 6l9 6-9 6V6Z"/></svg></span></div>
+            }
+            @case ('focus') {
+              <p class="focus-task">Design time</p>
+              <svg class="dot-clock" viewBox="0 0 102 30" role="img" aria-label="24 minutes, 38 seconds"><g fill="currentColor">@for(dot of dots; track $index){<circle [attr.cx]="dot.x" [attr.cy]="dot.y" r="1.25" [attr.opacity]="dot.on?1:.12"/>}</g></svg>
+              <div class="focus-sessions" aria-label="Session 2 of 4"><i class="complete"></i><i class="current"></i><i></i><i></i></div>
+              <span class="glass-control circular focus-pause" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M8 6v12M16 6v12"/></svg></span>
+            }
+            @case ('run') {
+              <div class="run-distance"><strong>5.2</strong><span>km</span></div>
+              <svg class="run-map" viewBox="0 0 200 95" fill="none" aria-label="Running route"><path d="M30 65C11 45 33 12 59 20l34 12c16 5 25-13 40-12 25 3 19 35 30 48 11 13 5 25-12 18-22-9-29-34-51-28-20 6-29 26-48 19L30 65Z" stroke="currentColor" stroke-width="12" opacity=".08"/><path d="M30 65C11 45 33 12 59 20l34 12c16 5 25-13 40-12 25 3 19 35 30 48 11 13 5 25-12 18-22-9-29-34-51-28-20 6-29 26-48 19L30 65Z" stroke="currentColor" stroke-width="3" stroke-linecap="round"/><circle cx="30" cy="65" r="5" fill="#ffbbd5"/><circle cx="50" cy="76" r="4" fill="currentColor"/></svg>
+              <span class="run-duration">28:04</span>
+            }
+            @case ('reading') {
+              <p class="book-title">Small hours</p>
+              <div class="reading-progress"><div class="book-cover" aria-hidden="true"><i class="book-spine"></i><span class="book-sun"></span><svg viewBox="0 0 70 90"><path d="M8 71c17-31 32-27 55-44M10 81c18-29 35-26 53-43" fill="none" stroke="#d9d8af" stroke-width="2"/></svg></div><div><strong>184</strong><span>of 240 pages</span></div></div>
+              <div class="reading-track" role="img" aria-label="77 percent read"><i></i></div>
+            }
+            @case ('water') {
+              <div class="water-meter"><svg viewBox="0 0 160 160" aria-hidden="true"><defs><clipPath id="showcase-water-clip"><circle cx="80" cy="80" r="57"/></clipPath></defs><circle cx="80" cy="80" r="67" fill="none" stroke="#c2ffff20" stroke-width="5"/><circle cx="80" cy="80" r="67" fill="none" stroke="#b9ffec" stroke-width="5" stroke-linecap="round" stroke-dasharray="294.7 421" transform="rotate(-90 80 80)"/><g clip-path="url(#showcase-water-clip)"><path d="M13 67Q45 53 80 65t67-1v85H13Z" fill="#7ce1d9" opacity=".22"/><path d="M12 71Q47 61 80 72t68-1v80H12Z" fill="#87eeea" opacity=".13"/></g></svg><strong>70<span>%</span></strong></div>
+              <span class="glass-control water-add">+200 ml</span>
+            }
+            @case ('spend') {
+              <p class="spend-period">This week</p>
+              <strong class="spend-amount">$248.50</strong>
+              <div class="spend-bars" aria-label="Daily spending this week">@for(bar of spending; track $index){<i [style.height.%]="bar"></i>}</div>
+              <p class="spend-left">$151.50 left</p>
+            }
+            @case ('reminders') {
+              <svg class="reminder-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M6 16V9a6 6 0 0 1 12 0v7l2 2H4l2-2ZM10 21h4"/></svg>
+              <p class="reminder-task">Pick up<br/>the cake</p>
+              <p class="reminder-time">Today, 5:30 PM</p>
+              <span class="glass-control reminder-done"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 10 3 3 7-7"/></svg>Done</span>
+            }
+            @case ('trip') {
+              <p class="trip-destination">Kyoto</p>
+              <div class="trip-count"><strong>12</strong><span>days to go</span></div>
+              <div class="trip-route"><svg viewBox="0 0 200 66" fill="none" aria-hidden="true"><path d="M10 52Q96-12 190 32" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 6" opacity=".4"/><circle cx="10" cy="52" r="3" fill="currentColor"/><circle cx="190" cy="32" r="3" fill="currentColor"/><g transform="translate(91 9) rotate(9 12 12)"><path d="m21 3-6 18-4-8-8-4 18-6Z" fill="#eff4ff"/><path d="m11 13 10-10" stroke="#233d79" stroke-width="1"/></g></svg><div><span>SFO</span><span>KIX</span></div></div>
+            }
+          }
+        </div>
+        <span class="widget-name">{{ widget.name }}</span>
+      </article>
+    }
+  </div>
+</main>

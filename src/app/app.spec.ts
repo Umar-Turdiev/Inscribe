@@ -80,6 +80,23 @@ describe('App', () => {
     expect(document.body.classList.contains('indicators-embed')).toBe(false);
   });
 
+  it('opens the static widget collection without installing apps or displaying the shell', async () => {
+    const router = TestBed.inject(Router);
+    await router.navigateByUrl('/widgets');
+    const fixture = TestBed.createComponent(App);
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelectorAll('.showcase-card')).toHaveLength(9);
+    expect(fixture.nativeElement.querySelector('app-shell')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.bottom-bar')).toBeNull();
+    expect(TestBed.inject(StarterAppsService).ensureInstalled).not.toHaveBeenCalled();
+
+    await router.navigateByUrl('/');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.bottom-bar')).not.toBeNull();
+  });
+
   it('opens the gallery in its own unbounded shell and restores home on exit', async () => {
     vi.spyOn(TestBed.inject(CodeAppCompiler), 'compile').mockResolvedValue({
       javascript: 'Inscribe.mount(App);', diagnostics: [], digest: 'preview', hasWidget: false,

@@ -39,5 +39,10 @@ export const routes: Routes = [
     title: 'Indicators',
     loadComponent: () => import('./components/indicators/indicators').then(module => module.IndicatorsPage),
   },
+  {
+    path: 'widgets',
+    title: 'Widgets',
+    loadComponent: () => import('./components/widget-showcase/widget-showcase').then(module => module.WidgetShowcase),
+  },
   { path: '', component: Shell, title: 'Inscribe', children: shellRoutes },
 ];
