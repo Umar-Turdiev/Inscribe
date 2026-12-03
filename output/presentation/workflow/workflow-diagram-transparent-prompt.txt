@@ -1,0 +1,18 @@
+Generated with the built-in image generation tool.
+
+Edit the immediately preceding compact workflow diagram. Output ONLY the diagram graphics as one transparent PNG, with absolutely NO TEXT anywhere.
+Remove the title and every label: Describe, Understand, Build, Check, App ready, Gather context, Files, Web search, Knowledge base. Do not replace text with marks or placeholders.
+Preserve the exact existing icons, their positions, relative scale, and all connector geometry:
+- empty white speech bubble at left
+- white target/crosshair
+- white hammer
+- white code brackets
+- mint circled checkmark
+- lavender arrows joining those main steps
+- lavender downward branch to the rounded rectangle below the target
+- inside rectangle, white document icon and white search icon only, in their current positions
+- lavender path from rectangle back to the arrow entering the hammer
+- two opposing lavender arrows between rectangle and white database cylinder below it
+- lavender return loop from code brackets back to hammer.
+Keep the context box compact. Do not add a stack icon. Keep all graphic elements intact, with no clipping. The space formerly occupied by text should simply become transparent; do not rearrange or collapse the diagram.
+Remove ALL black background and ALL lavender header glow. True transparent alpha background, including the empty interiors of outline icons and the context box. Preserve solid white, pale lavender and mint strokes, clean smooth antialiasing. No shadows, no extra decorations, no watermark, no painted transparency checkerboard. Crop out the title region with comfortable transparent margin around the remaining wide landscape diagram.

@@ -1,0 +1,27 @@
+Generated with the built-in image generation tool.
+
+Revise the immediately preceding workflow slide into a more minimal premium keynote slide. Preserve the same flow structure, black background, restrained lavender top glow, white simple 2D line icons and lavender arrows, mint final checkmark. Output a finished 16:9 PNG slide.
+
+CRITICAL: NO subtitles, supporting sentences, bullets, dot separators, numbered markers, ellipses, or decorative dots. Even the Describe icon must be an empty speech bubble without dots.
+
+The ONLY text allowed is:
+"From intent to a working app"
+"Describe"
+"Understand"
+"Build"
+"Check"
+"App ready"
+"Gather context"
+"Files"
+"Web search"
+"Knowledge base"
+
+Layout:
+Main row: Describe → Understand → Build → Check → App ready.
+A downward branch from Understand goes to a simple thin lavender rounded enclosure labeled Gather context.
+Inside that enclosure, show two simple icon-and-label items: Files and Web search. No bullets and no additional text. Use a subtle dashed connector for the Web search item to indicate a planned path, but no caption.
+Below the enclosure, one database outline icon with the label Knowledge base. Connect the enclosure and database with opposing directional arrows, WITHOUT any connector labels.
+Connect the context enclosure back into the main path before Build.
+A quiet return loop from Check back to Build, with NO text on the loop.
+Main flow arrows have NO labels. Remove Enough context, More context needed, Refine if needed, Index new sources, Retrieve passages, Your need, Intent & requirements, App & widget, Code Design Accessibility, Retrieve knowledge, and Planned.
+Keep the five main stages balanced, large and legible. Retain only the permitted title and labels. More whitespace, precise alignment, consistent icon strokes, no extra graphics. No 3D, no editor interface, no watermark.

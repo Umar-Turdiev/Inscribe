@@ -1,0 +1,11 @@
+Generated with the built-in image generation tool.
+
+Edit the security slide just generated into a diagram-only transparent PNG. Preserve the EXACT central diagram design, relative positions, icon shapes, colors and connector paths from the reference. Remove ALL text completely: title, subtitle, Sandbox, Micro-app, captions inside enclosure, Controlled bridge, Inscribe, Checks identity & permissions, Allowed, Denied, App-owned data, Approved reads & writes, and the bottom sentence. Leave absolutely no letters, numbers or text.
+Keep these exact graphic components only:
+1. left pale-lavender rounded rectangular sandbox enclosure containing the same pale-lavender simple app-window icon;
+2. the small circular port on the enclosure's right edge;
+3. lavender horizontal arrow from port to the same mint shield with checkmark in the center;
+4. mint horizontal arrow from shield to the same mint outline database cylinder on the right;
+5. coral-red branch bending downward from the shield and ending at the same coral circled X.
+Preserve the visual topology and spacing. Do not add any components, change icon design, or redesign. The enclosure stays rectangular and the app icon stays inside it. Keep the checkmark and X because they are graphic symbols. Crop away the slide's title region and bottom sentence region, with comfortable transparent margins around the complete diagram.
+Remove the black background and header gradient entirely. TRUE TRANSPARENT ALPHA background, including inside the enclosure and hollow icons. No black rectangle, no checkerboard printed into image. Preserve solid smooth pale-lavender and mint strokes, coral branch, and the app icon's original fills. Crisp clean 2D diagram. Wide landscape PNG.

@@ -1,0 +1,21 @@
+Generated using the built-in image generation tool. Both PNGs have transparent backgrounds.
+
+CONTAINED SANDBOX
+Use case: scientific-educational.
+Asset type: standalone PNG illustration for an Inscribe presentation about sandboxed micro-app security, first of a matching pair.
+Primary request: a clearly contained digital environment. One small abstract application, represented by a rounded upright panel with a few geometric interface blocks and a small luminous teal core, sits entirely inside a transparent sealed glass cube on a compact dark graphite platform. The cube has visible complete side walls and a lid, communicating a strong execution boundary. Keep every application component and its short circuit traces inside the cube; nothing escapes the walls. This is a visual metaphor, not a literal sandpit.
+Style: premium minimalist isometric 3D editorial technology illustration, rounded machined shapes, satin charcoal graphite, frosted clear glass, restrained mint/teal illumination, soft studio lighting, crisp clean silhouettes, subtle realistic depth, elegant Apple-keynote-like product rendering.
+Composition: one centered isolated object, three-quarter isometric view from slightly above, generous transparent margin all around, entire object visible, square canvas, clearly readable at presentation size.
+Materials: dark graphite base and app body, pale silver details, teal accents, transparent glass enclosure. Use no blue-purple rainbow gradients.
+Background: true transparent alpha, no backdrop rectangle, no environment.
+Constraints: no text at all, no letters, no numbers, no code glyphs, no logos, no watermarks, no headings, no arrows, no extra decorative objects. Do not create a split image or collage. Exactly one illustration in this image.
+
+PERMISSION GUARD
+Use case: scientific-educational.
+Asset type: standalone transparent PNG for an Inscribe security presentation, SECOND illustration in a matching pair.
+Input image: the provided image is STYLE REFERENCE ONLY. Match its exact premium rounded isometric 3D rendering, satin graphite, frosted clear glass, silver bevels, mint/teal light, soft studio light and camera angle. Create a different scene.
+Primary request: a permission-checking guardian at the ONLY gateway between a micro-app and protected user data. A compact friendly abstract security guard robot, with a simple rounded graphite body and small teal visor, stands at a frosted-glass checkpoint arch on a graphite platform. A short transparent enclosed channel runs through the checkpoint toward a protected compact silver database cylinder. The guard checks small data packets: one mint-teal rounded cube passes through the open authorized channel, while a separate coral-red packet is visibly stopped outside by the guard's raised palm and a small closed barrier. The permission boundary and the guardian should be the clear focal point. This symbolizes allowed requests passing and unauthorized requests being denied, not surveillance or combat.
+Composition: centered isolated coherent scene, three-quarter isometric view from slightly above matching the reference, entire scene visible, generous transparent margin, square canvas. Similar visual scale and detail to the first illustration.
+Materials/palette: graphite base, silver details, clear/frosted glass portal and tunnel, mint/teal approved packet and accents, just one subdued coral-red denied packet. No blue-purple rainbow gradients.
+Constraints: absolutely NO text, NO letters, NO numbers, NO code glyphs, NO labels, NO logos, NO watermarks. No guns, weapons, real police insignia, people, extra floating decorations, arrows, or split image. Exactly one illustration. Truly transparent alpha background, no background rectangle or setting.
+

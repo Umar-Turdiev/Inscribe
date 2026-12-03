@@ -1,0 +1,17 @@
+Built-in image generation. Two text-free flat 2D illustrations, transparent PNG.
+
+SANDBOX BOX
+Create ONE standalone transparent PNG illustration: a simple empty isometric sandbox BOX, drawn as a flat 2D vector-style illustration.
+Use the attached first reference ONLY for its cyan-to-deep-navy palette and clean angular graphic illustration treatment. The user explicitly wants 2D, NEVER a 3D render. Isometric describes the drawn geometry only.
+Subject: one minimal open-top square box with a visible diamond-shaped interior floor and upright enclosing walls. A plain contained space. No objects inside, no application screen, no computer, no circuits, no robot. Large, elegant, clean silhouette.
+Style: flat 2D digital/vector illustration, straight precise edges, broad planar shapes, cyan and turquoise front faces, deep navy interior, restrained linear gradients within flat polygons as in the reference. Minimal edge lines. No physically based materials, no glass realism, no bevels, no metallic sheen, no studio lighting, no volumetric light, no cast shadow, no photorealism, no 3D rendering.
+Composition: centered, full object visible, square canvas with generous transparent margin, useful presentation icon. True transparent background.
+Absolutely no text, letters, numbers, logos, watermark, symbols, extra objects, scenery or backdrop. One box only.
+
+SHIELD
+Create ONE standalone transparent PNG illustration of a SHIELD, matching the attached blue/cyan box illustration exactly in drawing style and palette. The attached box is STYLE REFERENCE ONLY; do not include a box in this image.
+Subject: a single upright simple security shield, symmetrical silhouette, slightly curved shoulders tapering to a pointed bottom, a clean broad cyan border and a deep blue/navy inner face. Use two or three broad graphic planes with restrained linear cyan-to-blue gradients. Plain center, no symbol inside.
+Style: flat 2D vector-style technology illustration. Precisely drawn geometric shapes, sharp clean edges, like the supplied cyan/navy isometric editorial art. This is a graphic drawing, NEVER a 3D render. No bevels, no thickness or extrusion, no metallic material, no glass, no specular highlights, no photorealism, no texture, no studio lighting, no shadows or bloom.
+Composition: one centered front-facing shield, full silhouette visible, generous transparent margin, square canvas. Matching cyan, turquoise, royal blue and deep navy colors from the box reference. Truly transparent alpha background.
+Constraints: absolutely no text, letters, numbers, labels, logos or watermark. No check mark, lock, robot, guard character, data packets, extra objects, background scene, or collage. One simple shield only.
+

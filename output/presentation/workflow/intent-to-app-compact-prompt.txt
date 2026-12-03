@@ -1,0 +1,9 @@
+Generated with the built-in image generation tool.
+
+Edit the immediately preceding workflow slide. Keep its exact black background, subtle lavender top glow, white line icons, lavender connectors, mint final checkmark, all wording, and flow topology. Make ONLY these adjustments:
+1. Reduce ALL text sizes by approximately 20 percent, including the title, stage labels, Gather context heading, Files, Web search, Knowledge base. Keep legibility and hierarchy. Do not add subtitles.
+2. Remove the stacked-layers icon immediately to the left of "Gather context" completely. Do not replace it with another icon.
+3. Make the Gather context rounded rectangle about 20 percent narrower and 15 percent shorter, using the freed space from the removed icon and smaller typography. Center its heading across the box. Keep the Files and Web search entries with their existing small icons below it, comfortably padded and left aligned.
+4. Adjust the attached connectors so they meet the resized box precisely, preserving all arrow directions and relationships. Keep the knowledge-base connection below the box.
+Keep the main stage icons at their current size. Preserve the layout with Describe → Understand → Build → Check → App ready, downward context branch, return from context to Build, two directional knowledge-base arrows, and Check-to-Build refinement loop.
+No other edits, no extra text, no numbering, no dots, no subtitles, no editor chrome, no watermark. Standalone 16:9 slide PNG.

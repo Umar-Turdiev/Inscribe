@@ -1,0 +1,24 @@
+Generated with the built-in image generation tool.
+
+Create a finished 16:9 landscape presentation slide PNG for Inscribe. Topic: security architecture of generated micro-apps. Output the slide alone, no editor chrome.
+Style: elegant minimal flat 2D technical illustration, crisp vector-like shapes, black background, white sans-serif typography, pale lavender and mint accents with a small coral-red denied branch. Very subtle lavender atmospheric glow in the upper left, restrained. No 3D renders, metallic objects, robots, photographs, glass realism, glossy cards, or decorative circuitry. Strong clear hierarchy, generous whitespace, large projected-slide legibility.
+Exact title at upper left: "How is it secure?"
+Small subtitle below: "Isolated apps. Controlled data access."
+
+Main diagram occupies the center and lower middle, left to right:
+LEFT: A large thin pale-lavender rounded rectangular enclosure representing the sandbox. Top label inside enclosure: "Sandbox". Inside, a simple flat app-window icon with a few abstract UI rectangles, labeled "Micro-app". Beneath the icon, two short lines of white text:
+"Code runs in isolation"
+"No direct access to the host"
+The enclosure is visibly closed except for ONE deliberate communication port centered on its right edge.
+CENTER: A narrow horizontal communication channel from that port to a mint outline shield checkpoint. Channel label above: "Controlled bridge".
+Shield label below: "Inscribe".
+Small line beneath that: "Checks identity & permissions".
+The shield checkpoint has exactly two output branches:
+- Main horizontal mint arrow to the RIGHT database icon, label above this arrow "Allowed".
+- Short coral-red branch downward, terminating at a coral stop/X symbol, with label "Denied" beside it. That branch must end there and must NOT connect to the database.
+RIGHT: A simple mint outline database cylinder, label "App-owned data". Beneath, one short caption: "Approved reads & writes".
+
+Bottom of slide, separate from diagram with ample spacing, one small but readable white sentence: "Every data request is validated before it reaches storage."
+
+Meaning must be unambiguous: the micro-app cannot access the host directly; requests travel through the bridge to Inscribe; Inscribe validates access; allowed reads/writes reach app-owned data; unauthorized requests are stopped. Keep all arrows connected correctly. No path bypassing the shield. Use only the exact text specified; no extra technical claims such as completely secure, unhackable, encrypted, or zero risk. No logos or watermark.
+Composition must feel like a professionally typeset keynote slide, not a dense infographic. Keep labels concise, neatly aligned, with no text collisions.

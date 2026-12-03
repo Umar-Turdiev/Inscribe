@@ -1,0 +1,11 @@
+Generated with the built-in image generation tool.
+
+Create ONE finished 16:9 closing slide PNG for a premium personal-app product presentation, Inscribe.
+Exact text only:
+"Your needs."
+"Your apps."
+"Inscribe"
+
+Design: refined Apple-keynote-level restraint, flat 2D product graphic, deep black background. Main statement centered, very large clean white sans-serif medium/semibold typography, on two lines: Your needs. then Your apps. Small elegant white "Inscribe" centered beneath with generous spacing. Perfect optical alignment, precise typography, lots of breathing room. No other visible text, no thank-you line, no tagline, no logo symbol, no watermark.
+Behind the central statement, a softly dimmed and slightly blurred staggered mosaic of rounded-square micro-app widgets extends across the wide canvas, with the center kept calm and darker for extremely clear white typography. Widgets use large continuous rounded corners, modest colored perimeter light, darker saturated centers; vary jade green, berry pink, ink navy, warm amber and a restrained lilac. The app tiles are supporting atmosphere, never competing with the headline. Include only simple abstract line graphics inside some tiles: a countdown ring, a small bar chart, a tiny racing circuit silhouette, a calculator grid, a simple game paddle and ball. NO numbers, letters or words inside the widgets. No app screenshots or phone mockups. Do not make every tile identical. Keep staggered positions deliberate and balanced. Widgets may partially extend beyond the outer edges of the slide. Very subtle soft lavender and warm ivory glow at upper corners; central field remains near black.
+Mood: confident, personal, memorable, elegant product launch finale. The typography is the dominant focal point. Entire output is slide alone, edge-to-edge, no editor or screen framing.
