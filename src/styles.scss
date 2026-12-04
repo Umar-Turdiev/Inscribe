@@ -12,6 +12,7 @@
   --border: #343641;
   --primary: #ff6c00;
   --secondary: #242631;
+  --faux-glass-bg: rgb(65 65 65 / 24%);
 }
 
 html {
@@ -32,12 +33,27 @@ body {
   background-color: var(--bg);
   min-width: 320px;
   min-height: 100dvh;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable]:not([contenteditable='false']) {
+  -webkit-user-select: text;
+  user-select: text;
 }
 
 button,
 textarea,
 input {
   font-family: inherit;
+}
+
+body.indicators-embed {
+  background-color: #000000;
+  min-width: 0;
+  overflow: hidden;
 }
 
 a {
@@ -68,3 +84,7 @@ a {
   -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 48%, transparent 100%);
   mask-image: linear-gradient(to bottom, #000 0%, #000 48%, transparent 100%);
 }
+
+/* Ambient rim follows the entire widget silhouette; the center stays calm. */
+app-home .widget.generated-widget::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 30px 3px var(--widget-edge, #ffffff25), inset 0 1px 0 #ffffff24; }
+app-home .widget[data-corner-radius]::before{display:none}

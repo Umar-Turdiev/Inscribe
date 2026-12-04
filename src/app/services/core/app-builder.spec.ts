@@ -4,13 +4,14 @@ import { REFERENCE_MANIFEST, REFERENCE_SOURCE } from '../../testing/reference-co
 import { AppBuilderService, PACKAGE_MARKERS, applyExactEdits, isVisualEditRequest, unpackGeneratedPackage, patchSourceContext, isExplicitRedesign, isThemeModeRequest, validateThemeColors, requestsLayoutOrTypography } from './app-builder';
 import { GeminiRequestError, describeGeminiFailure } from './gemini';
 import { OperationCancelledError } from './cancellation';
+import { WidgetLayoutError } from './widget-contract';
 
 describe('builder activity', () => {
-  function setup() {
-    const context = { items: () => [{ kind: 'intent', text: 'Build a notes app' }] };
+  function setup(retrieval?: any, prepared?: any, intent = 'Build a notes app') {
+    const context = { items: () => [{ kind: 'intent', text: intent, request: intent, preparedAppId: prepared ? 'parking-timer' : undefined }] };
     const gemini = { generateText: vi.fn(), lastUsage: () => null, lastFinishReason: () => 'STOP' };
-    const registry = { createCodeApp: vi.fn().mockResolvedValue({}), getCodeArtifact: vi.fn(), installCodeVersion: vi.fn().mockResolvedValue(undefined) };
-    const compiler = { compile: vi.fn() };
+    const registry = { apps: () => [], createCodeApp: vi.fn().mockResolvedValue({}), getCodeArtifact: vi.fn(), installCodeVersion: vi.fn().mockResolvedValue(undefined) };
+    const compiler = { compile: vi.fn(), verifyJavascript: vi.fn().mockResolvedValue(true) };
     const bridge = {};
     const store = { deleteApp: vi.fn().mockResolvedValue(undefined), copyAppRecords: vi.fn().mockResolvedValue(undefined) };
     const router = { url: '/', events: EMPTY, navigate: vi.fn().mockImplementation(async (parts: string[]) => {
@@ -19,12 +20,74 @@ describe('builder activity', () => {
     }) };
     const builder = new AppBuilderService(
       context as any, gemini as any, registry as any, compiler as any,
-      bridge as any, store as any, router as any,
+      bridge as any, store as any, router as any, retrieval, prepared,
     );
     return { builder, gemini, registry, compiler, router };
   }
 
+  it('reveals checked prepared UI in stages and installs it without builder model calls',async()=>{
+    vi.useFakeTimers();
+    const template={appId:'prepared-parking-timer',versionId:'prepared',manifest:REFERENCE_MANIFEST,source:'const PARKING_DEFAULT_MINUTES = 60;\n'+REFERENCE_SOURCE,css:'.parking-app{color:white}',javascript:'code',digest:'hash',diagnostics:[],hasWidget:true};
+    const prepared={select:vi.fn().mockReturnValue('parking-timer'),load:vi.fn().mockResolvedValue(template)};
+    const {builder,gemini,registry,compiler}=setup(undefined,prepared,'Build a parking timer for 2 hours');compiler.compile.mockResolvedValue({javascript:'compiled',digest:'new',diagnostics:[],hasWidget:true});vi.spyOn(builder,'inspectCandidate').mockResolvedValue(null);
+    try {const work=builder.buildFromContext();await vi.advanceTimersByTimeAsync(901);expect(builder.previewCandidate()?.css).toContain('visibility:hidden');expect(registry.createCodeApp).not.toHaveBeenCalled();await vi.advanceTimersByTimeAsync(2200);expect(builder.previewCandidate()?.versionId).toContain('rehearsal-2');await vi.advanceTimersByTimeAsync(10000);await work;expect(gemini.generateText).not.toHaveBeenCalled();expect(registry.createCodeApp).toHaveBeenCalledOnce();expect(registry.createCodeApp.mock.calls[0][0].source).toContain('PARKING_DEFAULT_MINUTES = 120');expect(registry.createCodeApp.mock.calls[0][0].css).not.toContain('visibility:hidden');expect(builder.debug().generationAttempts).toBe(0);expect(builder.status().phase).toBe('done');}finally{vi.useRealTimers();}
+  });
+  it('stops a rehearsed preview before saving and never falls back to code generation',async()=>{
+    vi.useFakeTimers();const prepared={select:()=> 'parking-timer',load:vi.fn().mockResolvedValue({source:'const PARKING_DEFAULT_MINUTES = 60;',javascript:'code',digest:'hash',css:''})};const {builder,gemini,registry,compiler}=setup(undefined,prepared,'Build a parking timer');compiler.compile.mockResolvedValue({javascript:'code',digest:'hash',diagnostics:[],hasWidget:true});
+    try {const work=builder.buildFromContext();const checked=expect(work).rejects.toBeInstanceOf(OperationCancelledError);await vi.advanceTimersByTimeAsync(1000);builder.cancelBuild();await checked;expect(registry.createCodeApp).not.toHaveBeenCalled();expect(gemini.generateText).not.toHaveBeenCalled();expect(builder.previewCandidate()).toBeNull();}finally{vi.useRealTimers();}
+  });
+
   const packageText = JSON.stringify({ manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: '' });
+  it('publishes streamed layout sections before generation finishes without compiling unfinished code', async () => {
+    const { builder, gemini, compiler, registry } = setup();
+    let progress!: (text: string) => void, finish!: (text: string) => void;
+    gemini.generateText.mockImplementation(request => new Observable(observer => {
+      progress = request.onText!;
+      finish = text => { observer.next(text); observer.complete(); };
+    }));
+    compiler.compile.mockResolvedValue({ javascript:'code',digest:'test',diagnostics:[],hasWidget:true });
+    vi.spyOn(builder,'inspectCandidate').mockResolvedValue(null);
+    const work = builder.buildFromContext();
+    await vi.waitFor(() => expect(progress).toBeTypeOf('function'));
+    progress('<<<INSCRIBE_LAYOUT>>>\n{"title":"Counter","columns":1}\n{"id":"count","kind":"metric","label":"Count"}\n<<<INSCRIBE_MANIFEST>>>\n{}\n<<<INSCRIBE_TSX>>>\n// INSCRIBE_SECTION: count\nfunction App(){');
+    expect(builder.buildLayout()?.title).toBe('Counter'); expect(builder.buildLayout()?.sections[0].state).toBe('coding');
+    expect(compiler.compile).not.toHaveBeenCalled(); expect(registry.createCodeApp).not.toHaveBeenCalled();
+    finish(packageText); await work;
+    expect(registry.createCodeApp).toHaveBeenCalledOnce();
+    const layout = builder.buildLayout();
+    progress('<<<INSCRIBE_LAYOUT>>>\n{"title":"Late result"}\n');
+    expect(builder.buildLayout()).toBe(layout);
+  });
+  it('still builds a new app when optional saved sources are unavailable', async () => {
+    const { builder, gemini, compiler, registry } = setup({ retrieve: vi.fn().mockResolvedValue({
+      prompt: '', pack: { items: [], tokenEstimate: 0 }, elapsedMs: 5,
+      warning: 'Saved sources could not be loaded. No file contents were provided.',
+    }) });
+    gemini.generateText.mockReturnValue(of(packageText));
+    compiler.compile.mockResolvedValue({ javascript: 'Inscribe.mount(App);', digest: 'test', diagnostics: [], hasWidget: true });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+    await builder.buildFromContext();
+    expect(registry.createCodeApp).toHaveBeenCalledOnce(); expect(builder.status().phase).toBe('done');
+    expect(builder.events().some(event => event.label === 'Source reading incomplete')).toBe(true);
+  });
+
+  it('grounds a scoped app edit in retrieved content and clears that evidence before the next build', async () => {
+    const evidence = { ref: 'E1', sourceId: 'lease', sourceName: 'lease.txt', span: { sourceId: 'lease', start: 0, end: 20 }, text: 'Rent is $800.' };
+    const retrieval = { retrieve: vi.fn().mockResolvedValueOnce({ prompt: 'SOURCE EVIDENCE: Rent is $800.', pack: { items: [evidence], tokenEstimate: 20 }, elapsedMs: 15 })
+      .mockResolvedValue({ prompt: '', pack: { items: [], tokenEstimate: 0 }, elapsedMs: 0 }) };
+    const { builder, registry, gemini } = setup(retrieval);
+    registry.getCodeArtifact.mockResolvedValue({ appId: 'budget', manifest: REFERENCE_MANIFEST, source: REFERENCE_SOURCE, css: '.app{color:black}', javascript: 'saved', diagnostics: [] });
+    vi.spyOn(builder, 'inspectCandidate').mockResolvedValue(null);
+    gemini.generateText.mockReturnValue(of('{"source":[],"css":[{"find":"color:black","replace":"color:white"}]}'));
+    await builder.updateCodeApp('budget', 'Change the text color');
+    expect(retrieval.retrieve).toHaveBeenCalledWith('Change the text color', 'budget', expect.any(AbortSignal), expect.any(Function));
+    expect(gemini.generateText.mock.calls[0][0].prompt).toContain('Rent is $800.');
+    expect(builder.sourceEvidence()).toEqual([evidence]);
+    gemini.generateText.mockClear();
+    await builder.updateCodeApp('water', 'Change the text color');
+    expect(gemini.generateText.mock.calls[0][0].prompt).not.toContain('Rent is $800.');
+    expect(builder.sourceEvidence()).toEqual([]);
+  });
 
   const rendered = (fontSize: number) => ({ viewportWidth: 128, documentWidth: 128, viewportHeight: 150, contentHeight: 150,
     controls: [], headings: [], unlabeledInputs: 0, text: [{ text: '46%', fontSize, width: 100, height: fontSize }],
@@ -136,6 +199,63 @@ describe('builder activity', () => {
       css: expect.stringContaining(previous.css), hasWidget: true,
     }));
     expect(gemini.generateText.mock.calls[0][0].responseMimeType).toBe('text/plain');
+  });
+
+  it('adds quick actions with section edits, then repairs only the latest candidate CSS using exact failing dimensions', async () => {
+    const { builder, gemini, registry, compiler } = setup();
+    const widget = 'function Widget(){return <div className="home-widget"><div className="actions"><button>100 ml</button></div></div>}';
+    const edited = widget.replace('<button>100 ml</button>','<button>100 ml</button><button>200 ml</button><button>500 ml</button>');
+    const css = '.home-widget .actions{display:flex;gap:4px}';
+    const previous = {appId:'water',versionId:'old',manifest:REFERENCE_MANIFEST,source:REFERENCE_SOURCE+'\n'+widget,css:`/* INSCRIBE WIDGET STYLE START */\n${css}\n/* INSCRIBE WIDGET STYLE END */`,javascript:'saved',digest:'hash',diagnostics:[],hasWidget:true};
+    registry.getCodeArtifact.mockResolvedValue(previous);
+    Object.assign(compiler,{widgetSource:vi.fn().mockResolvedValue(widget),withWidget:vi.fn(async (_source:string,next:string)=>REFERENCE_SOURCE+'\n'+next)});
+    compiler.compile.mockResolvedValue({javascript:'checked',digest:'hash',diagnostics:[],hasWidget:true});
+    gemini.generateText.mockReturnValueOnce(of(JSON.stringify({source:[{find:'<button>100 ml</button>',replace:'<button>100 ml</button><button>200 ml</button><button>500 ml</button>'}],css:[],needsContext:false})))
+      .mockReturnValueOnce(of(JSON.stringify({source:[],css:[{find:'display:flex;gap:4px',replace:'display:grid;grid-template-columns:repeat(2,minmax(44px,1fr));gap:4px'}]})));
+    let widgets = 0;
+    vi.spyOn(builder,'inspectCandidate').mockImplementation(async (artifact,_log,view) => {
+      if (artifact.versionId!=='old' && view==='widget' && ++widgets===1) throw new WidgetLayoutError('Too small: "100 ml" 38×44px. Available area: 124×168px.',{
+        viewportWidth:124,viewportHeight:168,documentWidth:124,contentHeight:168,controls:[{label:'100 ml',width:38,height:44}],unlabeledInputs:0,headings:[],
+      });
+      return null;
+    });
+    await builder.updateCodeApp('water','Add 100 ml, 200 ml and 500 ml quick add buttons to the widget','', 'widget');
+    expect(gemini.generateText).toHaveBeenCalledTimes(2);
+    const repair = gemini.generateText.mock.calls[1][0];
+    expect(repair.prompt).toContain(edited);
+    expect(repair.prompt).toContain('38×44px');
+    expect(repair.prompt).toContain('source MUST be []');
+    expect(repair.prompt).not.toContain('function App(');
+    expect(registry.installCodeVersion).toHaveBeenCalledWith('water',expect.objectContaining({source:REFERENCE_SOURCE+'\n'+edited,manifest:previous.manifest}));
+  });
+
+  it('stops identical no-op widget responses without spending all ten requests or saving anything', async () => {
+    const {builder,gemini,registry,compiler}=setup();
+    const widget='function Widget(){return <button>100 ml</button>}';
+    registry.getCodeArtifact.mockResolvedValue({appId:'water',versionId:'old',manifest:REFERENCE_MANIFEST,
+      source:REFERENCE_SOURCE+'\n'+widget,css:'.home-widget{color:white}',javascript:'saved',digest:'hash',hasWidget:true,diagnostics:[]});
+    Object.assign(compiler,{widgetSource:vi.fn().mockResolvedValue(widget)});
+    gemini.generateText.mockReturnValue(of(JSON.stringify({source:[],css:[]})));
+    vi.spyOn(builder,'inspectCandidate').mockResolvedValue(null);
+    await expect(builder.updateCodeApp('water','Add a second button to the home widget','', 'widget')).rejects.toThrow('without progress');
+    expect(gemini.generateText).toHaveBeenCalledTimes(2);
+    expect(registry.installCodeVersion).not.toHaveBeenCalled();
+  });
+
+  it('applies a code-patch response with raw newlines locally without buying a repair request', async () => {
+    const {builder,gemini,registry,compiler}=setup();
+    const source=REFERENCE_SOURCE+'\nfunction Widget(){return <div className="home-widget"><span className="rate">30%</span></div>}';
+    registry.getCodeArtifact.mockResolvedValue({appId:'water',versionId:'old',manifest:REFERENCE_MANIFEST,source,
+      css:'/* INSCRIBE WIDGET STYLE START */\n.home-widget .rate{\nfont-size:40px;\n}\n/* INSCRIBE WIDGET STYLE END */',
+      javascript:'saved',digest:'hash',hasWidget:true,diagnostics:[]});
+    const raw=JSON.stringify({source:[],css:[{find:'font-size:40px;\n',replace:'font-size:64px;\n'}]}).replace(/\\n/g,'\n');
+    gemini.generateText.mockReturnValue(of(raw));
+    vi.spyOn(builder,'inspectCandidate').mockResolvedValue(null);
+    await builder.updateCodeApp('water','Make the percentage bigger in the widget','', 'widget');
+    expect(gemini.generateText).toHaveBeenCalledTimes(1);
+    expect(compiler.compile).not.toHaveBeenCalled();
+    expect(registry.installCodeVersion).toHaveBeenCalledWith('water',expect.objectContaining({source,css:expect.stringContaining('font-size:64px;\n')}));
+    expect(builder.events().some(event=>event.label==='Normalized patch string escapes')).toBe(true);
   });
 
   it('enlarges a widget percentage with CSS replacements while retaining all app and widget source', async () => {
@@ -297,17 +417,21 @@ describe('builder activity', () => {
 
   it('records each failed check and never installs a failed candidate', async () => {
     const { builder, gemini, registry, compiler } = setup();
-    gemini.generateText.mockReturnValueOnce(of(packageText))
-      .mockReturnValueOnce(of(JSON.stringify({ source: [{ find: 'title="Records"', replace: 'title="Entries"' }], css: [] })))
-      .mockReturnValueOnce(of(JSON.stringify({ source: [{ find: 'title="Entries"', replace: 'title="New entries"' }], css: [] })));
+    let calls = 0, title = 'Records';
+    gemini.generateText.mockImplementation(() => {
+      if (!calls++) return of(packageText);
+      const next = 'Repair ' + calls;
+      const patch = { source: [{ find: `title="${title}"`, replace: `title="${next}"` }], css: [] };
+      title = next; return of(JSON.stringify(patch));
+    });
     compiler.compile.mockRejectedValue(new Error('TypeScript check failed:\napp.tsx:4 Bad property.'));
 
     await expect(builder.buildFromContext()).rejects.toThrow('See the activity log');
-    expect(gemini.generateText).toHaveBeenCalledTimes(3);
+    expect(gemini.generateText).toHaveBeenCalledTimes(10);
     expect(registry.createCodeApp).not.toHaveBeenCalled();
     expect(builder.status().phase).toBe('error');
-    expect(builder.events().filter((event) => event.label === 'TypeScript check failed')).toHaveLength(3);
-    expect(builder.events().some((event) => event.label === 'Repair attempt 2 of 3')).toBe(true);
+    expect(builder.events().filter((event) => event.label === 'TypeScript check failed')).toHaveLength(10);
+    expect(builder.events().some((event) => event.label === 'Repair attempt 2 of 10')).toBe(true);
   });
 
   it('repairs a compiler failure with section edits instead of returning another whole app', async () => {
@@ -608,7 +732,7 @@ describe('builder activity', () => {
 
     await expect(builder.updateCodeApp('existing', 'Add a reset button')).rejects.toThrow('saved app, UI, and records were kept');
 
-    expect(gemini.generateText).toHaveBeenCalledTimes(3);
+    expect(gemini.generateText).toHaveBeenCalledTimes(10);
     expect(gemini.generateText.mock.calls.every((call) => call[0].responseMimeType === 'application/json')).toBe(true);
     expect(registry.installCodeVersion).not.toHaveBeenCalled();
     expect(builder.events().some((event) => event.label === 'Full generation fallback')).toBe(false);
@@ -642,7 +766,7 @@ describe('builder activity', () => {
 
     await expect(builder.updateCodeApp('existing', 'Change the Records heading to Entries')).rejects.toThrow('entire file');
     expect(registry.installCodeVersion).not.toHaveBeenCalled();
-    expect(gemini.generateText).toHaveBeenCalledTimes(3);
+    expect(gemini.generateText).toHaveBeenCalledTimes(10);
   });
 
   it('repairs a failed existing-app patch without falling back to regeneration', async () => {
@@ -705,7 +829,7 @@ describe('builder activity', () => {
     const saved = registry.installCodeVersion.mock.calls[0][1];
     expect(saved.css).toContain('font-family:monospace');
     expect(saved.source).toBe(REFERENCE_SOURCE);
-    expect(builder.events().some((event) => event.label === 'Requesting app code · attempt 1 of 3')).toBe(false);
+    expect(builder.events().some((event) => event.label === 'Requesting app code · attempt 1 of 10')).toBe(false);
   });
 
   it('keeps an existing retro theme when fixing a narrow layout', async () => {

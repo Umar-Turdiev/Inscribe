@@ -1,5 +1,5 @@
 import { Component, DestroyRef, ElementRef, HostListener, ViewChild, computed, effect, inject, signal } from '@angular/core';
-import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router, RouterOutlet } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs/operators';
 import { Sidebar } from '../sidebar/sidebar';
@@ -8,10 +8,16 @@ import { ContextService } from '../../services/core/context';
 import { MobileUiService } from '../../services/core/mobile-ui';
 import { BuildActivity } from '../build-activity/build-activity';
 import { OperationCancelledError } from '../../services/core/cancellation';
+import { SourceLibrary } from '../source-library/source-library';
+import { RetrievalService } from '../../services/core/retrieval';
+import { ReminderService } from '../../services/core/reminders';
+import { MicroAppRegistryService } from '../../services/core/micro-app-registry';
+import { PersonalNotes } from '../source-library/personal-notes';
+import { ThinkingOrbComponent } from '../thinking-orb/thinking-orb';
 
 @Component({
   selector: 'app-shell',
-  imports: [Sidebar, RouterOutlet, BuildActivity],
+  imports: [Sidebar, RouterOutlet, BuildActivity, SourceLibrary, PersonalNotes, ThinkingOrbComponent],
   templateUrl: './shell.html',
   styleUrl: './shell.scss',
 })
@@ -20,10 +26,22 @@ export class Shell {
   private readonly destroyRef = inject(DestroyRef);
   private readonly appBuilder = inject(AppBuilderService);
   protected readonly context = inject(ContextService);
+  protected readonly retrieval = inject(RetrievalService);
   protected readonly ui = inject(MobileUiService);
+  protected readonly registry = inject(MicroAppRegistryService);
+  private readonly sourceAppChoice = signal<string | null>(null);
+  protected readonly sourceAppId = computed(() => {
+    this.registry.revision();
+    const id = this.sourceAppChoice(); return id && this.registry.getApp(id) ? id : null;
+  });
   @ViewChild('assistantPanel', { static: true }) private assistantPanel?: ElementRef<HTMLElement>;
   @ViewChild('sourcesPanel', { static: true }) private sourcesPanel?: ElementRef<HTMLElement>;
   @ViewChild('inscribeButton', { static: true }) private inscribeButton?: ElementRef<HTMLButtonElement>;
+  @ViewChild('workspace',{static:true}) private workspace?:ElementRef<HTMLElement>;
+  private gutterResize:ResizeObserver|null=null;
+  private gutterFrame=0;
+  private homeScroll=0;
+  private seenBuildRun = 0;
   private activeModal: 'assistant' | 'sources' | null = null;
   private previousFocus: HTMLElement | null = null;
   private focusFrame = 0;
@@ -32,8 +50,9 @@ export class Shell {
   protected readonly isBuilding = signal(false);
   protected readonly liquidPulse = signal<'left' | 'center' | 'right' | null>(null);
   protected readonly buildStatus = this.appBuilder.status;
+  protected readonly hasBuildIntent = computed(() => this.context.items().some(item => item.kind === 'intent'));
   protected readonly canBuild = computed(() =>
-    this.context.items().some((item) => item.kind === 'intent') && !this.isBuilding() &&
+    this.hasBuildIntent() && !this.isBuilding() &&
       this.buildStatus().phase !== 'building',
   );
   protected readonly dots = Array.from({ length: 189 }, (_, index) => {
@@ -47,9 +66,18 @@ export class Shell {
   });
 
   constructor() {
+    inject(ReminderService).start();
+    effect(() => {
+      const run = this.appBuilder.buildRunId();
+      if (run && run !== this.seenBuildRun) {
+        this.seenBuildRun = run;
+        this.ui.closeAssistant(); this.ui.closeSources(); this.ui.arranging.set(false);
+      }
+    });
     effect(() => {
       const nextModal = this.ui.assistantOpen() ? 'assistant' : this.ui.sourcesOpen() ? 'sources' : null;
       if (nextModal === this.activeModal) return;
+      if (nextModal === 'sources') this.sourceAppChoice.set(this.currentAppId());
       if (nextModal && !this.activeModal) {
         this.previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
       }
@@ -66,11 +94,32 @@ export class Shell {
         }
       });
     });
-    this.destroyRef.onDestroy(() => cancelAnimationFrame(this.focusFrame));
+    this.destroyRef.onDestroy(() => {cancelAnimationFrame(this.focusFrame);cancelAnimationFrame(this.gutterFrame);this.gutterResize?.disconnect();});
     this.syncRoute();
     this.router.events
-      .pipe(filter((event) => event instanceof NavigationEnd), takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.syncRoute());
+      .pipe(filter((event) => event instanceof NavigationEnd||event instanceof NavigationStart), takeUntilDestroyed(this.destroyRef))
+      .subscribe(event => {
+        if(event instanceof NavigationStart){
+          if(this.router.url.split('?')[0]==='/')this.homeScroll=this.workspace?.nativeElement.scrollTop??0;
+          return;
+        }
+        this.syncRoute();this.queueGutters();
+        requestAnimationFrame(()=>{if(this.workspace)this.workspace.nativeElement.scrollTop=this.router.url.split('?')[0]==='/'?this.homeScroll:0;});
+      });
+  }
+
+  ngAfterViewInit(){
+    if(this.workspace&&typeof ResizeObserver==='function'){this.gutterResize=new ResizeObserver(()=>this.queueGutters());this.gutterResize.observe(this.workspace.nativeElement);}
+    this.queueGutters();
+  }
+  private queueGutters(){cancelAnimationFrame(this.gutterFrame);this.gutterFrame=requestAnimationFrame(()=>this.measureGutters());}
+  private measureGutters(){
+    const main=this.workspace?.nativeElement,shell=main?.parentElement;
+    const page=main&&Array.from(main.children).find(child=>child.tagName!=='ROUTER-OUTLET')as HTMLElement|undefined;
+    if(!main||!shell||!page)return;
+    const outer=main.getBoundingClientRect(),inner=page.getBoundingClientRect();
+    shell.style.setProperty('--workspace-left-inset',Math.max(0,inner.left-outer.left)+'px');
+    shell.style.setProperty('--workspace-right-inset',Math.max(0,outer.right-inner.right)+'px');
   }
 
   @HostListener('document:keydown.escape')
@@ -149,9 +198,15 @@ export class Shell {
   protected onFilePicked(event: Event): void {
     const input = event.target as HTMLInputElement;
     if (input.files?.length) {
-      this.context.addFiles(input.files);
+      const appId = this.sourceAppId();
+      this.context.addFiles(input.files, appId ? { scope: 'app', appId } : { scope: 'personal' });
       input.value = '';
     }
+  }
+
+  protected selectSourceApp(event: Event): void {
+    const value = (event.target as HTMLSelectElement).value;
+    this.sourceAppChoice.set(value && this.registry.getApp(value) ? value : null);
   }
 
   protected async buildApp(): Promise<void> {

@@ -9,7 +9,7 @@ export function visualReport(frames: VisualFrame[]): string {
   return JSON.stringify(frames.map(({ view, summary, purpose, appId, title }) => ({ view, purpose, appId, title,
     viewport: { width: summary.viewportWidth, height: summary.viewportHeight },
     content: { width: summary.documentWidth, height: summary.contentHeight },
-    controls: summary.controls, headings: summary.headings, text: summary.text ?? [],
+    controls: summary.controls, overflow: summary.overflow ?? [], headings: summary.headings, text: summary.text ?? [],
     screenshot: summary.screenshot ? `${summary.screenshot.width}x${summary.screenshot.height} PNG attached` : summary.captureError || 'unavailable',
   })));
 }

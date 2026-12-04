@@ -5,7 +5,7 @@
 
 .home {
   min-height: 100%;
-  padding: 0 16px 118px;
+  padding: 0 var(--shell-gutter,18px) 118px;
   box-sizing: border-box;
 }
 
@@ -15,8 +15,8 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 -16px 12px;
-  padding: 25px 19px 20px;
+  margin: 0 calc(-1 * var(--shell-gutter,18px)) 12px;
+  padding: 25px var(--shell-gutter,18px) 20px;
 }
 
 .brand-name {
@@ -36,8 +36,12 @@
 .build-banner:active { transform: scale(.99); }
 .build-banner:focus-visible { outline: 2px solid #d2d3d9; outline-offset: 2px; }
 
+.widget-layout { container-type: inline-size; }
+.widget-slot { min-width: 0; width: 100%; user-select: none; -webkit-user-select: none; }
 .widget-grid {
+  position: relative;
   display: grid;
+  reading-flow: grid-order;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 13px 12px;
@@ -51,9 +55,10 @@
   position: relative;
   display: flex;
   flex-direction: column;
+  width: 100%;
   aspect-ratio: 0.82;
   min-width: 0;
-  border-radius: 37px;
+  border-radius: 60px;
   background: radial-gradient(circle at 83% 84%, #8c74d8, transparent 52%), linear-gradient(145deg, #242332, #6653a2);
   border: 0;
   box-sizing: border-box;
@@ -62,10 +67,10 @@
   transition: opacity 220ms ease, transform 250ms ease, box-shadow 250ms ease;
 }
 
-.widget.column-offset {
+.widget-slot.column-offset {
   transform: translateY(33px);
 }
-.widget.live-widget { min-height: 246px; }
+.widget.live-widget { min-height: var(--widget-min-height); }
 
 .widget.selected {
   z-index: 8;
@@ -106,59 +111,23 @@
   background: var(--solid-color);
 }
 
-.widget-header {
+.widget-title {
   position: relative;
   z-index: 1;
-  flex: 0 0 30%;
-  min-height: 61px;
-  padding: 12px 11px 8px 16px;
-  box-sizing: border-box;
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 4px;
-}
-
-.widget-title {
+  flex: 0 0 44px;
+  width: 100%;
+  min-height: 44px;
+  margin-top: auto;
+  padding: 0 20px 10px;
   border: 0;
-  padding: 3px 0 0;
   background: transparent;
-  color: #fff;
-  font-size: clamp(12px, 3.25vw, 15px);
-  font-weight: 550;
-  line-height: 1.18;
-  text-align: left;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  max-width: calc(100% - 43px);
+  color: var(--widget-foreground,#fff);
+  font: 500 12px/1.25 system-ui;
+  text-align: center;
+  text-wrap: balance;
   cursor: pointer;
 }
-
-.widget-open {
-  width: clamp(36px, 10vw, 43px);
-  height: clamp(36px, 10vw, 43px);
-  flex: 0 0 auto;
-  border: 1px solid rgba(255, 255, 255, 0.48);
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  padding: 0;
-  background: rgba(255, 255, 255, 0.17);
-  color: #fff;
-  backdrop-filter: blur(10px);
-  cursor: pointer;
-}
-
-.widget-open svg {
-  width: 17px;
-  height: 17px;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
+.widget-title:focus-visible { outline: 2px solid currentColor; outline-offset: -10px; border-radius: 24px; }
 
 .widget-preview {
   position: relative;
@@ -167,7 +136,7 @@
   margin: 0 4px 4px;
   border: 0;
   border-radius: 10px 10px 32px 32px;
-  padding: 10px 12px 17px;
+  padding: 24px 12px 4px;
   background: transparent;
   color: var(--preview-fg);
   display: flex;
@@ -180,7 +149,7 @@
 
 .widget-content {
   position: absolute;
-  inset: 56px 16px 16px;
+  inset: var(--widget-top) var(--widget-side) var(--widget-bottom);
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -352,18 +321,7 @@
   box-shadow: 0 -8px 28px rgba(24, 25, 29, 0.12);
 }
 
-.quick-drawer::after {
-  content: '';
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  height: calc(86px + env(safe-area-inset-bottom));
-  background: linear-gradient(to bottom, rgba(23, 23, 28, 0.92), rgba(8, 8, 8, 0.88));
-  -webkit-backdrop-filter: blur(18px);
-  backdrop-filter: blur(18px);
-  pointer-events: none;
-}
+
 
 .drawer-heading {
   display: flex;
@@ -418,45 +376,26 @@
   font-size: 11px;
 }
 
-.arrange-controls {
-  position: absolute;
-  z-index: 9;
-  inset: auto 5px 5px;
-  display: flex;
-  justify-content: center;
-  gap: 5px;
-  padding: 6px;
-  border-radius: 18px;
-  background: rgba(24, 24, 29, 0.94);
-}
+.is-arranging .widget-title { visibility: hidden; }
+.is-arranging .widget-slot { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
+.is-arranging .widget-preview { pointer-events: none; }
+.widget-slot.dragging { z-index: 10; cursor: grabbing; }
+.is-arranging .widget-slot.dragging .widget { animation: none; rotate: 0deg; scale: 1.035; box-shadow: 0 12px 24px #0006; }
+.is-arranging .widget { animation: widget-jiggle 140ms ease-in-out var(--jiggle-delay,0ms) infinite alternate; transform-origin: 50% 55%; }
+@keyframes widget-jiggle { from { rotate: -.55deg; } to { rotate: .55deg; } }
 
-.arrange-controls button {
-  width: 32px;
-  height: 32px;
-  border: 1px solid #666573;
-  border-radius: 50%;
-  background: #292932;
-  color: #fff;
-  font-size: 18px;
-  cursor: pointer;
-}
-
-.arrange-controls .remove { color: #b44949; }
-
-.widget.generated-widget { border-radius: 28px; box-shadow: none; }
+.widget.generated-widget { border-radius: 60px; box-shadow: none; }
 .widget.generated-widget:not(.live-widget) { background: #1c1e20; }
-.widget.generated-widget .widget-title { min-height: 44px; padding: 0; font-size: 14px; font-weight: 600; letter-spacing: -.025em; color: var(--widget-foreground,#fff); }
-.widget.generated-widget .widget-open { width: 44px; height: 44px; background: transparent; border: 0; backdrop-filter: none; color: var(--widget-foreground,#fff); }
-.widget.generated-widget .widget-header { padding: 9px 8px 0 16px; min-height: 52px; }
 .preview-description { font-size: 24px; line-height: 1.08; font-weight: 550; letter-spacing: -.045em; text-wrap: balance; }
 .preview-link { margin-top: auto; color: #c4c8c9; font-size: 12px; display: flex; align-items: center; gap: 8px; }
 
-@media (max-width: 359px) {
+@container (max-width: 323px) {
   .widget-grid { grid-template-columns: minmax(0, 1fr); justify-items: center; }
-  .widget { width: min(100%, 250px); }
-  .widget.column-offset { transform: none; }
+  .widget-slot { width: min(100%, 250px); }
+  .widget-slot.column-offset { transform: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .widget { transition: none; }
+  .is-arranging .widget { animation: none; }
 }

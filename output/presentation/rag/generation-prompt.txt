@@ -1,0 +1,23 @@
+Generated with the built-in image generation tool.
+
+Use case: productivity-visual.
+Generate a polished 16:9 presentation SLIDE MOCKUP as one PNG image. Use the attached screenshot as a reference for the SLIDE'S visual style only, NOT the surrounding editor. Output the slide alone edge to edge. No application chrome, panels, window frame, cursor or selection border.
+Visual style: flat 2D editorial tech diagram on pure black. Across the top quarter, a soft blurred lavender-to-rose-to-warm-ivory glow fades smoothly down into black, matching the reference. White clean sans-serif typography. Restrained pale lavender and mint accents. No 3D, no glossy rendered objects, no ornamental circuitry.
+Title at upper left: "From Information to Cited Evidence".
+Below the header, create TWO clearly separated horizontal process rows, aligned consistently, generous spacing, legible large text. Each step uses a simple thin-line icon above its name, a short muted subtitle below; connect steps with thin gray lines and small arrowheads. No boxes around individual steps. Maintain very high contrast and clean alignment. All elements fit comfortably within the slide margins.
+ROW ONE, in the upper half of the diagram:
+small left-aligned section label "01  PREPARE"
+Four evenly spaced steps, left to right:
+1. stacked document icon, label "Sources", subtitle "Documents & app records"
+2. page with lines icon, label "Extract", subtitle "Read the content"
+3. three short separated text blocks icon, label "Segment", subtitle "Split into passages"
+4. database outline icon, label "Index", subtitle "Make it searchable"
+ROW TWO in the lower half:
+small left-aligned section label "02  RETRIEVE"
+Five evenly spaced steps, left to right:
+1. small speech bubble icon, label "Question", subtitle "What you want to know"
+2. magnifying glass icon, label "Search", subtitle "Keywords & meaning"
+3. descending horizontal bars icon, label "Rank", subtitle "Combine the matches"
+4. selected document icon, label "Select", subtitle "Keep relevant passages"
+5. document with a small citation badge icon, label "Cited evidence", subtitle "Context for the model"
+The final step in each row has a subtle mint accent in its icon, all other icons white/pale lavender. Minimal and presentation-ready, substantial type readable from the back of a room, beautiful typography and spacing. Use exactly the supplied text, no additional text or logo. This is a visual proposal, not a claim about runtime deployment.

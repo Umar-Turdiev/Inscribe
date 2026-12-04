@@ -12,6 +12,19 @@ function artifact(appId: string, versionId: string, manifest: CodeAppManifest = 
 }
 
 describe('code app storage and bridge', () => {
+  it('omits the unsupported navigate-to directive while retaining the sandbox policy',()=>{
+    const document=codeAppDocument(artifact('csp-test','v1'),'');
+    expect(document).not.toContain('navigate-to');
+    expect(document).toContain("connect-src 'none'");expect(document).toContain("form-action 'none'");expect(document).toContain("base-uri 'none'");
+  });
+  it('does not allow a generated edit to grant itself reminder capabilities', async () => {
+    const store = new CodeAppStore();
+    const registry = new MicroAppRegistryService({} as any, store);
+    const id = 'permission-' + crypto.randomUUID();
+    await registry.createCodeApp(artifact(id, 'v1'));
+    await expect(registry.installCodeVersion(id, artifact(id, 'v2', { ...REFERENCE_MANIFEST, capabilities: ['reminders'] }))).rejects.toThrow('permission grant');
+    expect(registry.getApp(id)?.activeVersionId).toBe('v1');
+  });
   const store = new CodeAppStore();
   const bridge = new CodeAppBridge(store);
   const appId = `app-${crypto.randomUUID()}`;
@@ -109,8 +122,9 @@ describe('code app storage and bridge', () => {
     const post = vi.spyOn(frame.contentWindow!, 'postMessage').mockImplementation(() => undefined);
     const uiSummary = vi.fn();
     const resized = vi.fn();
+    const scrollPage = vi.fn();
     const close = bridge.attach(frame, appId, REFERENCE_MANIFEST, {
-      ready: vi.fn(), error: vi.fn(), changed: vi.fn(), uiSummary, resized,
+      ready: vi.fn(), error: vi.fn(), changed: vi.fn(), uiSummary, resized, scrollPage,
     });
     try {
       frame.dispatchEvent(new Event('load'));
@@ -132,6 +146,12 @@ describe('code app storage and bridge', () => {
       port.postMessage({ kind: 'frame-size', height: 99999 });
       await vi.waitFor(() => expect(resized).toHaveBeenCalledOnce());
       expect(resized).toHaveBeenCalledWith(640);
+      port.postMessage({ kind: 'page-scroll', delta: 120 });
+      port.postMessage({ kind: 'page-scroll', delta: -40 });
+      port.postMessage({ kind: 'page-scroll', delta: Infinity });
+      port.postMessage({ kind: 'page-scroll', delta: 99999 });
+      await vi.waitFor(() => expect(scrollPage).toHaveBeenCalledTimes(2));
+      expect(scrollPage.mock.calls).toEqual([[120], [-40]]);
       const notifications: unknown[] = [];
       port.onmessage = (event) => notifications.push(event.data);
       await store.putRecord('other-app', REFERENCE_MANIFEST, 'entries', { amount: 9 });

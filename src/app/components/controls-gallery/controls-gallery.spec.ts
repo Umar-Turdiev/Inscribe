@@ -28,6 +28,7 @@ describe('Control room', () => {
     expect(frame.getAttribute('sandbox')).toBe('allow-scripts');
     expect(frame.srcdoc).toContain('window.UI = Object.freeze');
     expect(frame.srcdoc).toContain('connect-src \'none\'');
+    expect(frame.srcdoc).toContain('data-scroll-mode="frame"');
     expect(frame.title).toContain('controls gallery');
     expect(fixture.nativeElement.querySelector('a').getAttribute('href')).toBe('/');
   });

@@ -9,6 +9,7 @@ import { AppBuilderService, BuildEvent } from '../../services/core/app-builder';
 export class BuildActivity {
   protected readonly builder = inject(AppBuilderService);
   protected readonly copied = signal(false);
+  protected evidence() { return this.builder.sourceEvidence?.() ?? []; }
 
   protected tokens(value: number | null | undefined): string {
     return typeof value === 'number' ? value.toLocaleString('en-US') : 'Unavailable';

@@ -1,0 +1,23 @@
+// Type-checks the whole package, specs included. The strictness flags match the app's
+// tsconfig.json, so the copied core compiles under the same rules here as it does there.
+{
+  "compilerOptions": {
+    "strict": true,
+    "noImplicitOverride": true,
+    "noPropertyAccessFromIndexSignature": true,
+    "noImplicitReturns": true,
+    "noFallthroughCasesInSwitch": true,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "target": "ES2022",
+    // CommonJS output, so the copied core's extensionless imports resolve unchanged. node16 keeps
+    // import() as a real dynamic import, which pdfjs-dist needs because it ships only ES modules.
+    "module": "node16",
+    "moduleResolution": "node16",
+    "types": ["node", "vitest/globals"],
+    "rootDir": "src",
+    "outDir": "lib",
+    "sourceMap": true
+  },
+  "include": ["src/**/*.ts"]
+}

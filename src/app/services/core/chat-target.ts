@@ -1,6 +1,7 @@
 import { MicroAppRecord } from '../../models/micro-app';
 import { EditingSurface } from './mobile-ui';
 import { VisualReference } from './visual-feedback';
+import { isWidgetBackgroundOpenRequest } from './widget-navigation';
 
 export type ChatSurface = EditingSurface | 'both';
 export interface NamedChatTarget { appId: string; surface?: ChatSurface }
@@ -37,7 +38,7 @@ function primaryRequest(text: string): string {
   const reference = styleReferenceMention(request);
   if (reference) request = request.replace(reference.clause, '');
   request = request.replace(/\b(?:like|similar to|inspired by|same as|same (?:style|look) as|instead of)\b[^,;.!?]*/gi, '')
-    .replace(/\bnot\s+(?:the\s+)?[^,;.!?]*/gi, '');
+    .replace(/\bnot\s+(?:the\s+)?(?:(?!\b(?:on|in|when|so|to|because|and|but|while|then)\b)[^,;.!?\n])*/gi, '');
   if (/\b(?:rename|name|title|call it)\b/i.test(request)) request = request.split(/\bto\b/i)[0];
   const destination = request.match(/\b(?:switch|move|go|return)\b[^.;!?]*?\bto\s+(.+)/i);
   return destination?.[1] ?? request;
@@ -46,9 +47,14 @@ function primaryRequest(text: string): string {
 export function explicitChatSurface(text: string): ChatSurface | undefined {
   const request = primaryRequest(text);
   if (/\bboth\b.*\b(?:app|widget)\b|\bapp\s+and\s+(?:the\s+)?widget\b|\bwidget\s+and\s+(?:the\s+)?app\b/i.test(request)) return 'both';
-  if (/\b(?:switch|change|move|go)\b.*\bto\s+(?:the\s+)?(?:full\s+)?app\b|\b(?:full|main)\s+app\b/i.test(request)) return 'app';
-  if (/\bwidget\b/i.test(request)) return 'widget';
-  if (/\bapp\b/i.test(request)) return 'app';
+  if (isWidgetBackgroundOpenRequest(text)) return 'widget';
+  const exclusive = request.match(/\bonly\b[^.;!\n]{0,60}?\b(widget|app)\b|\b(widget|app)\s+only\b/i);
+  if (exclusive) return (exclusive[1] ?? exclusive[2]).toLowerCase() as EditingSurface;
+  // Later explanations may refer to the paired surface's handlers or data semantics.
+  const clause = request.split(/[.;!\n]/).find(part => /\b(?:widget|app)\b/i.test(part)) ?? request;
+  if (/\b(?:switch|change|move|go)\b.*\bto\s+(?:the\s+)?(?:full\s+)?app\b|\b(?:full|main)\s+app\b/i.test(clause)) return 'app';
+  if (/\bwidget\b/i.test(clause)) return 'widget';
+  if (/\bapp\b/i.test(clause)) return 'app';
   return undefined;
 }
 

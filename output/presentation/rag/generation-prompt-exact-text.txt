@@ -1,0 +1,10 @@
+Generated with the built-in image generation tool.
+
+Edit the attached slide mockup. Preserve the black background with the soft lavender/rose/ivory gradient header, elegant white typography and simple 2D visual style. Correct the diagram to use EXACTLY the text below, with no other text, no subtitles, and no additional steps. Do not summarize, rename or correct any step.
+Title, exact capitalization: "From File To Cited Evidence"
+First row heading: "Ingest"
+First row steps, left to right: "Extract" → "Segment" → "Search"
+Second row heading: "Retrieve"
+Second row steps, left to right: "Search" → "Map" → "Fuse" → "Rerank" → "Select" → "Order"
+ONLY these words may appear in the image. Remove Sources, Documents & app records, Question, Index, Rank, Cited evidence as a node, PREPARE, the numbering 01/02, and all explanatory subtitles from the previous design.
+Composition: standalone 16:9 slide, title aligned upper left in header, two spacious horizontal rows centered in lower black portion. Each step has a small simple consistent line icon above its exact label. The three top-row nodes are evenly distributed. The six bottom-row nodes are evenly distributed, with sufficient spacing for all labels and thin quiet arrows between them. White text and pale lavender line icons, restrained mint accent on the final icon of each row. No node boxes. All labels large and legible. No additional decorations, application chrome, captions, watermarks or logos. Two-dimensional vector-like slide design. This is an exact-text layout revision.

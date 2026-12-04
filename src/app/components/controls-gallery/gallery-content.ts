@@ -3,7 +3,7 @@ import { CODE_APP_ACCENTS } from '../../services/core/code-app-frame';
 import { scrollToGalleryComponent } from './gallery-navigation';
 
 export const GALLERY_COMPONENTS = [
-  { id: 'button', name: 'Button', code: '<UI.Button variant="primary" loading={saving} onClick={save}>{saving ? "Saving…" : "Save changes"}</UI.Button>' },
+  { id: 'button', name: 'Button', code: '<UI.Button variant="glass" tint="var(--inscribe-accent)" loading={saving} onClick={save}>{saving ? "Saving…" : "Save changes"}</UI.Button>\n<UI.Button variant="glass-dark" tint="#8ddbd1" onClick={save}>On a light surface</UI.Button>\n<UI.Button variant="glass" tint="#e9a6b5" size="icon" aria-label="Add item" onClick={add}>+</UI.Button>' },
   { id: 'input', name: 'Input', code: '<label>Email<UI.Input type="email" value={email} onChange={e => setEmail(e.target.value)} aria-invalid={invalid} aria-describedby="email-error" /></label>' },
   { id: 'textarea', name: 'Textarea', code: '<label>Notes<UI.Textarea value={notes} onChange={e => setNotes(e.target.value)} /></label>' },
   { id: 'select', name: 'Dropdown', code: '<label>Workspace<UI.Select value={workspace} options={options} onChange={e => setWorkspace(e.target.value)} /></label>' },
@@ -18,7 +18,7 @@ export const GALLERY_COMPONENTS = [
   { id: 'line-chart', name: 'Line chart', code: '<UI.Chart type="line" label="Weekly activity" data={[{label:"Mon",value:24},{label:"Tue",value:38}]} />' },
   { id: 'donut-chart', name: 'Donut chart', code: '<UI.Chart type="donut" label="Weekly activity" data={[{label:"Mon",value:24},{label:"Tue",value:38}]} />' },
   { id: 'card', name: 'Card', code: '<UI.Card title="Workspace details"><p>Personal workspace</p></UI.Card>' },
-  { id: 'stack', name: 'Stack', code: '<UI.Stack gap={16}><UI.Input placeholder="Name" /><UI.Button>Save</UI.Button></UI.Stack>' },
+  { id: 'stack', name: 'Stack', code: '<UI.Stack gap={16}><UI.Input placeholder="Name" /><UI.Button variant="glass">Save</UI.Button></UI.Stack>' },
   { id: 'section', name: 'Section', code: '<UI.Section title="Workspace"><p>Personal workspace</p></UI.Section>' },
   { id: 'page', name: 'Page', code: '<UI.Page><UI.Section title="Settings">Your content</UI.Section></UI.Page>' },
 ] as const;
@@ -61,15 +61,16 @@ function ButtonPreview() {
   }
   return <div className="button-preview">
     <div className="button-row">
-      <UI.Button variant="primary" onClick={() => setClicks(clicks + 1)}>Primary</UI.Button>
-      <UI.Button onClick={() => setClicks(clicks + 1)}>Secondary</UI.Button>
-      <UI.Button variant="ghost" onClick={() => setClicks(clicks + 1)}>Ghost</UI.Button>
+      <UI.Button variant="glass" tint="var(--inscribe-accent)" onClick={() => setClicks(clicks + 1)}>Continue</UI.Button>
+      <UI.Button variant="glass" tint="${CODE_APP_ACCENTS.rose}" onClick={() => setClicks(clicks + 1)}>Rose</UI.Button>
+      <UI.Button variant="glass" tint="var(--inscribe-accent)" size="icon" aria-label="Add item" onClick={() => setClicks(clicks + 1)}>+</UI.Button>
     </div>
     <div className="button-row">
-      <UI.Button disabled>Disabled</UI.Button>
-      <UI.Button aria-pressed={pinned} onClick={() => setPinned(!pinned)}>{pinned ? 'Pinned' : 'Pin'}</UI.Button>
-      <UI.Button loading={saving} onClick={savePreview}>{saving ? 'Saving…' : saved ? 'Saved' : 'Save'}</UI.Button>
+      <UI.Button variant="glass" disabled>Disabled</UI.Button>
+      <UI.Button variant="glass" tint="var(--inscribe-accent)" aria-pressed={pinned} onClick={() => setPinned(!pinned)}>{pinned ? 'Pinned' : 'Pin'}</UI.Button>
+      <UI.Button variant="glass" tint="var(--inscribe-accent)" loading={saving} onClick={savePreview}>{saving ? 'Saving…' : saved ? 'Saved' : 'Save'}</UI.Button>
     </div>
+    <div className="glass-light-preview"><UI.Button variant="glass-dark" tint="var(--inscribe-accent)" onClick={() => setClicks(clicks + 1)}>Darkened glass</UI.Button><UI.Button variant="glass-dark" tint="var(--inscribe-accent)" size="icon" aria-label="Add on light background" onClick={() => setClicks(clicks + 1)}>+</UI.Button></div>
     <output className="interaction" role="status">{clicks ? clicks + (clicks === 1 ? ' click' : ' clicks') : ''}</output>
   </div>;
 }
@@ -99,7 +100,7 @@ function CardPreview() {
     <UI.Card title="Workspace details"><UI.Stack gap={16}>
       {editing ? <label className="field">Name<UI.Input value={draft} onChange={(e: any) => setDraft(e.target.value)}/></label> : <div className="detail-row"><span className="muted">Name</span><span>{name}</span></div>}
       <div className="detail-row"><span className="muted">Status</span><span>Active</span></div>
-      <UI.Button disabled={editing && !draft.trim()} onClick={() => { if (editing) setName(draft.trim()); else setDraft(name); setEditing(!editing); }}>{editing ? 'Save' : 'Edit'}</UI.Button>
+      <UI.Button variant="glass" disabled={editing && !draft.trim()} onClick={() => { if (editing) setName(draft.trim()); else setDraft(name); setEditing(!editing); }}>{editing ? 'Save' : 'Edit'}</UI.Button>
     </UI.Stack></UI.Card>
     <UI.Card><UI.Stack gap={16}><span>Personal workspace</span><span className="muted">Active</span></UI.Stack></UI.Card>
   </div>;
@@ -197,7 +198,7 @@ function ChartPreview({ type }: { type: 'bar' | 'line' | 'donut' }) {
   const [empty, setEmpty] = React.useState(false);
   return <UI.Stack gap={16}>
     <UI.Chart type={type} label="Weekly activity" data={empty ? [] : activityData}/>
-    <UI.Button onClick={() => setEmpty(!empty)}>{empty ? 'Restore data' : 'Empty data'}</UI.Button>
+    <UI.Button variant="glass" onClick={() => setEmpty(!empty)}>{empty ? 'Restore data' : 'Empty data'}</UI.Button>
   </UI.Stack>;
 }
 
@@ -233,7 +234,7 @@ const previews: Record<string, () => any> = {
 
 function App() {
   const [tone, setTone] = React.useState('neutral');
-  const [width, setWidth] = React.useState('roomy');
+  const [width, setWidth] = React.useState('phone');
   const [revision, setRevision] = React.useState(0);
   React.useEffect(() => { document.documentElement.dataset.tone = tone; }, [tone]);
   React.useEffect(() => {
@@ -250,7 +251,7 @@ function App() {
       <div className="toolbar-tools">
         <label className="tone-picker">Accent<UI.Select value={tone} onChange={(e: any) => setTone(e.target.value)} options={tones.map(name => ({value: name, label: name[0].toUpperCase() + name.slice(1)}))}/></label>
         <div className="width-switch" role="group" aria-label="Preview width"><button type="button" aria-pressed={width === 'roomy'} onClick={() => setWidth('roomy')}>Wide</button><button type="button" aria-pressed={width === 'phone'} onClick={() => setWidth('phone')}>Phone</button></div>
-        <button type="button" className="reset" onClick={() => { setRevision(revision + 1); setTone('neutral'); setWidth('roomy'); }}>Reset</button>
+        <button type="button" className="reset" onClick={() => { setRevision(revision + 1); setTone('neutral'); setWidth('phone'); }}>Reset</button>
       </div>
     </div>
     <div key={revision}>
@@ -261,7 +262,7 @@ function App() {
 `;
 
 export const GALLERY_CSS = String.raw`
-html{scroll-padding-top:80px;scroll-behavior:auto}
+html{scroll-padding-top:80px;scroll-behavior:auto;scrollbar-width:thin;scrollbar-color:#737577 transparent}
 body{padding:0;background:#101113;font-size:14px}
 button,input,select,a{-webkit-tap-highlight-color:transparent}
 button,select{cursor:pointer}button:disabled{cursor:not-allowed}
@@ -292,6 +293,7 @@ h2{margin:0;font-size:16px;font-weight:550;letter-spacing:-.02em}
 .radio-group{display:flex;flex-wrap:wrap;gap:12px 24px;padding:0;margin:0;border:0}
 .button-preview{display:grid;gap:20px}
 .button-row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.glass-light-preview{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:24px;border-radius:24px;background:rgb(231,143,53)}
 .interaction{font-size:12px;color:var(--inscribe-muted)}.interaction:empty{display:none}
 .field{display:flex;flex-direction:column;gap:8px;font-size:13px;color:var(--inscribe-text)}
 .field-error{font-size:12px;color:#ee9aa9}

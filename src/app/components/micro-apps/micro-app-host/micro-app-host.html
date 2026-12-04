@@ -5,25 +5,28 @@
 
   @if (runtimeKind() === 'react-v1') {
     @if (isPending()) {
-      <div class="live-status" role="status" aria-live="polite">
-        <span class="live-pulse" aria-hidden="true"></span>
-        <span>{{ builder.status().phase === 'error' ? 'Update stopped' : previewing() ? 'Live update' : 'Building in your app' }}</span>
-        <small>{{ builder.status().message }}</small>
+      <div class="build-toolbar">
+        <span class="build-status" role="status" aria-live="polite">{{ buildLabel() }}</span>
+        <button type="button" (click)="detailsOpen.set(!detailsOpen())" [attr.aria-expanded]="detailsOpen()" [attr.aria-label]="detailsOpen() ? 'Hide build activity' : 'Show build activity'">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 10 4 4 4-4"/></svg>
+        </button>
+        @if (builder.status().phase === 'building') {
+          <button type="button" aria-label="Stop building" [disabled]="builder.saving()" (click)="builder.cancelBuild()"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor"/></svg></button>
+        }
       </div>
+      @if (detailsOpen()) { <app-build-activity /> }
     }
     @if (showFrame()) {
-      @if (previewing()) { <p class="preview-note">Checked update · changes you make here are temporary until it finishes</p> }
+      @if (previewing()) { <p class="preview-note">Preview · finishing checks</p> }
       <div class="code-app-content" #frameMount></div>
       @if (frameStatus() === 'loading') { <p class="frame-message">Opening app...</p> }
     } @else if (isPending()) {
       <div class="waiting-app">
         @if (builder.status().phase === 'error') {
           <p>The app could not be finished. Open Inscribe for the activity log.</p>
-        } @else {
-          <span class="waiting-orbit" aria-hidden="true"></span>
-          <p>Your app will appear here as soon as the first version passes its checks.</p>
         }
       </div>
+      @if (builder.status().phase === 'building') { <app-build-scaffold [layout]="builder.buildLayout()" /> }
     }
     @if (frameStatus() === 'error') { <p class="frame-message" role="alert">{{ frameError() }}</p> }
   } @else if (layout()) {

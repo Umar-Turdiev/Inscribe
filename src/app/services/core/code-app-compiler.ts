@@ -40,6 +40,15 @@ declare const sdk: {
   put<T extends object = Record<string, AppValue>>(collection: string, value: T, id?: string): Promise<AppRecord<T>>;
   remove(collection: string, id: string): Promise<void>;
   todayLocal(): string;
+  readonly calendar: {
+    f1(): Promise<{ races: Array<{ id: string; season: number; round: number; name: string; location: string; circuit: string; timeZone: string; raceDate: string; startsAt: number | null; endsAt: number | null; url: string }>; fetchedAt: number; stale: boolean; warning?: string; source: string }>;
+  };
+  readonly reminders: {
+    status(): Promise<{ notifications: string; speech: boolean }>;
+    enableNotifications(): Promise<{ notifications: string; speech: boolean }>;
+    speak(text: string): Promise<void>;
+    stopSpeaking(): Promise<void>;
+  };
 };
 declare const UI: {
 ${EXTENDED_CONTROLS_TYPES}
@@ -47,7 +56,7 @@ ${EXTENDED_CONTROLS_TYPES}
   Section: (props: { title?: string; children?: any; className?: string; style?: Record<string, any> }) => any;
   Card: (props: { title?: string; children?: any; className?: string; style?: Record<string, any> }) => any;
   Stack: (props: { children?: any; gap?: number | string; className?: string; style?: Record<string, any> }) => any;
-  Button: (props: { children?: any; onClick?: () => void; onPointerDown?: (event: any) => void; onPointerUp?: (event: any) => void; onPointerCancel?: (event: any) => void; onKeyDown?: (event: any) => void; disabled?: boolean; loading?: boolean; type?: 'button' | 'submit'; variant?: string; size?: string; className?: string; style?: Record<string, any>; 'aria-label'?: string; 'aria-pressed'?: boolean; 'aria-expanded'?: boolean; 'aria-controls'?: string }) => any;
+  Button: (props: { children?: any; onClick?: (event: React.MouseEvent<HTMLButtonElement>) => void; onPointerDown?: (event: any) => void; onPointerUp?: (event: any) => void; onPointerCancel?: (event: any) => void; onKeyDown?: (event: any) => void; disabled?: boolean; loading?: boolean; type?: 'button' | 'submit'; variant?: string; tint?: string; size?: string; className?: string; style?: Record<string, any>; 'aria-label'?: string; 'aria-pressed'?: boolean; 'aria-expanded'?: boolean; 'aria-controls'?: string }) => any;
   Input: (props: { id?: string; value?: string | number; onChange?: (event: any) => void; onBlur?: (event: any) => void; onFocus?: (event: any) => void; placeholder?: string; type?: string; required?: boolean; disabled?: boolean; readOnly?: boolean; className?: string; 'aria-label'?: string; 'aria-invalid'?: boolean; 'aria-describedby'?: string }) => any;
 };
 declare const Inscribe: { mount(component: () => any, widget?: () => any): void };

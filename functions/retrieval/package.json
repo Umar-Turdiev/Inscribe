@@ -1,0 +1,29 @@
+{
+  "name": "inscribe-retrieval-functions",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Inscribe's retrieval pipeline as a Google Cloud Function.",
+  "main": "lib/index.js",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "gcp-build": "npm run build",
+    "start": "functions-framework --target=retrieval",
+    "start:local": "npm run build && node dev/local.cjs",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test:emulators": "npx -y firebase-tools@15 emulators:exec --only firestore,storage --project demo-inscribe \"vitest run --no-file-parallelism\""
+  },
+  "dependencies": {
+    "@google-cloud/functions-framework": "^5.0.5",
+    "firebase-admin": "^14.5.1",
+    "pdfjs-dist": "^6.4.299"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.5",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.18"
+  }
+}

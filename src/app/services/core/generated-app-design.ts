@@ -5,6 +5,7 @@ export const GENERATED_APP_BORDER_RULE = `Keep app UI borderless by default. Use
 /** Inscribe's own design direction for apps inside its mobile shell. */
 export const GENERATED_APP_DESIGN_CONTEXT = `
 Design the interface for the user's job, inside Inscribe's near-black mobile shell. The generated app may have its own character, but its controls should feel related to the surrounding product.
+The host owns the page canvas and vertical scrolling. Keep html, body, #root and App's outer page wrapper background transparent; use color on meaningful inner surfaces or a game playfield, not a full-page fill. Use normal document flow for app pages so the host can measure their height. Do not create a second viewport-height scrolling page inside the app; bounded lists and textareas may scroll locally.
 Before coding, choose one specific visual idea appropriate to the task. A reading app can be quiet and typographic; a game can have expressive art inside its playfield. Do not use the same dashboard layout for both.
 Build a clear hierarchy: the primary task and one primary action should be obvious within a glance. Group related controls with spacing and alignment. Use a distinct surface only when it marks a real section; avoid cards nested inside cards.
 Keep the chrome calm: one accent color, supporting neutrals, and restrained contrast. Gradients, glow, glass, shadows, and decorative icons need a task-specific reason. Do not combine them as generic decoration. Game art may be lively; navigation, forms, and controls should remain legible.
@@ -27,6 +28,7 @@ export interface RenderedUiSummary {
   viewportHeight?: number;
   contentHeight?: number;
   controls: Array<{ label: string; width: number; height: number }>;
+  overflow?: Array<{ selector: string; x: number; y: number; width: number; height: number; display: string; minWidth: string; padding: string; gap: string }>;
   unlabeledInputs: number;
   headings: string[];
   text?: Array<{ text: string; fontSize: number; width: number; height: number }>;
@@ -49,6 +51,9 @@ export function isRenderedUiSummary(value: unknown): value is RenderedUiSummary 
       Number.isFinite(item.screenshot.width) && item.screenshot.width > 0 && item.screenshot.width <= 680 &&
       Number.isFinite(item.screenshot.height) && item.screenshot.height > 0 && item.screenshot.height <= 1400) &&
     typeof item.documentWidth === 'number' && Number.isFinite(item.documentWidth) &&
+    (item.overflow === undefined || Array.isArray(item.overflow) && item.overflow.length <= 12 && item.overflow.every(entry =>
+      entry && ['x','y','width','height'].every(key => Number.isFinite(entry[key as 'x'])) &&
+      ['selector','display','minWidth','padding','gap'].every(key => typeof entry[key as 'selector'] === 'string' && entry[key as 'selector'].length <= 160))) &&
     typeof item.unlabeledInputs === 'number' && item.unlabeledInputs >= 0 && item.unlabeledInputs <= 100 &&
     Array.isArray(item.controls) && item.controls.length <= 50 &&
     item.controls.every((control) => !!control && typeof control.label === 'string' && control.label.length <= 80 &&

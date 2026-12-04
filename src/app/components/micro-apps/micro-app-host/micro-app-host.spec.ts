@@ -25,6 +25,7 @@ describe('in-place app preview', () => {
     };
     const builder = {
       status: signal({ phase: 'building', message: 'Updating the app' }),
+      buildLayout: signal(null), buildStreamPhase: signal('layout'), saving: signal(false), cancelBuild: vi.fn(),
       pendingAppId: signal<string | null>(id), previewCandidate: signal<typeof candidate | null>(null),
       previewDataId: signal<string | null>('preview-editing'),
     };
@@ -50,6 +51,17 @@ describe('in-place app preview', () => {
     onResize(650);
     expect((fixture.nativeElement.querySelector('iframe') as HTMLIFrameElement).style.height).toBe('650px');
     const frame = fixture.nativeElement.querySelector('iframe') as HTMLIFrameElement;
+    const workspace = document.createElement('div');
+    workspace.className = 'workspace';
+    frame.parentElement!.parentElement!.append(workspace);
+    workspace.append(frame.parentElement!);
+    const scrollPage = ((bridge.attach.mock.calls.at(-1) as unknown[])[3] as { scrollPage(delta: number): void }).scrollPage;
+    scrollPage(120);
+    expect(workspace.scrollTop).toBe(120);
+    workspace.inert = true;
+    scrollPage(80);
+    expect(workspace.scrollTop).toBe(120);
+    workspace.inert = false;
     const viewportMessage = vi.spyOn(frame.contentWindow!, 'postMessage');
     ((bridge.attach.mock.calls.at(-1) as unknown[])[3] as { ready(): void }).ready();
     expect(viewportMessage.mock.calls.some(([message]) =>
@@ -58,8 +70,9 @@ describe('in-place app preview', () => {
     builder.previewCandidate.set(candidate);
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(fixture.nativeElement.textContent).toContain('Checked update');
+    expect(fixture.nativeElement.textContent).toContain('Preview · finishing checks');
     await vi.waitFor(() => expect((bridge.attach.mock.calls.at(-1) as unknown[] | undefined)?.[1]).toBe('preview-editing'));
+    expect(fixture.nativeElement.querySelector('iframe').hasAttribute('inert')).toBe(true);
 
     app.activeVersionId = 'candidate';
     registry.getCodeArtifact.mockResolvedValue(candidate);
@@ -68,6 +81,7 @@ describe('in-place app preview', () => {
     builder.previewDataId.set(null);
     fixture.detectChanges();
     await vi.waitFor(() => expect((bridge.attach.mock.calls.at(-1) as unknown[] | undefined)?.[1]).toBe(id));
-    expect(fixture.nativeElement.textContent).not.toContain('Checked update');
+    expect(fixture.nativeElement.querySelector('iframe').hasAttribute('inert')).toBe(false);
+    expect(fixture.nativeElement.textContent).not.toContain('Preview · finishing checks');
   });
 });

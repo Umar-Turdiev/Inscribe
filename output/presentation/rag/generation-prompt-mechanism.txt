@@ -1,0 +1,23 @@
+Generated with the built-in image generation tool.
+
+Edit the slide shown in the attached screenshot into a polished presentation slide. Use the screenshot as the exact content and visual-theme reference. Output ONLY the finished slide, edge-to-edge 16:9 landscape PNG, no editor interface, no sidebar, no window frame, no cursor or selection outline.
+Preserve ALL wording exactly. Do not add subtitles, summaries, new claims, numbering or any other words.
+Exact title: "Retrieval Mechanism"
+Left column exact text:
+"Lexical BM25"
+"Great for locating exact information"
+"Names"
+"Values"
+"Dates"
+"Cost Efficient"
+Right column exact text:
+"Dense Embedding"
+"Great for recognizing intent/meaning"
+"Conceptual relevance"
+"In-context references"
+"Synonyms"
+"Handles vocabulary mismatch"
+
+LOOK: sophisticated minimal 2D slide, true black background, shallow header with a soft blurred lavender to dusty rose to warm ivory gradient that fades smoothly into black, matching the source. Large white sans-serif title at upper left with generous margins. Below, two equal-width unframed columns, balanced and precisely aligned, no cards, no boxes, no decorative borders. Each column has a simple elegant line icon above its heading: left a document with highlighted horizontal lines, right a sparse network of connected points. Pale lavender left accent, mint right accent. Match the thin line icon style of the previous retrieval flow diagrams.
+Both column headings are white semibold, aligned to the same horizontal baseline. Each first descriptive sentence appears directly below its heading in medium white type, wrapping naturally to two lines if needed. Then show the three supporting terms vertically with generous but consistent line spacing in lighter gray type; no bullet characters, no nested indent. The final phrase at the bottom of each column is a clear accent-colored takeaway: "Cost Efficient" in lavender and "Handles vocabulary mismatch" in mint. Align both takeaways horizontally. Make type large and legible for a projected slide. Keep icons modest and whitespace intentional. Column content left-aligned. The content occupies the central area, not crowded against the edges.
+Only the exact supplied words above may appear. No text corrections. No 3D, no photography, no glass cards, no logos, no watermark.

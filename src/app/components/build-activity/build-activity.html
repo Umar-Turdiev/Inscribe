@@ -25,6 +25,13 @@
       </li>
     }
   </ol>
+  @if (evidence().length) {
+    <details class="build-sources"><summary>Sources used · {{ evidence().length }}</summary>
+      @for (source of evidence(); track source.ref) {
+        <details><summary>[{{ source.ref }}] {{ source.sourceName }} @if (source.span.page) { · p. {{ source.span.page }} }</summary><p>{{ source.text }}</p></details>
+      }
+    </details>
+  }
   @if (builder.status().phase !== 'building' && builder.debug().generationAttempts > 0) {
     <footer class="token-summary" aria-label="Build token usage">
       <span class="eyebrow">BUILD TOKEN USAGE</span>

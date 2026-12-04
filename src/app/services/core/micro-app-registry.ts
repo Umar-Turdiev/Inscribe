@@ -1,4 +1,4 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, OnDestroy, signal } from '@angular/core';
 import { MicroAppRecord } from '../../models/micro-app';
 import { UINode } from '../../models/ui-node';
 import { CodeAppArtifact, validateManifest } from '../../models/code-app';
@@ -10,16 +10,26 @@ const INDEX_KEY = 'inscribe.micro-apps.index';
 @Injectable({
   providedIn: 'root',
 })
-export class MicroAppRegistryService {
+export class MicroAppRegistryService implements OnDestroy {
   readonly apps = signal<MicroAppRecord[]>([]);
   readonly revision = signal(0);
+  private readonly syncIndex = (event: StorageEvent): void => {
+    if ((event.key !== INDEX_KEY && event.key !== null) || (event.storageArea && event.storageArea !== localStorage)) return;
+    const next = this.loadIndex();
+    if (JSON.stringify(next) === JSON.stringify(this.apps())) return;
+    this.apps.set(next);
+    this.bumpRevision();
+  };
 
   constructor(
     private readonly runtimeStorage: UiRuntimeStorageService,
     private readonly codeStore: CodeAppStore,
   ) {
     this.apps.set(this.loadIndex());
+    window.addEventListener('storage', this.syncIndex);
   }
+
+  ngOnDestroy(): void { window.removeEventListener('storage', this.syncIndex); }
 
   createApp(title: string, layout: UINode): MicroAppRecord {
     const now = Date.now();
@@ -81,6 +91,9 @@ export class MicroAppRegistryService {
     validateManifest(artifact.manifest);
     const previous = await this.getCodeArtifact(id);
     if (!previous) throw new Error('Current working version is unavailable.');
+    if (JSON.stringify(artifact.manifest.capabilities ?? []) !== JSON.stringify(previous.manifest.capabilities ?? [])) {
+      throw new Error('Changing app capabilities requires a separate permission grant.');
+    }
     for (const oldCollection of previous.manifest.collections) {
       const next = artifact.manifest.collections.find((item) => item.name === oldCollection.name);
       if (!next) throw new Error('Update would remove an existing data collection.');
@@ -150,11 +163,12 @@ export class MicroAppRegistryService {
 
   reorderApps(idsInOrder: string[]): void {
     const byId = new Map(this.apps().map((app) => [app.id, app]));
-    const next = idsInOrder
+    const next = [...new Set(idsInOrder)]
       .map((id) => byId.get(id))
       .filter((app): app is MicroAppRecord => Boolean(app));
-    this.apps.set(next);
+    next.push(...this.apps().filter(app => !next.some(item => item.id === app.id)));
     this.saveIndex(next);
+    this.apps.set(next);
     this.bumpRevision();
   }
 

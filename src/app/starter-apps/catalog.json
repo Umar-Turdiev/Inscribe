@@ -1,0 +1,302 @@
+[
+  {
+    "id": "starter-workout",
+    "file": "workout",
+    "title": "Workout tracker",
+    "description": "Log workouts, time a session and work toward your weekly goal.",
+    "tone": "teal",
+    "accent": "#c9e7aa",
+    "collections": [
+      {
+        "name": "workouts",
+        "fields": {
+          "kind": "string",
+          "minutes": "number",
+          "day": "string",
+          "note": "string"
+        }
+      },
+      {
+        "name": "settings",
+        "fields": {
+          "weeklyGoal": "number"
+        }
+      },
+      {
+        "name": "active",
+        "fields": {
+          "startedAt": "number"
+        }
+      }
+    ],
+    "palette": "workout"
+  },
+  {
+    "id": "starter-reminders",
+    "file": "reminders",
+    "title": "Smart reminders",
+    "description": "Capture reminders in natural language, plan your day and hear what is next.",
+    "tone": "violet",
+    "accent": "#ffc7a7",
+    "capabilities": [
+      "reminders"
+    ],
+    "collections": [
+      {
+        "name": "reminders",
+        "fields": {
+          "title": "string",
+          "notes": "string",
+          "dueAt": "number",
+          "repeat": "string",
+          "completed": "boolean",
+          "createdAt": "number",
+          "notifiedAt": "number",
+          "seriesId": "string"
+        }
+      }
+    ],
+    "palette": "reminders"
+  },
+  {
+    "id": "starter-budget",
+    "file": "budget",
+    "title": "Monthly budget",
+    "description": "Set a monthly budget, log expenses and see where your money goes.",
+    "tone": "rose",
+    "accent": "#ffcd94",
+    "collections": [
+      {
+        "name": "expenses",
+        "fields": {
+          "label": "string",
+          "cents": "number",
+          "category": "string",
+          "day": "string"
+        }
+      },
+      {
+        "name": "budgets",
+        "fields": {
+          "month": "string",
+          "limitCents": "number"
+        }
+      }
+    ],
+    "palette": "budget"
+  },
+  {
+    "id": "starter-focus",
+    "file": "focus",
+    "title": "Focus timer",
+    "description": "Start a persistent focus timer and track completed sessions.",
+    "tone": "blue",
+    "accent": "#dce4c7",
+    "collections": [
+      {
+        "name": "timer",
+        "fields": {
+          "duration": "number",
+          "remaining": "number",
+          "endsAt": "number",
+          "running": "boolean",
+          "startedAt": "number"
+        }
+      },
+      {
+        "name": "sessions",
+        "fields": {
+          "day": "string",
+          "seconds": "number",
+          "completedAt": "number"
+        }
+      },
+      {
+        "name": "settings",
+        "fields": {
+          "goalMinutes": "number"
+        }
+      }
+    ],
+    "palette": "focus"
+  },
+  {
+    "id": "starter-race",
+    "file": "race",
+    "title": "F1 countdown",
+    "description": "The next Formula 1 race, automatically updated from the official calendar.",
+    "tone": "rose",
+    "accent": "#ff443b",
+    "collections": [],
+    "modern": true,
+    "capabilities": [
+      "f1-calendar"
+    ],
+    "colors": {
+      "color": "#71090f",
+      "edge": "#ff241b",
+      "ink": "#ffffff"
+    }
+  },
+  {
+    "id": "starter-market",
+    "file": "market",
+    "title": "Market math",
+    "description": "Enter grams, see pounds and calculate your plate price, including tax.",
+    "tone": "teal",
+    "accent": "#72e2d4",
+    "collections": [
+      {
+        "name": "rates",
+        "fields": {
+          "price": "number",
+          "tax": "number"
+        }
+      },
+      {
+        "name": "quotes",
+        "fields": {
+          "grams": "number",
+          "cents": "number",
+          "at": "number"
+        }
+      }
+    ],
+    "modern": true,
+    "colors": {
+      "color": "#154944",
+      "edge": "#72e2d4",
+      "ink": "#ffffff"
+    }
+  },
+  {
+    "id": "starter-fuel",
+    "file": "fuel",
+    "title": "Daily fuel",
+    "description": "Log meals and workouts with one-tap shortcuts and daily calorie totals.",
+    "tone": "teal",
+    "accent": "#ccf76d",
+    "collections": [
+      {
+        "name": "entries",
+        "fields": {
+          "kind": "string",
+          "label": "string",
+          "kcal": "number",
+          "minutes": "number",
+          "activity": "string",
+          "day": "string",
+          "at": "number"
+        }
+      },
+      {
+        "name": "shortcuts",
+        "fields": {
+          "kind": "string",
+          "label": "string",
+          "kcal": "number",
+          "minutes": "number",
+          "activity": "string",
+          "pinned": "boolean"
+        }
+      },
+      {
+        "name": "settings",
+        "fields": {
+          "kg": "number",
+          "goal": "number"
+        }
+      }
+    ],
+    "modern": true,
+    "colors": {
+      "color": "#334b14",
+      "edge": "#c2ef63",
+      "ink": "#ffffff"
+    }
+  },
+  {
+    "id": "starter-reflex",
+    "file": "reflex",
+    "title": "Quick reflex",
+    "description": "Catch as many targets as you can in ten seconds.",
+    "tone": "blue",
+    "accent": "#c9b6ff",
+    "collections": [
+      {
+        "name": "rounds",
+        "fields": {
+          "score": "number",
+          "averageMs": "number",
+          "at": "number"
+        }
+      }
+    ],
+    "modern": true,
+    "colors": {
+      "color": "#493080",
+      "edge": "#b799ff",
+      "ink": "#ffffff"
+    }
+  },
+  {
+    "id": "demo-spend-before",
+    "file": "spend-before",
+    "shared": "spend-demo-data",
+    "standalone": true,
+    "title": "Spend",
+    "description": "Monthly spending, budget overview and recent transactions.",
+    "tone": "violet",
+    "accent": "#ba7bff",
+    "collections": [],
+    "colors": {
+      "color": "#302744",
+      "edge": "#9e92cc",
+      "ink": "#ffffff"
+    }
+  },
+  {
+    "id": "demo-spend-after",
+    "file": "spend-after",
+    "shared": "spend-demo-data",
+    "standalone": true,
+    "title": "Spend",
+    "description": "Monthly spending, budget overview and recent transactions.",
+    "tone": "teal",
+    "accent": "#b9e4bf",
+    "collections": [],
+    "colors": {
+      "color": "#183c2a",
+      "edge": "#b9e4bf",
+      "ink": "#ffffff"
+    }
+  },
+  {
+    "id": "prepared-parking-timer",
+    "file": "parking",
+    "shared": "common",
+    "standalone": true,
+    "prepared": true,
+    "title": "Parking",
+    "description": "A persistent parking countdown with a spot note and quick time extension.",
+    "tone": "blue",
+    "accent": "#1a5bdf",
+    "collections": [
+      {
+        "name": "parking",
+        "fields": {
+          "active": "boolean",
+          "startedAt": "number",
+          "endsAt": "number",
+          "minutes": "number",
+          "spot": "string"
+        }
+      }
+    ],
+    "colors": {
+      "color": "#142c58",
+      "edge": "#7b9de3",
+      "ink": "#ffffff"
+    }
+  }
+]

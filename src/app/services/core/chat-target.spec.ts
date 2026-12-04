@@ -43,6 +43,15 @@ describe('current-message editing targets', () => {
     expect(groundedTargetReference('the finance app', 'Make that white')).toBe(false);
     expect(groundedTargetReference('Water Tally widget', 'Make it like Water Tally widget')).toBe(false);
   });
+  it('keeps an explicit widget-only edit when later explanations refer to the full app', () => {
+    expect(explicitChatSurface('Update ONLY the Hydro home widget. Each button must use the same semantics as the full app. Keep the full App unchanged.')).toBe('widget');
+    expect(explicitChatSurface('Update the home widget. Each action saves the same amount as the full app.')).toBe('widget');
+    expect(explicitChatSurface('Update only the full app. Use data from its widget.')).toBe('app');
+  });
+  it('keeps the widget target after a negated button phrase and treats opening the app as the outcome', () => {
+    expect(explicitChatSurface('i want when i press just anyehere not the 3 buttons on the widget i can just open the app')).toBe('widget');
+    expect(namedChatTarget('When I press anywhere not the buttons on the Water Tally widget, open the app',apps)).toMatchObject({appId:'water',surface:'widget'});
+  });
   it('binds an unqualified comparison to this app’s paired widget without switching surfaces', () => {
     const request = 'it doesnt match the style of the widget, i want it like the widget';
     expect(explicitChatSurface(request)).toBeUndefined();

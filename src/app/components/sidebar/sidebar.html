@@ -8,6 +8,13 @@
         [class.summary]="message.isSummary"
       >
         <p>{{ message.text }}</p>
+        @if (message.evidence?.length) {
+          <details class="message-sources"><summary>Sources consulted · {{ message.evidence!.length }}</summary>
+            @for (source of message.evidence; track source.ref) {
+              <details><summary>[{{ source.ref }}] {{ source.sourceName }} @if (source.span.page) { · p. {{ source.span.page }} }</summary><p>{{ source.text }}</p></details>
+            }
+          </details>
+        }
       </article>
     }
     @if (!buildLogVisible() && pendingPhase(); as phase) {
@@ -37,7 +44,8 @@
   </section>
 
   <section class="composer">
-    <div class="input-wrap" [class.is-sending]="isWorking()">
+    <app-source-library [compact]="true" [appId]="sourceAppId()" />
+    <div class="input-wrap" appSurface="composer" [surfaceActive]="assistantOpen()" [class.is-sending]="isWorking()">
       <span class="composer-pulse" [appMonoPulse]="isWorking()" [pulseVisible]="assistantOpen()" aria-hidden="true"><span data-beam-bloom></span></span>
       <textarea
         #composerInput

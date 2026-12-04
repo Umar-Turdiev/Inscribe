@@ -1,5 +1,7 @@
-import { Injectable } from '@angular/core';
+import { Injectable, Optional } from '@angular/core';
 import { signal } from '@angular/core';
+import { RetrievalService, ContextScope } from './retrieval';
+import { BuildLayout, safeBuildLayout } from './build-layout';
 
 export type ContextItemKind = 'file' | 'intent';
 
@@ -24,23 +26,28 @@ export interface ContextItem {
   sizeLabel?: string;
   text?: string;
   seed: number;
+  blueprint?: BuildLayout;
+  preparedAppId?: string;
+  request?: string;
 }
 
 @Injectable({
   providedIn: 'root',
 })
 export class ContextService {
+  constructor(@Optional() private readonly retrieval: RetrievalService | null = null) {}
   private readonly maxItems = 10;
   readonly items = signal<ContextItem[]>([]);
 
-  addFiles(fileList: FileList | File[]): void {
+  addFiles(fileList: FileList | File[], target?: { scope: ContextScope; appId?: string }): void {
     const incoming = Array.from(fileList).slice(0, 8);
     const now = Date.now();
     const next = incoming.map((file, index) => this.toFileItem(file, now + index));
     this.pushItems(next);
+    next.forEach((item, index) => { void (target ? this.retrieval?.ingestFile(incoming[index], item.id, target) : this.retrieval?.ingestFile(incoming[index], item.id)); });
   }
 
-  addIntent(text: string): void {
+  addIntent(text: string, blueprint?: unknown, prepared?: { id: string; request: string }): void {
     const trimmed = text.trim();
     if (!trimmed) {
       return;
@@ -58,6 +65,9 @@ export class ContextService {
       seed: stamp % 997,
     };
 
+    if (prepared?.id === 'parking-timer') { item.preparedAppId = prepared.id; item.request = prepared.request; }
+    const plan = safeBuildLayout(blueprint);
+    if (plan) item.blueprint = plan;
     this.pushItems([item]);
   }
 
@@ -67,9 +77,11 @@ export class ContextService {
       URL.revokeObjectURL(found.previewUrl);
     }
     this.items.update((current) => current.filter((item) => item.id !== id));
+    if (found?.kind === 'file') this.releaseFile(id);
   }
 
   clear(): void {
+    for (const item of this.items()) if (item.kind === 'file') this.releaseFile(item.id);
     this.revokePreviews(this.items());
     this.items.set([]);
   }
@@ -80,7 +92,13 @@ export class ContextService {
     const keptIds = new Set(kept.map((item) => item.id));
     const removed = merged.filter((item) => !keptIds.has(item.id));
     this.revokePreviews(removed);
+    for (const item of removed) if (item.kind === 'file') this.releaseFile(item.id);
     this.items.set(kept);
+  }
+
+  private releaseFile(id: string): void {
+    const source = this.retrieval?.sources().find(source => source.id === id);
+    if (!source || source.scope === 'session') void this.retrieval?.removeSource(id);
   }
 
   private revokePreviews(items: ContextItem[]): void {

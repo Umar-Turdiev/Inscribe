@@ -1,0 +1,18 @@
+# What `gcloud functions deploy --source=.` leaves out. Cloud Build installs the dependencies and
+# compiles src/ into lib/ through the gcp-build script, so neither is uploaded.
+.gcloudignore
+.gitignore
+node_modules/
+lib/
+*.spec.ts
+src/testing/
+vitest.config.mts
+PLAN.md
+README.md
+firebase.json
+firestore.rules
+storage.rules
+*.log
+deploy/
+parity/
+vitest.parity.config.mts

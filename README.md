@@ -29,7 +29,9 @@ The repository contains the client-side MVP of that system:
 - Natural-language updates for new code apps, retaining the previous working version if an update fails.
 - The previous JSON runtime and its state/action/derivation model remain available for existing apps.
 
-The current attachment flow accepts files and presents them as context in the interface. At present, the builder receives file names and detected file types—not extracted file contents, semantic search results, or a persistent knowledge base. The RAG design below describes the intended next layer, not a capability that is already implemented.
+Configured retrieval now reads supported attachments and provides scoped, cited evidence to chat and code-app builds/edits. Files can belong to a conversation, an app, or a persistent personal library. See [retrieval integration](docs/retrieval-integration.md) for local setup, cloud configuration, behavior and current limits. Automatic app-record indexing and generated-app runtime retrieval remain follow-up work.
+
+Four working starter apps are included: Workout tracker, Smart reminders, Monthly budget and Focus timer. They have persistent local records and interactive widgets, and remain editable through chat. See [starter apps](docs/starter-apps.md) for behavior, packaging, reminder delivery limits and testing.
 
 ## Architecture
 
@@ -55,9 +57,12 @@ flowchart TD
 - `/` is the intent/lobby experience.
 - `/app/:id` hosts a saved micro-app.
 - `/controls` opens a full-width gallery of the sixteen shared React components. Open it from Controls in the home heading. It has its own desktop layout, independent of the mobile shell bounds.
+- `/indicators?status=1` is a standalone presentation embed: `1` connecting, `2` working, `3` solving, `4` searching. Missing or invalid statuses default to `1`. It uses the existing app animations, centered in a 280×280 iframe with a 200px canvas and comfortable padding, without the mobile shell or controls. Query parameter changes update the indicator in place.
+- `/widgets` is a standalone, static nine-widget presentation artboard with no app shell, chat, navigation or live data. It uses the shared 60px Lisse shape and glass-like controls, arranged in staggered columns. Add `?export=1` for a transparent PNG download at four times the rendered resolution; the export control is excluded from the image.
 - `/runtime-lab` tests the legacy runtime. `/code-runtime-lab` is available in development for code-app checks.
+- Matching parking-timer requests can use the prepared build rehearsal on this presentation branch. Preview it or disable it in `/code-runtime-lab`; see [prepared build notes](docs/starter-apps.md#prepared-parking-build-rehearsal).
 
-The gallery renders through `codeAppDocument` using the actual `UI.*` components and shared styles in `src/app/services/core/code-app-frame.ts` and `code-app-controls.ts`. Refine those implementations to update both the gallery and generated apps. Showcase content and layout live in `src/app/components/controls-gallery/gallery-content.ts`. Gallery interactions are temporary and have no access to saved app records. The toolbar changes accent and preview width or resets the examples; each component's Code button reveals its usage snippet. The gallery includes buttons, inputs, textareas, dropdowns, pill sliders, checkboxes, radios, switches, tabs, progress bars, single-goal progress rings, bar/line/donut charts, and the four layout components. Controls expose keyboard, disabled, and validation states where applicable. Bar, line, and donut charts each have a visible preview and a direct navigation link, with no chart-type tabs. Charts resize with their container and provide keyboard inspection and a data table. Interface text is unselectable; form text, usage snippets, and data tables remain selectable. The vertical navigation on the left stores the selected component in the page URL, such as `/controls#slider`, and restores it after refresh. Clicks and browser history changes jump instantly without recreating the preview sandbox. The sticky toolbar uses a light backdrop blur with an opaque fallback. Controls use restrained color feedback and clear focus outlines, with reduced-motion support.
+The gallery renders through `codeAppDocument` using the actual `UI.*` components and shared styles in `src/app/services/core/code-app-frame.ts` and `code-app-controls.ts`. Refine those implementations to update both the gallery and generated apps. Showcase content and layout live in `src/app/components/controls-gallery/gallery-content.ts`. Gallery interactions are temporary and have no access to saved app records. Phone preview is the default and is restored by Reset. The gallery scrolls natively inside its iframe, independently of host-owned app scrolling. The toolbar changes accent and preview width or resets the examples; each component's Code button reveals its usage snippet. The gallery includes buttons, inputs, textareas, dropdowns, pill sliders, checkboxes, radios, switches, tabs, progress bars, single-goal progress rings, bar/line/donut charts, and the four layout components. Controls expose keyboard, disabled, and validation states where applicable. Bar, line, and donut charts each have a visible preview and a direct navigation link, with no chart-type tabs. Charts resize with their container and provide keyboard inspection and a data table. Interface text is unselectable; form text, usage snippets, and data tables remain selectable. The vertical navigation on the left stores the selected component in the page URL, such as `/controls#slider`, and restores it after refresh. Clicks and browser history changes jump instantly without recreating the preview sandbox. The sticky toolbar uses a light backdrop blur with an opaque fallback. Controls use restrained color feedback and clear focus outlines, with reduced-motion support.
 
 The home reads the app registry, opens apps, supports ordering, and removes apps. Each record declares its runtime kind. Legacy layouts and new code artifacts are stored separately.
 
@@ -70,7 +75,7 @@ The home reads the app registry, opens apps, supports ordering, and removes apps
 3. a structured intent summary; or
 4. an update to the current app.
 
-The intake summary becomes a `ContextService` intent item. `AppBuilderService` uses the latest summary and attachment names to request a structured code package. It validates the manifest, type-checks and compiles TSX locally, starts the app in a disposable sandbox, and may repair a failed candidate twice using diagnostics. Only a checked candidate becomes the active version. Attachment contents are not yet read.
+The intake summary becomes a `ContextService` intent item. `AppBuilderService` uses the latest summary and budgeted source evidence to request a structured code package. It validates the manifest, type-checks and compiles TSX locally, starts the app in a disposable sandbox, and may repair a failed candidate twice using diagnostics. Only a checked candidate becomes the active version. Reading failures are visible in attachment cards and build activity; filenames alone are never presented as file contents.
 
 The generated frame has no direct access to the parent DOM or host storage. Records flow through Inscribe's validated bridge. Startup checks do not yet automatically exercise every generated control; the builder is an early vertical slice, not a full self-testing platform.
 
@@ -119,9 +124,9 @@ The system should distinguish three scopes of context:
 
 Each source needs visible provenance, ownership, permissions, and lifecycle controls. A user should be able to see which sources informed an answer, exclude a source from a task, refresh a connected source, delete all derived data for a file, and choose whether a source is session-only, app-only, or reusable personal knowledge.
 
-### RAG: how retrieval should work
+### RAG: retrieval pipeline
 
-RAG (retrieval-augmented generation) should supply a small, relevant, attributable evidence set to a model call. It should not send the entire knowledge base to every prompt.
+RAG (retrieval-augmented generation) supplies a small, attributable evidence set to model calls. Hybrid keyword and semantic search, fusion, reranking and deduplication select passages under a default 1,600 estimated-token budget. When all permitted content fits, it is returned in full. The cloud backend persists indexed content and isolates users; the local development server keeps temporary data in memory.
 
 ```text
 Ingest source

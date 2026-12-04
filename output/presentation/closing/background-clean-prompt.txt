@@ -1,0 +1,11 @@
+Generated with the built-in image generation tool; exported to exactly 1920x1080 using sips.
+
+Edit the referenced Inscribe closing-slide image. The user likes this composition; preserve it closely. Deliver a clean Full HD 1920x1080 PNG, 16:9 landscape.
+
+Remove ALL text completely: "Your needs.", "Your apps.", and "Inscribe". Leave the whole center as uninterrupted deep black negative space for the user to add their own text. No faint letter ghosts or placeholder text.
+
+Keep the existing staggered arrangement of rounded-square app tiles around the perimeter, their approximate size and placement, and their colors: berry ring at upper left, jade bar chart at upper right, amber calculator on right, navy racing-circuit outline at lower left, berry paddle-and-ball game at lower right, and partially cropped background tiles at the outer edges. Preserve the soft lavender glow in the upper left and warm ivory glow in the upper right, but keep them smooth and restrained.
+
+CLEANUP IS ESSENTIAL: redraw the visual surfaces and icons with pristine, smooth graphic quality. Zero grain, zero noise, zero speckles, zero rough brush texture, zero compression artifacts, zero dirty halos, zero mottled gradients. Use clean vector-like flat shapes, mathematically smooth curves and smooth continuous color transitions. Uniform sharp rounded icon edges; polished continuous rounded corners on every tile. Soft perimeter lighting must be evenly blended, with deep saturated smooth centers. Keep the foreground tile graphics clear and background tiles softly blurred intentionally. Avoid excessive glow, irregular warped icon geometry, photorealistic texture or artificial gritty details. No new objects, no extra ornamentation, no new colors or redesign. The graphic should look like a carefully constructed high-resolution presentation background.
+
+No words, letters, numbers, logos or watermarks anywhere. Opaque black background, not transparent. Exact requested output dimensions: 1920 by 1080 pixels.
