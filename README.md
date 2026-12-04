@@ -56,6 +56,8 @@ To try file reading, open the assistant, choose **@ → Add file**, attach a sma
 
 The local RAG server stores sources **in memory**. Restarting it removes uploaded sources, including files marked My library. Generated apps and their saved records remain in the same browser's IndexedDB. Persistent cloud source storage is a separate configuration described in the [cloud-function README](functions/retrieval/README.md).
 
+The demo's app storage is separately locked to `appStorage.mode: 'indexeddb'`. An optional `'cloud'` mode saves React app bundles to Cloud Storage and app metadata/records to Firestore through the authenticated backend. Enabling RAG alone does not enable cloud app storage. See [cloud app persistence](docs/cloud-app-storage.md) for setup, local validation and limitations; live cloud deployment still requires project-specific verification.
+
 ### Private configuration and troubleshooting
 
 `src/environments/environment.ts`, other real environment variants, local `.env` files and private credential files are ignored by Git. The repository tracks only the blank environment example. Supply your own settings locally; no private project configuration is needed from the original author. Do not force-add your configured environment file or credentials.
@@ -163,7 +165,7 @@ Legacy apps use `localStorage` through `UiRuntimeStorageService`:
 - `Inscribe.ui-runtime.<runtimeId>.layout` stores each layout.
 - `Inscribe.ui-runtime.<runtimeId>.state` stores each app’s mutable data.
 
-New code apps keep versioned artifacts and app-scoped records in IndexedDB. The lightweight app index remains in `localStorage`. Neither storage path provides multi-device sync or a durable server-side backup yet.
+By default, new code apps keep versioned artifacts and app-scoped records in IndexedDB, with a lightweight app index in `localStorage`. Optional cloud mode uses Cloud Storage for app bundles and Firestore for metadata/records; the local demo remains explicitly locked to IndexedDB. Cloud mode restores the authenticated user's remote catalog and preserves a separate browser cache. It has no automatic migration, offline write queue or account-recovery UI. See [cloud app persistence](docs/cloud-app-storage.md).
 
 See [the micro-app platform plan](docs/micro-app-platform-plan.md) for the implemented slice, open security questions, and phased roadmap.
 See [generated-app design rules](docs/generated-app-design.md) for the builder's visual direction, shared UI kit, and limited design checks.
