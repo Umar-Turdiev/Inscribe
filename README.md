@@ -4,6 +4,64 @@ Inscribe is a personal micro-app maker for turning personal intent into useful a
 
 Instead of starting with a blank spreadsheet, dashboard template, or sequence of forms, a person describes what they want to accomplish. Inscribe clarifies the request, uses the relevant context, generates a small purpose-built application, and keeps that application alive as the person works.
 
+## Run locally
+
+The app, RAG backend and cloud-function source are included in this repository. The local setup runs without Firebase setup, a deployed Cloud Function or service-account credentials. You need your own Gemini API key for chat and app generation.
+
+Use **Node.js 22.13 or newer in the Node 22 release line, or Node.js 24**, with npm. Run the following commands from the repository root:
+
+```sh
+npm ci
+npm --prefix functions/retrieval ci
+cp src/environments/environment.example.ts src/environments/environment.ts
+```
+
+If you already have `environment.ts`, keep it instead of copying over it. In that local file:
+
+1. Set `gemini.apiKey` to your own Gemini API key.
+2. Replace `gemini.models.chat` and `gemini.models.builder` with valid text-generation model IDs available to your account. The `your-chat-model` and `your-builder-model` strings in the example are placeholders.
+3. Replace the `retrieval` object with the local configuration below. Keep `production: false`.
+
+```ts
+retrieval: {
+  functionUrl: 'http://127.0.0.1:8080',
+  localTenantId: 'local-dev',
+},
+```
+
+Then start Inscribe:
+
+```sh
+npm start
+```
+
+Open **http://localhost:4201/**. This command prepares the app runtime, starts local RAG on `127.0.0.1:8080` when needed, and starts the Angular frontend. It reuses an existing service on port 8080. Keep the terminal running; Ctrl+C stops processes this command started.
+
+**Adding only the Gemini key does not enable RAG.** The example leaves `retrieval.functionUrl` empty, which disables file reading until you apply the local configuration above.
+
+### Local RAG and optional semantic search
+
+Local RAG works with BM25 keyword search without a backend API key. The Gemini key in `environment.ts` powers the frontend's chat and builder; the backend does not automatically read it.
+
+To also enable semantic search, provide a Gemini key through the backend's process environment before starting:
+
+```sh
+export GEMINI_API_KEY='YOUR_GEMINI_API_KEY'
+npm start
+```
+
+Replace the placeholder with your own key. If local RAG is already running, restart that backend for the new setting to take effect. The local launcher does not automatically load `.env` files. Embedding requests use the supplied key; without it, keyword search remains available. Small sources that fit the evidence budget can be returned whole without a query embedding.
+
+To try file reading, open the assistant, choose **@ → Add file**, attach a small text, Markdown, CSV, JSON or readable PDF file, and wait for reading to finish. Ask about a specific fact in the file; grounded answers can show source references and excerpts. Scanned PDFs need OCR first. See [retrieval integration](docs/retrieval-integration.md) for supported formats, ownership scopes and limits.
+
+The local RAG server stores sources **in memory**. Restarting it removes uploaded sources, including files marked My library. Generated apps and their saved records remain in the same browser's IndexedDB. Persistent cloud source storage is a separate configuration described in the [cloud-function README](functions/retrieval/README.md).
+
+### Private configuration and troubleshooting
+
+`src/environments/environment.ts`, other real environment variants, local `.env` files and private credential files are ignored by Git. The repository tracks only the blank environment example. Supply your own settings locally; no private project configuration is needed from the original author. Do not force-add your configured environment file or credentials.
+
+If you see **Could not load your saved sources**, check that the backend terminal reports `Retrieval ready at http://127.0.0.1:8080`, that both dependency sets were installed, and that the local `retrieval` settings match the example above. An unrelated process on port 8080 will be reused by the launcher, so free that port before retrying. You can start RAG separately with `npm run retrieval:local`.
+
 ## Product vision
 
 Most software asks people to adapt their work to a pre-built product. Inscribe reverses that relationship. The user supplies an outcome, and the system creates the narrow interface, data model, and interactions needed to support it.
@@ -31,7 +89,7 @@ The repository contains the client-side MVP of that system:
 
 Configured retrieval now reads supported attachments and provides scoped, cited evidence to chat and code-app builds/edits. Files can belong to a conversation, an app, or a persistent personal library. See [retrieval integration](docs/retrieval-integration.md) for local setup, cloud configuration, behavior and current limits. Automatic app-record indexing and generated-app runtime retrieval remain follow-up work.
 
-Four working starter apps are included: Workout tracker, Smart reminders, Monthly budget and Focus timer. They have persistent local records and interactive widgets, and remain editable through chat. See [starter apps](docs/starter-apps.md) for behavior, packaging, reminder delivery limits and testing.
+Working starter apps include Workout tracker, Smart reminders, Monthly budget, Focus timer, F1 countdown, Market math, Daily fuel and Quick reflex. They have persistent local records and interactive widgets, and remain editable through chat. Presentation examples and a prepared parking build are also included. See [starter apps](docs/starter-apps.md) for behavior, packaging, reminder delivery limits and testing.
 
 ## Architecture
 
@@ -75,7 +133,7 @@ The home reads the app registry, opens apps, supports ordering, and removes apps
 3. a structured intent summary; or
 4. an update to the current app.
 
-The intake summary becomes a `ContextService` intent item. `AppBuilderService` uses the latest summary and budgeted source evidence to request a structured code package. It validates the manifest, type-checks and compiles TSX locally, starts the app in a disposable sandbox, and may repair a failed candidate twice using diagnostics. Only a checked candidate becomes the active version. Reading failures are visible in attachment cards and build activity; filenames alone are never presented as file contents.
+The intake summary becomes a `ContextService` intent item. `AppBuilderService` uses the latest summary and budgeted source evidence to request a structured code package. It validates the manifest, type-checks and compiles TSX locally, starts the app in a disposable sandbox, and uses diagnostics for bounded repairs under a ten-request limit. Only a checked candidate becomes the active version. Reading failures are visible in attachment cards and build activity; filenames alone are never presented as file contents.
 
 The generated frame has no direct access to the parent DOM or host storage. Records flow through Inscribe's validated bridge. Startup checks do not yet automatically exercise every generated control; the builder is an early vertical slice, not a full self-testing platform.
 
@@ -93,7 +151,7 @@ vars   (derived values)           --> bindings only
 - **State** holds input values and user-created records.
 - **Vars** holds deterministic computed values, recalculated from state in derivation order.
 
-Textbox events write to `state`. Button actions run a small command DSL (`set`, `append`, `removeAt`, `delete`, and `derive`); commands can be piped left-to-right. The runtime recomputes derivations after state changes and once per second so countdowns and other time-based values stay current. See [the runtime specification](/Users/ut/Repo/GitHub/Inscribe/docs/ui-runtime.md) for the complete contract and [the builder prompt](/Users/ut/Repo/GitHub/Inscribe/docs/ui-runtime-llm-prompt.md) for the generation constraints.
+Textbox events write to `state`. Button actions run a small command DSL (`set`, `append`, `removeAt`, `delete`, and `derive`); commands can be piped left-to-right. The runtime recomputes derivations after state changes and once per second so countdowns and other time-based values stay current. See [the runtime specification](docs/ui-runtime.md) for the complete contract and [the builder prompt](docs/ui-runtime-llm-prompt.md) for the generation constraints.
 
 The legacy JSON runtime rejects unsupported nodes. New generated code runs in an opaque-origin sandbox with host-owned SDK checks; the iframe is not a guaranteed CPU quota or a complete security boundary for sensitive data.
 
@@ -153,22 +211,18 @@ The current runtime’s `fetch` action is intentionally a placeholder. A product
 
 ## Development
 
-Install dependencies and run the development server. For a fresh checkout,
-copy `src/environments/environment.example.ts` to
-`src/environments/environment.ts` and set your own Gemini API key and models.
-The local `environment.ts` file is ignored by Git.
-
-```bash
-npm install
-npm start
-```
-
-Open `http://localhost:4201/`. Other useful commands:
+Follow [Run locally](#run-locally) for dependencies, private configuration and startup. To validate the frontend, starter apps and RAG backend without calling live Gemini services:
 
 ```bash
 npm run build
-npm test
+npm test -- --watch=false
+npm run test:starters
+npm --prefix functions/retrieval test
+npm --prefix functions/retrieval run typecheck
+npm --prefix functions/retrieval run build
 ```
+
+Backend tests use deterministic embeddings and memory storage. Firestore/Storage emulator tests and a deployed Firebase/Gemini smoke test are separate; passing local checks does not certify a cloud deployment. See [retrieval validation and rollout](docs/retrieval-integration.md#validation-and-rollout).
 
 `npm start` and `npm run build` generate the pinned React runtime and browser TypeScript compiler in ignored `public/micro-app-toolchain/`. The compiler loads only during new code-app builds. New app records stay in this browser's IndexedDB; use `/code-runtime-lab` in development to install a disposable reference app for manual create/edit/delete checks.
 
