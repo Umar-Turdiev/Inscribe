@@ -11,10 +11,13 @@ const INDEX_KEY = 'inscribe.micro-apps.index';
   providedIn: 'root',
 })
 export class MicroAppRegistryService implements OnDestroy {
+  readonly cloudError = signal('');
+  readonly ready: Promise<void>;
+  private readonly indexKey: string;
   readonly apps = signal<MicroAppRecord[]>([]);
   readonly revision = signal(0);
   private readonly syncIndex = (event: StorageEvent): void => {
-    if ((event.key !== INDEX_KEY && event.key !== null) || (event.storageArea && event.storageArea !== localStorage)) return;
+    if ((event.key !== this.indexKey && event.key !== null) || (event.storageArea && event.storageArea !== localStorage)) return;
     const next = this.loadIndex();
     if (JSON.stringify(next) === JSON.stringify(this.apps())) return;
     this.apps.set(next);
@@ -25,8 +28,21 @@ export class MicroAppRegistryService implements OnDestroy {
     private readonly runtimeStorage: UiRuntimeStorageService,
     private readonly codeStore: CodeAppStore,
   ) {
+    this.indexKey = codeStore.cloudEnabled ? 'inscribe.micro-apps.cloud.index' : INDEX_KEY;
     this.apps.set(this.loadIndex());
     window.addEventListener('storage', this.syncIndex);
+    this.ready = codeStore.cloudEnabled ? this.refreshCloudApps() : Promise.resolve();
+  }
+
+  async refreshCloudApps(): Promise<void> {
+    if (!this.codeStore.cloudEnabled) return;
+    try {
+      const remote = await this.codeStore.listCloudApps();
+      const byId = new Map(remote.map(app => [app.id, app]));
+      const next = this.apps().flatMap(app => app.runtimeKind !== 'react-v1' ? [app] : byId.has(app.id) ? [byId.get(app.id)!] : []);
+      next.push(...remote.filter(app => !next.some(item => item.id === app.id)));
+      this.saveIndex(next); this.apps.set(next); this.bumpRevision(); this.cloudError.set('');
+    } catch { this.cloudError.set('Cloud apps could not be loaded. Check your backend and Firebase configuration.'); }
   }
 
   ngOnDestroy(): void { window.removeEventListener('storage', this.syncIndex); }
@@ -55,6 +71,7 @@ export class MicroAppRegistryService implements OnDestroy {
   }
 
   async createCodeApp(artifact: CodeAppArtifact): Promise<MicroAppRecord> {
+    await this.ready;
     validateManifest(artifact.manifest);
     if (this.getApp(artifact.appId)) throw new Error('App ID already exists.');
     await this.codeStore.saveArtifact(artifact);
@@ -80,12 +97,14 @@ export class MicroAppRegistryService implements OnDestroy {
   }
 
   async getCodeArtifact(id: string): Promise<CodeAppArtifact | null> {
+    await this.ready;
     const app = this.getApp(id);
     if (app?.runtimeKind !== 'react-v1' || !app.activeVersionId) return null;
     return this.codeStore.getArtifact(id, app.activeVersionId);
   }
 
   async installCodeVersion(id: string, artifact: CodeAppArtifact): Promise<void> {
+    await this.ready;
     const app = this.getApp(id);
     if (app?.runtimeKind !== 'react-v1' || artifact.appId !== id) throw new Error('Code app not found.');
     validateManifest(artifact.manifest);
@@ -113,10 +132,12 @@ export class MicroAppRegistryService implements OnDestroy {
   }
 
   async activateCodeVersion(id: string, versionId: string): Promise<void> {
+    await this.ready;
     const app = this.getApp(id);
     if (app?.runtimeKind !== 'react-v1') throw new Error('Code app not found.');
     const artifact = await this.codeStore.getArtifact(id, versionId);
     if (!artifact) throw new Error('Saved version not found.');
+    await this.codeStore.activateArtifact(id, versionId);
     this.setActiveVersion(id, versionId, artifact.manifest.title, artifact.manifest.widget, artifact.manifest.collections.length);
   }
 
@@ -142,6 +163,7 @@ export class MicroAppRegistryService implements OnDestroy {
   }
 
   async deleteApp(id: string): Promise<void> {
+    await this.ready;
     const app = this.getApp(id);
     if (!app) return;
     const previous = this.apps();
@@ -181,11 +203,12 @@ export class MicroAppRegistryService implements OnDestroy {
     this.bumpRevision();
   }
 
-  updateAppTitle(id: string, title: string): void {
+  async updateAppTitle(id: string, title: string): Promise<void> {
     const normalized = title.trim();
     if (!normalized) {
       return;
     }
+    if (this.getApp(id)?.runtimeKind === 'react-v1') await this.codeStore.renameApp(id, normalized);
     const next = this.apps().map((app) => (app.id === id ? { ...app, title: normalized } : app));
     this.apps.set(next);
     this.saveIndex(next);
@@ -197,12 +220,13 @@ export class MicroAppRegistryService implements OnDestroy {
   }
 
   private saveIndex(apps: MicroAppRecord[]): void {
-    localStorage.setItem(INDEX_KEY, JSON.stringify(apps));
+    try { localStorage.setItem(this.indexKey, JSON.stringify(apps)); }
+    catch (error) { if (!this.codeStore.cloudEnabled) throw error; }
   }
 
   private loadIndex(): MicroAppRecord[] {
     try {
-      const raw = localStorage.getItem(INDEX_KEY);
+      const raw = localStorage.getItem(this.indexKey);
       if (!raw) {
         return [];
       }

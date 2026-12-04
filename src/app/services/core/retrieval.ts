@@ -95,6 +95,11 @@ export class RetrievalService {
     };
   }
 
+  /** Independent of source indexing; cloud app writes fail explicitly if the service is unavailable. */
+  appStorage<T>(request: Record<string, unknown>): Promise<T> {
+    return this.getClient().appStorage<T>(request);
+  }
+
   refresh(): Promise<void> {
     if (!this.configured) return Promise.resolve();
     if (this.refreshPending) return this.refreshPending;

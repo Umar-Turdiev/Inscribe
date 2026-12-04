@@ -39,6 +39,9 @@ export class StarterAppsService {
     this.installing.set(true);
     this.error.set('');
     try {
+      await this.registry.ready;
+      if (this.registry.cloudError?.()) await this.registry.refreshCloudApps();
+      if (this.registry.cloudError?.()) throw new Error('Cloud apps are unavailable.');
       this.applyNumberedOrder();
       const missing = STARTER_IDS.filter(id => !this.registry.getApp(id) && !localStorage.getItem(INSTALLED_KEY + id));
       const pristine = STARTER_IDS.filter(id => this.registry.getApp(id)?.activeVersionId?.startsWith('starter-'));
