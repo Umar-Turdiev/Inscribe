@@ -78,6 +78,11 @@ export class RetrievalClient {
     }));
   }
 
+  /** Host-owned app persistence shares the same Firebase identity and transport configuration. */
+  appStorage<T>(request: Record<string, unknown>): Promise<T> {
+    return this.send<T>('POST', '/app-storage', request);
+  }
+
   // Forgets a source at once, so requests still queued for it are skipped, and sends the
   // removal once the request in flight for it has answered. Resolves when the server has it.
   removeSource(id: string): Promise<void> {

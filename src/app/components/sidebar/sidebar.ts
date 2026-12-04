@@ -1252,7 +1252,7 @@ Do NOT alter node type names or structural keys.`;
     this.activity.set('Applying update...');
     this.registry.updateAppLayout(appId, candidateLayout);
     if (typeof result.appTitle === 'string' && result.appTitle.trim().length > 0) {
-      this.registry.updateAppTitle(appId, result.appTitle.trim());
+      await this.registry.updateAppTitle(appId, result.appTitle.trim());
     }
     await this.streamAssistantMessage(result.message || 'Updated current app.');
     await this.streamAssistantMessage('Applied update to current app.');

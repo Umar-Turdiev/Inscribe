@@ -17,6 +17,8 @@ How it works, and why it is built this way, is in [docs/retrieval-cloud-plan.md]
 
 The Angular attachment, chat and builder integration is described in [retrieval integration](../../docs/retrieval-integration.md).
 
+This function also provides optional [cloud app persistence](../../docs/cloud-app-storage.md). React app bundles live in Cloud Storage; app metadata and records live in Firestore, isolated by the same verified Firebase identity. The frontend's default/demo setting remains `appStorage.mode: 'indexeddb'`.
+
 ## At a glance
 
 | | |
@@ -106,6 +108,7 @@ Every request needs `Authorization: Bearer <Firebase ID token>`. `X-Session-Id` 
 | `POST /retrieve` | `{ query: { text, scopes, appId?, sourceIds?, budgetTokens? } }` | An `EvidencePack` |
 | `POST /scope-source` | `{ id, scope, appId? }` | `{ status }`. Moves an indexed source without re-embedding |
 | `GET /sources` | none | `{ sources: [{ id, name, phase, detail, scope, appId?, updatedAt }] }` |
+| `POST /app-storage` | `{ operation, appId?, ... }` | App persistence result; operations and setup are described in [cloud app persistence](../../docs/cloud-app-storage.md) |
 
 An `EvidencePack` has a `mode` (`full` when everything permitted fits the budget, `retrieved` when passages were ranked and selected, `empty` when nothing qualified), the `items` (each with `ref`, `sourceId`, `sourceName`, its location such as page or section, `text`, `rank`, `relevance` and which search found it), a `tokenEstimate` and `diagnostics`. The types are in [`src/models/retrieval.ts`](src/models/retrieval.ts).
 

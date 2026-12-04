@@ -3,6 +3,7 @@ import type { Request, Response } from '@google-cloud/functions-framework';
 import { AuthError, TenantResolver } from './auth';
 import { Caller, KnowledgeService, RequestError } from './knowledge-service';
 import { ContextScope, RetrievalQuery } from './models/retrieval';
+import { AppStorageService } from './app-storage';
 
 // Files up to this size fit a 2nd gen function's 32 MB request limit once base64 adds a third.
 export const DEFAULT_MAX_FILE_BYTES = 24 * 1024 * 1024;
@@ -14,6 +15,7 @@ export interface HandlerOptions {
   resolveTenant: TenantResolver;
   corsOrigins: string[];
   maxFileBytes?: number;
+  appStorage?: AppStorageService;
 }
 
 export type RetrievalHandler = (req: Request, res: Response) => Promise<void>;
@@ -38,6 +40,10 @@ export function createHandler(options: HandlerOptions): RetrievalHandler {
   const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
 
   const routes: Record<string, Route> = {
+    'POST /app-storage': async (caller, body) => {
+      if (!options.appStorage) throw new RequestError('App storage is unavailable.');
+      return options.appStorage.handle(caller.tenant, body);
+    },
     'POST /ingest-file': async (caller, body) => {
       const content = Buffer.from(requiredString(body, 'content', true), 'base64');
       if (content.length > maxFileBytes)

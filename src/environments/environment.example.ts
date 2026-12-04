@@ -1,5 +1,7 @@
 export const environment = {
   production: false,
+  // Demo lock: use IndexedDB. Set to 'cloud' only after configuring the authenticated backend below.
+  appStorage: { mode: 'indexeddb' as 'indexeddb' | 'cloud' },
   retrieval: {
     // Deployed HTTPS function URL. Leave empty to disable file reading.
     functionUrl: '',
