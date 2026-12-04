@@ -66,15 +66,15 @@ retrieval.ingestFile(file, { id: item.id, scope: 'session' });
 const evidence = await retrieval.retrieve({ text: intent, scopes: ['session'] });
 ```
 
-The app does not import the client yet. A `tsconfig.json` path alias, for example `"@retrieval/*": ["functions/retrieval/src/*"]`, keeps the import short. The client imports only types from the rest of this package, so no server code ends up in the browser bundle.
+The Angular app imports this client through the `@retrieval/*` path alias in `tsconfig.json`. `RetrievalService` connects attachment ingestion, source ownership, cited chat answers and scoped build/edit evidence. The client imports only types from the rest of this package, so no server code ends up in the browser bundle. See the [integration guide](../../docs/retrieval-integration.md) for configuration and remaining rollout work.
 
-Things to know when wiring it in:
+Integration behavior and remaining work:
 
 - **Create one client per page load.** Each client makes its own session id, and `session` sources are visible only to that session.
 - **`retrieve` waits for pending ingests** from the same client, so a build started right after a file drop still sees the file.
 - **Of several requests for the same id made back to back, only the last is sent.** This is deliberate: it saves embedding calls.
-- **Debounce `ingestAppState`.** Each call re-embeds the app's whole state.
-- **Only send file types the function can read.** It reads PDF, CSV/TSV, JSON, Markdown and plain text. Anything else, such as images, video, `.docx` or `.pages`, comes back `unsupported` after a wasted upload.
+- **Automatic app-state indexing remains follow-up work.** The endpoint exists, but the Angular app does not automatically call it. A future integration should debounce `ingestAppState`, since each call re-embeds the app's whole state.
+- **Only send file types the function can read.** It reads PDF, CSV/TSV, JSON, Markdown and plain text. The Angular integration rejects unsupported types before uploading; other clients receive `unsupported` for unreadable formats such as images, video, `.docx` or `.pages`.
 
 **Scopes** decide who can retrieve a source. A query reads only the scopes it lists in `scopes`, and only the user's own sources:
 

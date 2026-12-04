@@ -14,4 +14,3 @@ Subject: a single upright simple security shield, symmetrical silhouette, slight
 Style: flat 2D vector-style technology illustration. Precisely drawn geometric shapes, sharp clean edges, like the supplied cyan/navy isometric editorial art. This is a graphic drawing, NEVER a 3D render. No bevels, no thickness or extrusion, no metallic material, no glass, no specular highlights, no photorealism, no texture, no studio lighting, no shadows or bloom.
 Composition: one centered front-facing shield, full silhouette visible, generous transparent margin, square canvas. Matching cyan, turquoise, royal blue and deep navy colors from the box reference. Truly transparent alpha background.
 Constraints: absolutely no text, letters, numbers, labels, logos or watermark. No check mark, lock, robot, guard character, data packets, extra objects, background scene, or collage. One simple shield only.
-

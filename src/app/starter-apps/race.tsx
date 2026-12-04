@@ -30,7 +30,7 @@ function App() {
   const upcoming = next?.startsAt && next.startsAt > now;
   const years = [...new Set(model.calendar?.races.map(race => race.season) || [])];
   return <main className="starter crafted race-app">
-    
+
     {model.error && <div role="alert" className="notice">{model.error}<button onClick={() => { void model.load(); }}>Retry calendar</button></div>}
     {model.loading && !model.calendar && <p role="status">Fetching the official calendar…</p>}
     {next ? <section className="race-hero">

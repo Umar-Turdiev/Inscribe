@@ -262,7 +262,7 @@ function splitOversized(content: string, range: TextRange, maxChars: number): Te
 
   if (start < range.end)
     pieces.push({ start, end: range.end });
-  
+
   return pieces;
 }
 
