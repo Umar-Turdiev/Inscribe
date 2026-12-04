@@ -13,6 +13,8 @@ import { EmbeddingProvider } from './services/retrieval/embedding-provider';
 import { PdfExtractor, PdfJsLike, PdfJsLoader } from './services/retrieval/pdf-extractor';
 import { RetrievalPipeline } from './services/retrieval/retrieval-pipeline';
 import { createDefaultExtractors } from './services/retrieval/text-extractor';
+import { AppPersistence, AppStorageService, MemoryAppPersistence } from './app-storage';
+import { CloudAppPersistence } from './cloud-app-storage';
 import { Settings } from './settings';
 
 // pdf.js ships only ES modules, so this CommonJS build loads it with import(). Its legacy
@@ -26,6 +28,7 @@ export interface AppOverrides {
   embedder?: EmbeddingProvider;
   resolveTenant?: TenantResolver;
   maxFileBytes?: number;
+  appPersistence?: AppPersistence;
 }
 
 // Builds the HTTP function from its settings: storage, embedder, pipeline and auth.
@@ -53,6 +56,9 @@ export function createApp(settings: Settings, overrides: AppOverrides = {}): Ret
     resolveTenant: overrides.resolveTenant ?? createTenantResolver(settings),
     corsOrigins: settings.corsOrigins,
     maxFileBytes: overrides.maxFileBytes,
+    appStorage: new AppStorageService(overrides.appPersistence ?? (settings.store === 'memory'
+      ? new MemoryAppPersistence()
+      : new CloudAppPersistence(getFirestore(firebaseApp()), getStorage(firebaseApp()).bucket(settings.bucket)))),
   });
 }
 
