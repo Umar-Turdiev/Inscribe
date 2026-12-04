@@ -20,4 +20,3 @@ export interface PulseDriverConfig {
    */
   hue: { prop: string; range: number; period: number; continuous?: boolean } | null;
 }
-
