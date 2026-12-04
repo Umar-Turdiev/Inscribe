@@ -1,0 +1,53 @@
+<section class="build-activity" aria-label="Build activity">
+  <header>
+    <div>
+      <span class="eyebrow">BUILD ACTIVITY</span>
+      <strong>{{ builder.status().message }}</strong>
+    </div>
+    <button type="button" (click)="copyLog()" aria-label="Copy build activity">{{ copied() ? 'Copied' : 'Copy' }}</button>
+  </header>
+  <p class="elapsed">Elapsed {{ elapsed(builder.elapsedMs()) }} · {{ builder.debug().generationAttempts }} model request{{ builder.debug().generationAttempts === 1 ? '' : 's' }}</p>
+  <ol role="log" aria-live="polite" aria-relevant="additions" aria-label="Build steps">
+    @for (event of builder.events(); track event.id) {
+      <li [class.failed]="event.kind === 'error'" [class.passed]="event.kind === 'success'">
+        <span class="event-mark" aria-hidden="true"></span>
+        <div class="event-body">
+          <span class="event-title">{{ event.label }}</span>
+          @if (event.detail) {
+            @if (event.kind === 'error' && event.detail.includes('\n')) {
+              <details><summary>See error details</summary><pre>{{ event.detail }}</pre></details>
+            } @else {
+              <small>{{ event.detail }}</small>
+            }
+          }
+        </div>
+        <time>{{ elapsed(event.elapsedMs) }}</time>
+      </li>
+    }
+  </ol>
+  @if (evidence().length) {
+    <details class="build-sources"><summary>Sources used · {{ evidence().length }}</summary>
+      @for (source of evidence(); track source.ref) {
+        <details><summary>[{{ source.ref }}] {{ source.sourceName }} @if (source.span.page) { · p. {{ source.span.page }} }</summary><p>{{ source.text }}</p></details>
+      }
+    </details>
+  }
+  @if (builder.status().phase !== 'building' && builder.debug().generationAttempts > 0) {
+    <footer class="token-summary" aria-label="Build token usage">
+      <span class="eyebrow">BUILD TOKEN USAGE</span>
+      <dl>
+        <div><dt>Input tokens</dt><dd>{{ tokens(builder.debug().promptTokens) }}</dd></div>
+        <div><dt>Output tokens</dt><dd>{{ tokens(builder.debug().outputTokens) }}</dd></div>
+      </dl>
+      @if (builder.debug().thinkingTokens) {
+        <p>Output includes {{ tokens(builder.debug().thinkingTokens) }} thinking tokens.</p>
+      }
+      @if (builder.debug().cachedTokens) {
+        <p>{{ tokens(builder.debug().cachedTokens) }} input tokens were cached.</p>
+      }
+      @if (!usageComplete()) {
+        <p>Partial totals: usage was not returned for every request.</p>
+      }
+    </footer>
+  }
+</section>

@@ -1,27 +1,58 @@
 :host {
   display: block;
-  min-height: 0;
+  min-height: 100%;
 }
 
 .host {
-  border: 1px solid var(--border);
-  border-radius: 16px;
-  background: #fcfcfc;
-  padding: 0.9rem;
-  min-height: 220px;
-  display: grid;
-  gap: 0.7rem;
-  align-content: start;
+  min-height: 100%;
+  box-sizing: border-box;
+  padding: 0 var(--shell-gutter,18px) calc(var(--bar-height,86px) + env(safe-area-inset-bottom) + 24px);
+  background: transparent;
 }
 
-.title {
+.app-heading {
+  --top-fade-rgb: 0, 0, 0;
+  min-height: 28px;
+  margin: 0 calc(-1 * var(--shell-gutter,18px)) 8px;
+  padding: 10px var(--shell-gutter,18px);
+}
+
+.app-heading h1 {
   margin: 0;
-  font-size: 0.95rem;
-  font-weight: 640;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-align: left;
+  color: #f2f1f7;
+  font-size: 18px;
+  font-weight: 630;
+  letter-spacing: -0.04em;
 }
 
-.body {
-  margin: 0.45rem 0 0;
-  color: #61646a;
-  font-size: 0.88rem;
+.app-content {
+  min-width: 0;
+}
+
+.code-app-content { min-width: 0; min-height: 400px; }
+.frame-message { color: #e0e0e7; font-size: 14px; padding: 0 8px; }
+
+.build-toolbar{display:flex;align-items:center;gap:6px;min-height:44px;margin:0 0 8px;color:#c4c4c8}.build-status{flex:1;min-width:0;font-size:13px;line-height:1.4}.build-toolbar button{display:grid;place-items:center;width:44px;height:44px;flex-shrink:0;border:0;border-radius:50%;background:rgb(255 255 255 / 6%);color:#ddd;cursor:pointer}.build-toolbar button:disabled{opacity:.4;cursor:default}.build-toolbar svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}.build-toolbar button:focus-visible{outline:2px solid #eee;outline-offset:2px}.preview-note{margin:0 0 8px;color:#96969e;font-size:12px}.waiting-app{color:#999;font-size:13px;line-height:1.5}.waiting-app p{margin:12px 0 18px}
+
+.missing-app {
+  padding: 26px;
+  border-radius: 28px;
+  background: #1d1e27;
+  color: #e0e0e7;
+  font-size: 14px;
+}
+
+.missing-app button {
+  min-height: 42px;
+  border: 0;
+  border-radius: 14px;
+  padding: 0 15px;
+  background: #24282e;
+  color: #fff;
+  font: inherit;
+  cursor: pointer;
 }

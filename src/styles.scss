@@ -1,16 +1,18 @@
 @use './styles/mixins';
 @use './styles/tokens';
+@use './app/vendor/border-beam/pulse-inner';
 
 :root {
-  --bg: #e6e6e6;
-  --fg: #121314;
+  --bg: #080808;
+  --fg: #f2f3f6;
   --fg-inverted: #ffffff;
-  --fg2: #2a2b2e;
-  --panel-bg: #f4f4f4d9;
-  --panel-bg-opaque: #f4f4f4;
-  --border: #d9d9d9;
+  --fg2: #c9cbd3;
+  --panel-bg: #191a22d9;
+  --panel-bg-opaque: #191a22;
+  --border: #343641;
   --primary: #ff6c00;
-  --secondary: #dddddd;
+  --secondary: #242631;
+  --faux-glass-bg: rgb(65 65 65 / 24%);
 }
 
 html {
@@ -29,6 +31,29 @@ body {
   margin: 0;
   color: var(--fg);
   background-color: var(--bg);
+  min-width: 320px;
+  min-height: 100dvh;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+input,
+textarea,
+[contenteditable]:not([contenteditable='false']) {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+button,
+textarea,
+input {
+  font-family: inherit;
+}
+
+body.indicators-embed {
+  background-color: #000000;
+  min-width: 0;
+  overflow: hidden;
 }
 
 a {
@@ -40,3 +65,26 @@ a {
   animation-duration: 180ms;
   animation-timing-function: ease;
 }
+.pinned-top-fade {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  isolation: isolate;
+}
+
+.pinned-top-fade::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 0 -34px;
+  pointer-events: none;
+  background: linear-gradient(to bottom, rgba(var(--top-fade-rgb, 8, 8, 8), 1) 0%, rgba(var(--top-fade-rgb, 8, 8, 8), 0.92) 44%, rgba(var(--top-fade-rgb, 8, 8, 8), 0.62) 72%, transparent 100%);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, #000 48%, transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 0%, #000 48%, transparent 100%);
+}
+
+/* Ambient rim follows the entire widget silhouette; the center stays calm. */
+app-home .widget.generated-widget::before { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 0 30px 3px var(--widget-edge, #ffffff25), inset 0 1px 0 #ffffff24; }
+app-home .widget[data-corner-radius]::before{display:none}

@@ -1,0 +1,32 @@
+<section class="source-library" [class.compact]="compact()" aria-label="Attached and saved files">
+  @for (source of sources(); track source.id) {
+    <div class="source" [attr.data-phase]="source.phase">
+      <span class="file-symbol" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8l-5-5Z"/><path d="M14 3v5h5M9 12h6M9 16h4"/></svg></span>
+      <div class="source-info"><strong [title]="source.name">{{ source.name }}</strong><small role="status"><i aria-hidden="true"></i>{{ label(source) }}</small></div>
+      <button type="button" class="remove" [attr.aria-label]="'Remove file ' + source.name" (click)="remove(source)"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+      <select [attr.aria-label]="'Keep ' + source.name + ' in'" [value]="scopeValue(source)" [disabled]="source.phase !== 'ready' && source.phase !== 'lexical-only'" (change)="changeScope(source, $event)">
+        <option value="session">This conversation</option>
+        <option value="personal">My library</option>
+        @for (app of registry.apps(); track app.id) { <option [value]="'app:' + app.id">{{ app.title }}</option> }
+      </select>
+      @if (source.phase === 'error' || source.phase === 'unsupported') { <small class="detail">{{ source.detail }}</small> }
+    </div>
+  }
+  @if (retrieval.error() && (!compact() || sources().length)) {
+    <div class="library-notice" role="status">
+      <p>{{ retrieval.error() }}</p>
+      <button type="button" class="retry" [disabled]="retrieval.refreshing()" [attr.aria-busy]="retrieval.refreshing()" (click)="retrieval.refresh()">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true" [class.spinning]="retrieval.refreshing()"><path d="M20 7v5h-5M4 17v-5h5M5.5 7a7 7 0 0 1 12-2L20 8M4 16l2.5 3a7 7 0 0 0 12-2"/></svg>
+        Retry
+      </button>
+    </div>
+  } @else if (!compact() && retrieval.refreshing() && !sources().length) {
+    <div class="library-loading" role="status"><span class="loading-dot" aria-hidden="true"></span>Loading files…</div>
+  } @else if (showEmpty()) {
+    <div class="library-empty">
+      <svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M19 4H9a2 2 0 0 0-2 2v20a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V10l-6-6Z"/><path d="M19 4v6h6M12 16h8M12 21h5"/></svg>
+      <p>No files yet</p>
+      <small>PDF, text, Markdown, CSV or JSON.</small>
+    </div>
+  }
+</section>

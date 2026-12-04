@@ -1,0 +1,8 @@
+// Emits the deployable function into lib/, without the specs and their fixtures.
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "exclude": ["src/**/*.spec.ts", "src/testing/**"]
+}

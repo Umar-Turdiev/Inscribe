@@ -1,12 +1,87 @@
-<div class="shell">
-  <div class="main-grid">
-    <app-sidebar />
-    <section class="workspace" [class.lobby-mode]="!isRuntime()" [class.runtime-mode]="isRuntime()">
-      <router-outlet />
-    </section>
-  </div>
+<div class="shell" [class.gallery-mode]="isGallery()">
+  <main #workspace class="workspace" [class.chat-backdrop]="ui.assistantOpen()" [class.runtime-mode]="isRuntime()" [attr.inert]="ui.assistantOpen() || ui.sourcesOpen() ? '' : null">
+    <router-outlet />
+  </main>
 
-  <div class="dock-zone" [class.editing]="isDockEditing()">
-    <app-dock (editModeChange)="onDockEditModeChange($event)" />
-  </div>
+  <button
+    class="panel-scrim"
+    [class.visible]="ui.assistantOpen() || ui.sourcesOpen()"
+    [class.assistant-visible]="ui.assistantOpen()"
+    aria-hidden="true"
+    tabindex="-1"
+    type="button"
+    aria-label="Close panel"
+    (click)="ui.closeAssistant(); ui.closeSources()"
+  ></button>
+
+  <section #assistantPanel class="assistant-panel" role="dialog" aria-label="Ask Inscribe" tabindex="-1" [attr.aria-modal]="ui.assistantOpen() ? 'true' : null" [class.open]="ui.assistantOpen()" [attr.inert]="ui.assistantOpen() ? null : ''" [attr.aria-hidden]="!ui.assistantOpen()">
+    <app-sidebar />
+  </section>
+
+  <section #sourcesPanel class="sources-panel" role="dialog" aria-label="Sources" tabindex="-1" [attr.aria-modal]="ui.sourcesOpen() ? 'true' : null" [class.open]="ui.sourcesOpen()" [attr.inert]="ui.sourcesOpen() ? null : ''" [attr.aria-hidden]="!ui.sourcesOpen()">
+    <header class="panel-heading">
+      <h2>Sources</h2>
+      <button type="button" aria-label="Close sources" (click)="ui.closeSources()">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+      </button>
+    </header>
+    <input #sourceInput type="file" multiple (change)="onFilePicked($event)" />
+    <div class="source-tools">
+      <select aria-label="Files for" [value]="sourceAppId() ?? ''" (change)="selectSourceApp($event)">
+        <option value="">My space</option>
+        @for (app of registry.apps(); track app.id) { <option [value]="app.id">{{ app.title }}</option> }
+      </select>
+      <button class="add-source" type="button" (click)="sourceInput.click()">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 12 5-5a3 3 0 0 1 4 4l-7 7a5 5 0 0 1-7-7l8-8" /></svg>
+        Add files
+      </button>
+    </div>
+    <div class="source-list">
+      @if (!sourceAppId()) { <app-personal-notes /> }
+      <app-source-library [appId]="sourceAppId()" [viewScope]="sourceAppId() ? 'app' : 'space'" [hidePersonalNotes]="!sourceAppId()" />
+      @for (item of context.items(); track item.id) {
+        @if (item.kind === 'intent') {
+        <div class="source-item">
+          <span class="source-kind">Idea</span>
+          <span class="source-name">{{ item.text || item.name }}</span>
+          <button type="button" [attr.aria-label]="'Remove ' + item.name" (click)="removeSource(item.id)">×</button>
+        </div>
+        }
+      }
+    </div>
+    @if (hasBuildIntent() || isBuilding()) {
+      <button class="build-source" type="button" [disabled]="!canBuild()" (click)="buildApp()">{{ isBuilding() ? 'Building…' : 'Build micro-app' }}</button>
+      @if (isBuilding() || buildStatus().phase === 'error') { <app-build-activity /> }
+    }
+  </section>
+
+  <nav class="bottom-bar" [class.assistant-open]="ui.assistantOpen()" [class.sources-open]="ui.sourcesOpen()" [attr.inert]="ui.sourcesOpen() ? '' : null" aria-label="Main controls">
+    <button class="side-control" type="button" [class.liquid-press]="liquidPulse() === 'left'" [attr.inert]="ui.assistantOpen() ? '' : null" [attr.aria-hidden]="ui.assistantOpen()" [attr.aria-label]="isRuntime() ? 'Back to widgets' : ui.arranging() ? 'Done arranging' : 'Arrange widgets'" (pointerdown)="pressControl('left')" (pointerup)="releaseControl('left')" (pointercancel)="releaseControl('left')" (pointerleave)="releaseControl('left')" (blur)="releaseControl('left')" (click)="onLeftButton()">
+      @if (isRuntime()) {
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>
+      } @else if (ui.arranging()) {
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 5 5L20 7" /></svg>
+      } @else {
+        <img src="/icons/arrange-widgets.svg" alt="" aria-hidden="true" />
+      }
+    </button>
+
+    <button #inscribeButton class="inscribe-control" type="button" [class.liquid-press]="liquidPulse() === 'center'" [attr.aria-label]="ui.assistantOpen() ? 'Close Inscribe' : buildStatus().phase === 'building' ? 'Open build activity' : 'Ask Inscribe'" [attr.aria-expanded]="ui.assistantOpen()" [attr.aria-busy]="buildStatus().phase === 'building'" (pointerdown)="pressControl('center')" (pointerup)="releaseControl('center')" (pointercancel)="releaseControl('center')" (pointerleave)="releaseControl('center')" (blur)="releaseControl('center')" (click)="onInscribeButton()">
+      @if (ui.assistantOpen()) {
+        <svg class="inscribe-close-mark" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M6 6 18 18M18 6 6 18" /></svg>
+      } @else if (buildStatus().phase === 'building') {
+        <app-thinking-orb state="solving" aria-hidden="true" />
+      } @else {
+        <span class="dot-field" aria-hidden="true">
+          @for (dot of dots; track $index) {
+            <i [class.visible]="dot.visible"></i>
+          }
+        </span>
+      }
+    </button>
+
+    <button class="side-control" type="button" [class.liquid-press]="liquidPulse() === 'right'" [attr.inert]="ui.assistantOpen() ? '' : null" [attr.aria-hidden]="ui.assistantOpen()" [attr.aria-label]="ui.sourcesOpen() ? 'Close sources' : 'Open sources'" (pointerdown)="pressControl('right')" (pointerup)="releaseControl('right')" (pointercancel)="releaseControl('right')" (pointerleave)="releaseControl('right')" (blur)="releaseControl('right')" (click)="onSourcesButton()">
+      <img src="/icons/sources.svg" alt="" aria-hidden="true" />
+    </button>
+  </nav>
 </div>

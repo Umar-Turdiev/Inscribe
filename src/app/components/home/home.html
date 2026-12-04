@@ -1,0 +1,114 @@
+<section class="home" [class.has-focus]="focusedCard() !== null" [class.is-arranging]="ui.arranging()">
+  <div class="home-heading pinned-top-fade">
+    <span class="brand-name">Inscribe</span>
+    <a class="controls-link" routerLink="/controls">Controls</a>
+  </div>
+
+  @if (starters.installing() && !cards().length) { <p role="status">Opening your apps…</p> }
+  @if (starters.error()) { <div class="build-banner" role="alert"><span>{{ starters.error() }}</span><button type="button" (click)="starters.ensureInstalled()">Retry</button></div> }
+  @if (widgetRestyle.error()) { <div class="build-banner" role="alert"><span>Widget colors could not be updated.</span><button type="button" (click)="widgetRestyle.applyOnce()">Retry</button></div> }
+
+  @if (buildBanner()) {
+    <button class="build-banner" type="button" (click)="openBuild()">
+      <span>{{ builder.status().phase === 'done' ? 'App ready' : builder.status().phase === 'error' ? 'Build needs attention' : 'App building' }}</span>
+      <small>{{ builder.status().message }}</small>
+      <b aria-hidden="true">›</b>
+    </button>
+  }
+
+  <div class="widget-layout"><div class="widget-grid">
+    @for (card of renderCards(); track card.id) {
+      @let position = positions().get(card.id)!;
+      <div #widgetSlot class="widget-slot" [attr.data-app-id]="card.id" [style.order]="position" [class.column-offset]="position % 2 === 1" [class.dragging]="draggingId() === card.id" [style.--jiggle-delay.ms]="-(position % 4) * 47"
+        [appWidgetDrag]="ui.arranging()" (widgetDragStart)="startDrag(card, $event)" (widgetDragMove)="moveDrag($event)" (widgetDragEnd)="finishDrag($event.cancelled)">
+      <article
+        [appSquircle]="widgetRadius"
+        [squircleEdge]="card.appearance?.edge"
+        class="widget"
+        (click)="openCardBackground(card, $event)"
+        [class.selected]="focusedId() === card.id"
+        [class.dimmed]="focusedId() !== null && focusedId() !== card.id"
+        [class.live-widget]="card.artifact?.hasWidget"
+        [class.generated-widget]="!!card.artifact"
+        [class.solid]="card.solid"
+        [class.tone-teal]="card.tone === 'teal'"
+        [class.tone-violet]="card.tone === 'violet'"
+        [class.tone-rose]="card.tone === 'rose'"
+        [class.tone-orange]="card.tone === 'orange'"
+        [class.tone-blue]="card.tone === 'blue'"
+        [style.--widget-progress]="card.progress === null ? null : card.progress + '%'"
+        [style.background]="card.appearance?.background"
+        [style.--widget-foreground]="card.appearance?.foreground"
+        [style.--widget-edge]="card.appearance?.edge"
+        [style.--widget-side.px]="card.contentInset"
+        [style.--widget-bottom.px]="card.contentBottom"
+      >
+        @if (card.artifact?.hasWidget) {
+          <div class="widget-content" [class.inactive]="ui.arranging()" [attr.inert]="ui.arranging() ? '' : null">
+            <app-code-widget [artifact]="card.artifact!" (openApp)="openCard(card)" />
+          </div>
+        } @else {
+        <button class="widget-preview" type="button" [disabled]="ui.arranging()" (click)="openCard(card)" [attr.aria-label]="'Open ' + card.title">
+          @if (card.artifact) {
+            <span class="preview-description">{{ card.caption }}</span>
+            <span class="preview-link">Open app <span aria-hidden="true">↗</span></span>
+          } @else if (card.variant === 'bars') {
+            <span class="preview-eyebrow">{{ 'Trend' }}</span>
+            <span class="preview-metric">{{ card.metric }} <small>{{ card.unit }}</small></span>
+            <span class="mini-bars" aria-hidden="true">
+              @for (bar of card.bars; track $index) { <i [style.height.%]="bar" [class.active]="bar > 65"></i> }
+            </span>
+            <span class="preview-caption">{{ card.caption }}</span>
+          } @else if (card.variant === 'progress') {
+            <span class="preview-eyebrow">{{ 'Progress' }}</span>
+            <span class="preview-metric">{{ card.metric }} <small>{{ card.unit }}</small></span>
+            <span class="progress-track" aria-hidden="true"><i></i></span>
+            <span class="preview-caption">{{ card.caption }}</span>
+          } @else if (card.variant === 'ring') {
+            <span class="preview-eyebrow">{{ card.caption }}</span>
+            <span class="preview-metric">{{ card.metric }} <small>{{ card.unit }}</small></span>
+            <span class="preview-ring" aria-hidden="true"><i></i></span>
+          } @else if (card.variant === 'timer') {
+            <span class="preview-eyebrow">{{ card.caption }}</span>
+            <span class="preview-timer">{{ card.metric }}</span>
+            <span class="timer-control" aria-hidden="true">
+              <svg viewBox="0 0 20 20" fill="none"><path d="M6.5 3.8v12.4L16 10 6.5 3.8Z" fill="currentColor" /></svg>
+              <span>Begin focus</span>
+            </span>
+          } @else {
+            <span class="preview-eyebrow">Your app</span>
+            <span class="preview-metric">{{ card.metric }} <small>{{ card.unit }}</small></span>
+            <span class="preview-caption">{{ card.caption }}</span>
+            <span class="preview-line" aria-hidden="true"></span>
+          }
+        </button>
+        }
+
+        <button class="widget-title" type="button" [disabled]="ui.arranging()" (click)="openCard(card)" (contextmenu)="$event.preventDefault(); focus(card)" [attr.aria-label]="'Open ' + card.title">
+          {{ card.title }}
+        </button>
+
+        <app-widget-arrange-controls [active]="ui.arranging()" [title]="card.title" [first]="position === 0" [last]="position === cards().length - 1" (move)="move(card, $event)" (remove)="remove(card)" />
+      </article>
+      </div>
+    }
+  </div></div>
+
+  @if (focusedCard(); as selected) {
+    <button class="drawer-dismiss" type="button" aria-label="Close quick actions" (click)="closeDrawer()"></button>
+    <section class="quick-drawer" data-glass-overlay [attr.aria-label]="selected.title + ' quick actions'">
+      <div class="drawer-heading">
+        <span>{{ selected.title }}</span>
+        <button type="button" (click)="closeDrawer()" aria-label="Close quick actions">×</button>
+      </div>
+      <div class="quick-actions">
+        @for (action of actionsFor(selected); track $index) {
+          <button type="button" (click)="runAction(selected, action)">
+            <span class="action-mark" aria-hidden="true">{{ $index + 1 }}</span>
+            <span>{{ action }}</span>
+          </button>
+        }
+      </div>
+    </section>
+  }
+</section>

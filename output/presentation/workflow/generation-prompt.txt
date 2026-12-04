@@ -1,0 +1,15 @@
+Generated with the built-in image generation tool.
+
+Generate ONE finished 16:9 landscape presentation SLIDE as a PNG for Inscribe. It introduces the overall app-building workflow before slides about the shared UI gallery, design quality checks, and RAG.
+Slide title, exact: "From your idea to your app"
+Main content: exactly FIVE steps, left-to-right, with elegant consistent simple 2D line icons above large readable labels. Thin muted connecting arrows between steps. The steps and subtitles are:
+1. "Describe" — subtitle "Tell Inscribe what you need"
+2. "Understand" — subtitle "Resolve intent & relevant context"
+3. "Build" — subtitle "Generate with shared UI controls"
+4. "Check" — subtitle "Validate code, layout & design"
+5. "Use" — subtitle "Run your app & widget"
+Only these five numbered stages in the structure, but do NOT print numbers. Icons: a speech bubble for Describe; document plus small search lens for Understand; a simple modular app layout for Build; a checkmark in a circle for Check; a small app window with a compact widget beside it for Use.
+Below the main row, add ONE thin subtle return connector from Use back toward Describe, with an arrowhead pointing toward Describe. Label this return loop exactly "Ask for changes". The return connector must not intersect any main labels or subtitles. Do not add extra steps, source nodes, separate RAG branch, or technical boxes.
+
+Visual design: sophisticated minimal 2D keynote-style slide. Pure black background. A soft blurred lavender-to-dusty-rose-to-warm-ivory glow confined to the upper quarter fades smoothly down into black, matching Inscribe's presentation theme. Large white clean sans-serif title at upper left. Spacious horizontal workflow across the middle. White bold step labels, clearly readable muted-light-gray subtitles in one or two short lines each. Pale lavender line icons for the first four steps, mint for final Use. Thin neutral gray arrows. The return loop is quieter, pale lavender-gray. Wide margins, intentional negative space, no clutter, no enclosing cards or pill boxes, no heavy borders. Keep the five columns evenly spaced and all text crisp and readable from a distance.
+No 3D, no photos, no realistic glass, no code snippets, no logos, no watermark, no editor chrome. Do not add words beyond the title, five labels, five subtitles, and loop label specified above.

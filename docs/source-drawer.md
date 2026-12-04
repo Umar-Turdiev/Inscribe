@@ -1,0 +1,11 @@
+# Sources drawer
+
+The drawer stays at 40% of the shell height above the bottom controls. Its full-width native blur/dark gradient continues behind the dock. The first 6dvh, which is 15% of the 40dvh drawer, has no dark fill; the blur mask ramps smoothly into the lower dark area. The rest of the app has no dimming scrim. Header and toolbar stay fixed while files and note editors scroll inside the drawer. Controls use the app's existing pill/circular shapes and 44px touch targets, without a blue-purple build gradient.
+
+Opening Sources inside an app selects that app. Opening it on Home selects My space, even if chat remembers a previous editing target. The picker can browse another app without changing the current chat editing target. App views show only that app's sources. My space contains conversation/personal files and editable personal notes. New uploads go directly into the selected app or the personal library; ordinary chat attachments continue to use conversation scope. Per-file scope selectors remain available.
+
+Personal notes keep their full original text locally under `inscribe.personal-notes.v1`. They support add, edit and delete, up to 20 notes of 5,000 characters each. Save also indexes a Markdown source in personal scope using the same stable source ID when edited. These notes are general context, not app-specific records. The source index must be reachable for notes to be available to retrieval; the UI says Saved on this device until the source is ready. An indexing failure retains the editable original. A remote delete failure retains the local note. Notes are not duplicated in the general file list.
+
+File loading is shared between drawer and chat library instances. Loading, empty and error states are exclusive; Retry stays disabled while a refresh is active. Source errors are displayed honestly rather than replaced with an empty library. Build controls appear only when there is an actual build intent or an active drawer build.
+
+Validation includes scope isolation and upload metadata, concurrent refresh/retry recovery, local note persistence/editing and failure handling, native source selectors, draft cancellation, and a live 360px drawer inside a 900px shell.

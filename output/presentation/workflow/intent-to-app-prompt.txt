@@ -1,0 +1,33 @@
+Generated with the built-in image generation tool.
+
+Create one exceptionally polished 16:9 presentation SLIDE PNG, with the restraint, typography, alignment and clarity of a premium Apple WWDC technical keynote. This is for Inscribe, not Apple branded. Flat 2D vector-like diagram, no 3D, no product photography. The slide must communicate a conditional app-building workflow accurately.
+
+STYLE: deep black background. A very restrained diffuse lavender-to-soft-ivory ambient glow along the upper edge only. Large beautifully typeset white sans-serif title upper left: "From intent to a working app". Elegant consistent white text, muted light gray supporting text, fine lavender connecting arrows, a mint final success indicator. Lots of negative space. No ornamental boxes around every item, no chunky arrows, no heavy outlines, no rainbow colors. Use at most one thin-line rounded enclosure to group context gathering, and a small database outline for the knowledge base. Crisp consistent line icons for the main stages. Avoid tiny type. All words readable on a projected slide.
+
+EXACT MAIN STAGE LABELS (five total):
+"Describe" with smaller text "Your need"
+"Understand" with smaller text "Intent & requirements"
+"Gather context" with the three supporting lines specified below
+"Build" with smaller text "App & widget"
+"Check & refine" with smaller text "Code · Design · Accessibility"
+Final outcome label, not a numbered stage: "App ready"
+
+LAYOUT AND CONNECTIONS:
+- Across the upper-middle: Describe -> Understand. These are the first two stages.
+- After Understand, show TWO explicitly labeled paths:
+  1. A direct clean horizontal path labeled "Enough context", leading toward Build on the right.
+  2. A downward branch labeled "More context needed" leading to the grouped "Gather context" region below the Understand area.
+- The Gather context region contains these exact short lines, each with a small simple line icon:
+  "Read files"
+  "Web search · Planned"
+  "Retrieve knowledge"
+- Immediately below or next to this region, place one simple database outline labeled "Knowledge base". Connect Gather context and Knowledge base with two distinguishable small directional connectors labeled "Index new sources" toward the database and "Retrieve passages" toward Gather context.
+- A connector from Gather context rejoins the direct path before Build. Both paths must visibly feed the SAME Build stage.
+- Build -> Check & refine -> App ready, progressing left-to-right on the right-hand half. Use a mint checkmark icon beside App ready.
+- A thin return loop BELOW Build and Check & refine goes from Check & refine back to Build, label "Refine if needed". Keep this distinct from the knowledge-base connectors.
+- Arrange diagram freely across two vertical levels to avoid overlap and fit 16:9. Clear routing with generous spacing; connectors must never cross text. Use slightly smaller spacing for the final App ready outcome than the five main stages.
+- No need to print step numbers.
+- Do not introduce a separate decision diamond if it crowds the layout; the two labeled outgoing branches from Understand are enough.
+- All main labels should be same size and weight, supporting labels smaller. Knowledge-base and branch labels must still be comfortably legible.
+
+Only use the exact text provided above. No footer, no disclaimer paragraph, no watermark, no logo, no app chrome. Do NOT omit the direct path, the context branch, knowledge-base ingestion/retrieval, the validation stage, or the refinement loop. No fake web availability: keep the word Planned on Web search. Deliver a sophisticated presentation-ready composition with meticulous visual hierarchy.

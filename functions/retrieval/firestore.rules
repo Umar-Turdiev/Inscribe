@@ -1,0 +1,11 @@
+rules_version = '2';
+
+// Only the retrieval function reads or writes retrieval data, through its service account, which
+// these rules do not apply to. Clients reach the data through the function and its token check.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /retrievalTenants/{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
